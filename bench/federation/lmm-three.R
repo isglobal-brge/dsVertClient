@@ -20,6 +20,8 @@ row <- data.frame(family="LMM",servers=3,n=n,p=3,elapsed=elapsed,status=status,
  converged=if(is.null(fit)) FALSE else fit$converged,
  coefficient_error=if(is.null(fit)) NA_real_ else max(abs(fit$coefficients-lme4::fixef(reference))),
  se_error=if(is.null(fit)) NA_real_ else max(abs(fit$std_errors-sqrt(diag(as.matrix(vcov(reference)))))))
+row <- validate_comparison(row, 1e-5, TRUE)
+status <- row$status
 write.csv(row,file.path(out,"lmm.csv"),row.names=FALSE)
 saveRDS(list(result=row, fit=fit, reference=list(beta=lme4::fixef(reference),se=sqrt(diag(as.matrix(vcov(reference)))),sigma2=sigma(reference)^2,random=as.numeric(lme4::VarCorr(reference)[[1L]]))),file.path(out,"lmm.rds"))
 print(row)

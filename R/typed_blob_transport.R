@@ -2,16 +2,6 @@
 
 .DSVERT_TYPED_BLOB_FRAME_OVERHEAD_BYTES <- 1024L
 
-.dsvert_typed_blob_resource_model <- function() {
-  list(version = "dsvert-typed-blob-resource-model-v6",
-       producer_source_streaming = FALSE, client_source_streaming = FALSE,
-       recipient_disk_spool = TRUE, recipient_spool_aggregate_bounded = TRUE,
-       producer_peak_memory = "O(payload)", client_peak_memory = "O(payload)",
-       recipient_transport_peak_memory = "O(frame)",
-       recipient_consumer_peak_memory = "O(payload)",
-       max_payload_chars = 512 * 1024^2)
-}
-
 .dsvert_dsi_retry_deadline_seconds <- function() {
   value <- getOption(
     "dsvert.dsi.retry_deadline_seconds",

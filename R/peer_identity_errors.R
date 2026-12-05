@@ -5,12 +5,6 @@
 .DSVERT_CLIENT_PEER_NOT_RECOGNIZED_VERSION <-
   "DSVERT_PEER_NOT_RECOGNIZED_V1"
 
-.dsvert_client_identity_fingerprint <- function(identity_pk) {
-  raw <- .dsvert_decode_public_key(
-    identity_pk, 32L, "peer identity public key")
-  digest::digest(raw, algo = "sha256", serialize = FALSE)
-}
-
 .dsvert_client_peer_not_recognized_condition <- function(
     peer_name, observed_fingerprint_sha256,
     expected_fingerprint_sha256 = "unconfigured") {
@@ -61,10 +55,6 @@
     admin_action =
       "verify_out_of_band_then_update_name_bound_pin_and_restart"),
     class = c("dsvert_peer_not_recognized", "error", "condition"))
-}
-
-.dsvert_client_stop_peer_not_recognized <- function(...) {
-  stop(.dsvert_client_peer_not_recognized_condition(...))
 }
 
 .dsvert_client_parse_peer_not_recognized <- function(message) {

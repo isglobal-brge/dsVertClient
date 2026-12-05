@@ -49,9 +49,8 @@ statistics.}
 \item{working_max_iter}{Optional integer. Maximum iterations for
 exchangeable/AR1 working-correlation updates. Defaults to \code{max_iter}.}
 
-\item{ring}{Integer 63 or 127. Binomial/Poisson exchangeable and all AR1
-routes are automatically run in Ring127 because protected nonlinear link
-operations and adjacent-product statistics need high precision.}
+\item{ring}{Integer 63 or 127. Non-Gaussian and AR1 routes use Ring127.
+Gaussian independence and exchangeable fits use the requested ring.}
 
 \item{binomial_sigmoid_intervals}{Optional integer. Number of DCF spline
 intervals for protected binomial sigmoid evaluations used by the

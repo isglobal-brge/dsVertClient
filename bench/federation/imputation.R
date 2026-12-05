@@ -31,6 +31,8 @@ row <- data.frame(family='multiple_imputation',n=n,p=2,m=2,elapsed=elapsed,statu
  converged=!is.null(fit)&&all(vapply(fit$fits,function(x)isTRUE(x$converged),logical(1L))),
  coefficient_error=if(is.null(reference))NA_real_ else max(abs(fit$coefficients-reference$beta)),
  se_error=if(is.null(reference))NA_real_ else max(abs(fit$std_errors-sqrt(diag(reference$covariance)))))
+row <- validate_comparison(row, 1e-6, TRUE)
+status <- row$status
 print(row); write.csv(row,file.path(out,'imputation.csv'),row.names=FALSE)
 saveRDS(list(result=row,fit=fit,reference=reference),file.path(out,'imputation.rds'))
 if(!identical(status,'ok'))quit(status=1L)

@@ -383,7 +383,7 @@ ds.vertCoxDiscreteNonDisclosive <- function(formula,
   # ---- Phase 3: fusion/NL expands its X to uniform Jxn person-period frame ----
   if (verbose) message("[#D' non-disclosive] Phase 3: fusion uniform expansion")
   x_nl <- x_vars_by_server[[nl_name]]
-  expanded_x_name <- sprintf("cox_nd_pp_%s", substr(session_id, 1L, 12L))
+  expanded_x_name <- sprintf("cox_nd_pp_%s", substr(gsub("-", "", session_id, fixed = TRUE), 1L, 12L))
   expand_res <- .dsvert_aggregate_strict(
     conns = nl_conn,
     expr  = call(name = "dsvertCoxDiscreteExpandXDS",
