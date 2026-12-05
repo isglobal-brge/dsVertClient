@@ -37,7 +37,7 @@
   identical(family, "gaussian") && !isTRUE(no_intercept) &&
     !isTRUE(weights_active) && !isTRUE(gradient_only) && is.null(start) &&
     !isTRUE(offset_active) && is.numeric(lambda) && length(lambda) == 1L &&
-    is.finite(lambda) && lambda == 0 && identical(as.integer(ring), 63L) &&
+    is.finite(lambda) && lambda == 0 && length(ring) == 1L && as.integer(ring) %in% c(63L, 127L) &&
     isTRUE(option_enabled)
 }
 
@@ -633,7 +633,7 @@
 # coordinator, and return the same loop-result contract as the iterative path so
 # ds.vertGLM's standardization / SE / deviance assembly is unchanged. The Fisher
 # information handed back as `raw_hessian` = X'X/n is exactly what the SE step
-# expects for this unpenalized path. Positive lambda, offsets, and Ring127 are
+# expects for this unpenalized path. Positive lambda and offsets are
 # routed away before entry. Round count is a public function of the feature
 # partition only -- one deterministic solve, no data-dependent iteration.
 .k2_gaussian_oneshot <- function(datasources, server_names, coordinator, nl,
@@ -651,8 +651,8 @@
   if (isTRUE(offset_active)) {
     stop("Gaussian one-shot does not implement offsets", call. = FALSE)
   }
-  if (!identical(as.integer(ring), 63L)) {
-    stop("Gaussian one-shot currently implements only Ring63",
+  if (!as.integer(ring) %in% c(63L, 127L)) {
+    stop("Gaussian one-shot requires Ring63 or Ring127",
          call. = FALSE)
   }
   ci_c <- which(server_names == coordinator)
@@ -671,7 +671,7 @@
     x_ysrv = x_vars[[coordinator]], x_peer = x_vars[[nl]],
     lambda_i = 0.0, transport_pks = transport_pks,
     session_id = session_id, verbose = verbose,
-    share_scale = 8.0, standardize = FALSE, ring = "ring63")
+    share_scale = 8.0, standardize = FALSE, ring = paste0("ring", as.integer(ring)))
   nm <- names(cf$coefficients)
   int_std <- as.numeric(cf$coefficients[["(Intercept)"]])
   betas <- list()

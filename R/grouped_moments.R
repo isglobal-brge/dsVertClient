@@ -230,16 +230,54 @@
   if (!identical(meta[[1L]], meta[[2L]]) || meta[[1L]]$ring != ring)
     stop("Computation peers disagree on grouped-design dimensions", call. = FALSE)
   sizes <- meta[[1L]]$sizes; n <- meta[[1L]]$n
+  if (n > 65536L) return(.dsvert_group_sums_products(key,conns,parties,pks,
+    session_id,ring,sizes,n,retain_key))
+  aggregate <- function(conns, expr) .dsvert_aggregate_strict(conns, expr)
+  send <- function(blob, contract, conn_idx) .dsvert_store_transfer_or_legacy(
+    blob, contract, conns[conn_idx], session_id, producer_conns=conns)
+  output_key <- "group_sum_complete"
+  block <- max(1L,min(16L,floor(65536/n)))
+  for (start in seq.int(1L,length(sizes),by=block)) {
+    count <- min(block,length(sizes)-start+1L)
+    operation <- make.names(paste0("group_",.dsvert_uuid4()))
+    roles <- aggregate(conns[parties],call(name="dsvertGroupSumPrepareDS",
+      source_key=key,output_key=output_key,start=start,count=count,operation_id=operation,session_id=session_id))
+    owner <- parties[vapply(roles,function(x)isTRUE(x$owner),logical(1L))]
+    if (length(owner) != 1L) stop("Group membership must have exactly one custodian",call.=FALSE)
+    peer <- setdiff(parties,owner)
+    .iknp_beaver_direction(conns,match(peer,names(conns)),match(owner,names(conns)),
+      x_key=".__group_inputs",y_key=".__group_choices",
+      output_sender_key=".__group_cross",output_receiver_key=".__group_cross",
+      iknp_key=operation,
+      n=as.integer(n*count),ring=ring,session_id=session_id,
+      sender_name=peer,receiver_name=owner,sender_pk=pks[[peer]],receiver_pk=pks[[owner]],
+      .dsAgg=aggregate,.sendBlob=send)
+    aggregate(conns[parties],call(name="dsvertGroupSumCommitDS",session_id=session_id))
+  }
+  parts <- aggregate(conns[parties],call(name="dsvertGroupSumResultDS",
+    source_key=output_key,retain_key=retain_key,session_id=session_id))
+  if (!identical(parts[[1L]]$sizes,sizes) || !identical(parts[[2L]]$sizes,sizes) ||
+      parts[[1L]]$ring != ring || parts[[2L]]$ring != ring)
+    stop("Group aggregate dimensions changed",call.=FALSE)
+  values <- dsVert:::.callMpcTool("k2-ring63-aggregate",list(
+    share_a=parts[[1L]]$share,share_b=parts[[2L]]$share,ring=paste0("ring",ring),
+    frac_bits=if(ring==127L)50L else 20L))$values
+  list(values=as.numeric(values),sizes=sizes,cluster_sizes=sizes)
+}
+
+# Preserve the existing large-cohort route beyond the bounded selector block.
+.dsvert_group_sums_products <- function(key,conns,parties,pks,session_id,ring,
+                                      sizes,n,retain_key) {
   values <- numeric(length(sizes))
   for (g in seq_along(sizes)) {
-    out <- paste0("group_sum_product_", g)
-    .dsvert_shared_product(key, paste0("group_design_", g, "_1"), out,
-      n, ring, conns, parties, pks, session_id)
+    out <- paste0("group_sum_product_",g)
+    .dsvert_shared_product(key,paste0("group_design_",g,"_1"),out,
+      n,ring,conns,parties,pks,session_id)
     if (!is.null(retain_key))
-      .dsvert_aggregate_strict(conns[parties], call(name = "k2StoreSumShareDS",
-        source_key = out, output_key = retain_key, append = g > 1L,
-        session_id = session_id, ring = paste0("ring", ring)))
-    values[[g]] <- .dsvert_open_sum(out, conns, parties, session_id, ring)
+      .dsvert_aggregate_strict(conns[parties],call(name="k2StoreSumShareDS",
+        source_key=out,output_key=retain_key,append=g>1L,session_id=session_id,
+        ring=paste0("ring",ring)))
+    values[[g]] <- .dsvert_open_sum(out,conns,parties,session_id,ring)
   }
-  list(values = values, sizes = sizes, cluster_sizes = sizes)
+  list(values=values,sizes=sizes,cluster_sizes=sizes)
 }

@@ -50,6 +50,8 @@ row <- data.frame(family, n, p, elapsed, status,
   converged = if (is.null(fit)) FALSE else isTRUE(fit$converged),
   coefficient_error = if (is.null(fit)) NA_real_ else max(abs(coef(fit) - coef(reference))),
   se_error = if (is.null(fit)) NA_real_ else max(abs(fit$std_errors - sqrt(diag(vcov(reference))))))
+row <- validate_comparison(row, if(family=="binomial") 1e-4 else 1e-6, TRUE)
+status <- row$status
 write.csv(row, paste0(prefix, ".csv"), row.names = FALSE)
 saveRDS(list(result = row, phases = phases), paste0(prefix, ".rds"))
 capture.output(sessionInfo(), file = paste0(prefix, "-session.txt"))

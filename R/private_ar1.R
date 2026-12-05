@@ -13,13 +13,15 @@
   block <- max(1L, min(16L, floor(65536/n)))
   for (start in seq.int(1L,n,by=block)) {
     count <- min(block,n-start+1L)
+    operation <- make.names(paste0("ar1_",.dsvert_uuid4()))
     aggregate(datasources[parties],call(name="dsvertGEEAR1TransformShareDS",
       source_key=source_key,output_key=output_key,transform=transform,
-      start=as.integer(start),count=as.integer(count),ring=ring,session_id=session_id))
+      start=as.integer(start),count=as.integer(count),ring=ring,
+      operation_id=operation,session_id=session_id))
     .iknp_beaver_direction(datasources, sender, receiver,
       x_key=".__ar1_inputs",y_key=".__ar1_choices",
       output_sender_key=".__ar1_cross",output_receiver_key=".__ar1_cross",
-      iknp_key=make.names(paste0("ar1_",.dsvert_uuid4())),
+      iknp_key=operation,
       n=as.integer(n*count),ring=ring,session_id=session_id,
       sender_name=peer,receiver_name=owner,sender_pk=transport_pks[[peer]],
       receiver_pk=transport_pks[[owner]],.dsAgg=aggregate,.sendBlob=send)

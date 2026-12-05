@@ -24,69 +24,6 @@
   .dsAgg(datasources[servers], expressions)
 }
 
-.nb_fullreg_nd_session_setup <- function(formula, data, base_fit,
-                                          datasources, server_names,
-                                          y_srv, nl_srv,
-                                          y_ci, nl_ci,
-                                          x_label, x_nl,
-                                          beta_label, beta_nl, int_val,
-                                          y_var_char, session_id,
-                                          .dsAgg, .sendBlob, verbose = FALSE) {
-  # Initialise Ed25519 transport and record the identity-verified peer set on
-  # both servers, so the eta^nl share blob below (and any blob NL relays during
-  # Newton iters) is sealed only to a verified recipient, never an analyst key.
-  transport_pks <- .dsvert_setup_peer_transport(datasources, server_names,
-                                                c(y_srv, nl_srv), session_id)
-  label_pk <- transport_pks[[y_srv]]
-  nl_pk    <- transport_pks[[nl_srv]]
-
-  # NL splits eta^nl into Ring127 additive shares; transports peer-share
-  # blob to label.
-  share_r <- .dsAgg(datasources[nl_ci],
-    call(name = "dsvertNBEtaShareDS",
-         data_name = data, x_vars = x_nl,
-         beta_values = as.numeric(beta_nl),
-         target_pk = label_pk, session_id = session_id))
-  if (is.list(share_r) && length(share_r) == 1L) share_r <- share_r[[1L]]
-
-  # Relay blob to label.
-  blob_slot <- "nb_eta_nl_share_blob"
-  .sendBlob(share_r$sealed, blob_slot, y_ci)
-
-  # Label receives blob, decrypts NL's share, computes own eta_label + beta_0
-  # plaintext, FP-encodes, adds via k2-fp-add -> label's Ring127 share of
-  # eta_total. Y is cached at label for later psi(y+theta) computation.
-  recv_r <- .dsAgg(datasources[y_ci],
-    call(name = "dsvertNBEtaTotalReceiveDS",
-         data_name = data, y_var = y_var_char,
-         x_vars_label = x_label,
-         beta_values_label = as.numeric(beta_label),
-         beta_intercept = as.numeric(int_val),
-         peer_eta_share_blob_key = blob_slot,
-         session_id = session_id))
-  if (is.list(recv_r) && length(recv_r) == 1L) recv_r <- recv_r[[1L]]
-
-  # Sanity: NL's k2_nb_eta_share_fp slot is populated by dsvertNBEtaShareDS;
-  # confirm via the helper.
-  confirmations <- .nb_fullreg_nd_fanout(
-    datasources, c(nl_srv, y_srv), rep(list(
-      call(name = "dsvertNBEtaShareConfirmDS", session_id = session_id)), 2L),
-    .dsAgg)
-  conf_r <- confirmations[[nl_srv]]
-  if (!isTRUE(conf_r$stored))
-    stop("NL eta_total share confirmation failed", call. = FALSE)
-  conf_l <- confirmations[[y_srv]]
-  if (!isTRUE(conf_l$stored))
-    stop("Label eta_total share confirmation failed", call. = FALSE)
-
-  if (isTRUE(verbose))
-    message(sprintf("[NBFullRegND] session setup OK n=%d (D-INV-4 closed: eta^nl in shares)",
-                     as.integer(recv_r$n)))
-
-  list(transport_pks = transport_pks, n = as.integer(recv_r$n),
-       label_pk = label_pk, nl_pk = nl_pk)
-}
-
 .nb_fullreg_nd_transport_setup <- function(datasources, server_names,
                                            server_list, session_id,
                                            .dsAgg) {

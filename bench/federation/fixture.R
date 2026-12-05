@@ -37,6 +37,8 @@ provision_federation <- function(parts, directory, binary, worker = TRUE) {
   # controlled by the analyst. All DS code, signatures and MPC remain real.
   original_aggregate <- DSI::dsAggregate
   original_assign <- DSI::dsAssignExpr
+  diagnostics <- new.env(parent = emptyenv())
+  diagnostics$errors <- character()
   site_options <- function(conn) {
     site <- names(conns)[vapply(conns, identical, logical(1L), y = conn)]
     if (length(site) != 1L) stop("Unknown fixture connection")
@@ -47,15 +49,32 @@ provision_federation <- function(parts, directory, binary, worker = TRUE) {
       withr::with_options(site_options(conn),
         withCallingHandlers(original_aggregate(conn, expr, async = async),
           error = function(e) {
+            diagnostics$errors <- c(diagnostics$errors, conditionMessage(e))
             message("Custodian fixture: ", conditionMessage(e))
             message("Call path: ", paste(vapply(sys.calls(), function(x)
-              paste(deparse(x[[1L]]), collapse = ""), character(1L)), collapse = " -> "))
+              if (is.function(x[[1L]])) "<function>" else
+                paste(deparse(x[[1L]]), collapse = ""), character(1L)), collapse = " -> "))
           }))
     },
     dsAssignExpr = function(conn, symbol, expr, async = TRUE) {
       withr::with_options(site_options(conn),
         withCallingHandlers(original_assign(conn, symbol, expr, async = async),
-          error = function(e) message("Custodian assignment fixture: ", conditionMessage(e))))
+          error = function(e) {
+            diagnostics$errors <- c(diagnostics$errors, conditionMessage(e))
+            message("Custodian assignment fixture: ", conditionMessage(e))
+          }))
     }, .package = "DSI", .env = parent.frame())
-  list(conns = conns, server = server, options = opts)
+  list(conns = conns, server = server, options = opts, diagnostics = diagnostics)
+}
+
+# A successful transport run is insufficient: require numerical parity and
+# convergence before the fixture returns a successful process status.
+validate_comparison <- function(row, tolerance, check_se = TRUE) {
+  row$tolerance <- tolerance
+  errors <- row$coefficient_error
+  if (isTRUE(check_se)) errors <- c(errors, row$se_error)
+  if (identical(row$status, "ok") &&
+      (!isTRUE(row$converged) || any(!is.finite(errors)) ||
+       any(errors > tolerance))) row$status <- "reference tolerance or convergence not met"
+  row
 }

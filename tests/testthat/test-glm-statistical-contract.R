@@ -18,7 +18,7 @@ test_that("Gaussian one-shot is used only for its exact contract", {
   expect_true(do.call(eligible, base))
   expect_false(do.call(eligible, utils::modifyList(base, list(lambda = 1e-8))))
   expect_false(do.call(eligible, utils::modifyList(base, list(offset_active = TRUE))))
-  expect_false(do.call(eligible, utils::modifyList(base, list(ring = 127L))))
+  expect_true(do.call(eligible, utils::modifyList(base, list(ring = 127L))))
   expect_false(do.call(eligible, utils::modifyList(base, list(weights_active = TRUE))))
   expect_false(do.call(eligible, utils::modifyList(base, list(no_intercept = TRUE))))
 

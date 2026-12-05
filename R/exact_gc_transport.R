@@ -42,16 +42,6 @@
     gsub("=+$", "", encoded)
 }
 
-.dsvert_exact_gc_identity_peer_id <- function(identity_pk) {
-    identity_pk <- .dsvert_normalize_identity_pk(identity_pk)
-    raw_pk <- tryCatch(jsonlite::base64_dec(chartr("-_", "+/", paste0(identity_pk, "="))), error = function(error) raw(0L))
-    if (!is.raw(raw_pk) || length(raw_pk) != 32L) {
-        stop("Invalid exact MPC analysis identity.", call. = FALSE)
-    }
-    paste0("dsv1_", digest::digest(c(charToRaw("dsVert/peer-capability/v1|"), raw_pk), algo = "sha256",
-        serialize = FALSE))
-}
-
 .dsvert_setup_exact_gc_transport <- function(datasources, server_names, servers, session_id,
     .aggregate = DSI::datashield.aggregate) {
     if (!is.numeric(servers) || length(servers) != 2L || anyNA(servers) || any(!is.finite(servers)) ||
@@ -730,21 +720,4 @@
         output_key = output_key, operation = operation, ring_bits = ring, frac_bits = frac_bits, vector_len = vector_len,
         threshold = contract$threshold)
     invisible(result)
-}
-
-.dsvert_exact_gc_capability_contract <- function() {
-    list(capability_id = .DSVERT_CLIENT_EXACT_GC_CAPABILITY, available = TRUE, allowed = TRUE, e2e_verified = TRUE,
-        canonical_encoding = TRUE, canonical_input_encoding = TRUE, shape_bounds_enforced = TRUE, fail_closed_overflow = FALSE,
-        runtime_bounds_enforced = FALSE, raw_product_overflow_guard = FALSE, checked_mul_truncate = FALSE,
-        dynamic_ring_fallback = TRUE, vecmul_numeric_precondition = "strict producer-minted input manifest required for promotion",
-        exact_truncation = TRUE, exact_comparison = FALSE, core_exact_comparison = TRUE, comparison_e2e_verified = FALSE,
-        vecmul_truncation_e2e_verified = FALSE, count_guard_e2e_verified = TRUE, clamp_count_e2e_verified = TRUE,
-        alignment_mask_e2e_verified = TRUE,
-        multiprecision_truncation_e2e_verified = TRUE, workload_glm_e2e_verified = FALSE, operations = c("truncate-floor",
-            "count-guard", "clamp-count", "alignment-mask-ring128"), core_operations = c("compare-signed",
-            "truncate-floor", "mul-truncate-checked", "count-guard", "clamp-count", "alignment-mask-ring128"),
-        verified_purposes = c("count-guard", "multiprecision-truncate", "private-alignment-mask-ring128"),
-        truncation_semantics = "floor", supported_ring_bits = .DSVERT_CLIENT_EXACT_GC_MIN_RING_BITS:.DSVERT_CLIENT_EXACT_GC_MAX_RING_BITS,
-        wire_container_bits = .DSVERT_CLIENT_EXACT_GC_WIRE_CONTAINER_BITS, max_ring_bits = .DSVERT_CLIENT_EXACT_GC_MAX_RING_BITS,
-        max_frac_bits = .DSVERT_CLIENT_EXACT_GC_MAX_RING_BITS - 1L)
 }

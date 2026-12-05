@@ -50,9 +50,8 @@
 #' @param max_iter,tol,lambda,verbose Passed to \code{ds.vertGLM}.
 #' @param working_max_iter Optional integer. Maximum iterations for
 #'   exchangeable/AR1 working-correlation updates. Defaults to \code{max_iter}.
-#' @param ring Integer 63 or 127. Binomial/Poisson exchangeable and all AR1
-#'   routes are automatically run in Ring127 because protected nonlinear link
-#'   operations and adjacent-product statistics need high precision.
+#' @param ring Integer 63 or 127. Non-Gaussian and AR1 routes use Ring127.
+#'   Gaussian independence and exchangeable fits use the requested ring.
 #' @param binomial_sigmoid_intervals Optional integer. Number of DCF spline
 #'   intervals for protected binomial sigmoid evaluations used by the
 #'   underlying GLM fit and GEE sandwich/working-correlation updates. When
@@ -147,8 +146,7 @@ ds.vertGEE <- function(formula, data = NULL,
     stop("ring must be 63 or 127", call. = FALSE)
   }
   # The non-Gaussian link is the reveal-free share-domain Chebyshev (sigmoid127
-  # / exp127), which is Ring127-only. Promote ALL non-Gaussian GEE fits to
-  # Ring127 (was previously only exchangeable/ar1). Gaussian identity stays Ring63.
+  # / exp127), which requires Ring127.
   if (family %in% c("binomial", "poisson") && ring_use != 127L) {
     if (verbose) message("[ds.vertGEE] ", family, " promoted to Ring127 (share-domain link)")
     ring_use <- 127L
@@ -156,14 +154,6 @@ ds.vertGEE <- function(formula, data = NULL,
   working_max_iter_use <- as.integer(working_max_iter %||% max_iter)
   if (!is.finite(working_max_iter_use) || working_max_iter_use < 1L) {
     stop("working_max_iter must be a positive integer", call. = FALSE)
-  }
-  if (identical(corstr, "exchangeable") &&
-      family %in% c("binomial", "poisson") &&
-      ring_use != 127L) {
-    if (verbose) {
-      message("[ds.vertGEE] ", family, " exchangeable promoted to Ring127")
-    }
-    ring_use <- 127L
   }
   if (identical(corstr, "ar1") && ring_use != 127L) {
     if (verbose) {
@@ -583,12 +573,7 @@ ds.vertGEE <- function(formula, data = NULL,
     out <- tryCatch(if (is.null(b)) solve(A) else solve(A, b),
                     error = function(e) NULL)
     if (!is.null(out) && all(is.finite(out))) return(out)
-    ridge <- 1e-8 * max(1, mean(abs(diag(A))))
-    tryCatch(if (is.null(b)) solve(A + diag(ridge, nrow(A)))
-             else solve(A + diag(ridge, nrow(A)), b),
-             error = function(e) {
-               stop("exchangeable GLS system is singular", call. = FALSE)
-             })
+    stop("exchangeable GLS system is singular", call. = FALSE)
   }
 
   residual_summaries <- function(beta) {
@@ -606,7 +591,7 @@ ds.vertGEE <- function(formula, data = NULL,
 
   update_alpha <- function(beta) {
     rs <- residual_summaries(beta)
-    phi <- sum(rs$rss) / max(n_obs - q, 1)
+    phi <- sum(rs$rss) / n_obs
     if (!is.finite(phi) || phi <= 0) return(0)
     pair_num <- sum((rs$rsum^2 - rs$rss) / 2)
     pair_den <- sum(cluster_sizes * (cluster_sizes - 1) / 2) * phi
@@ -647,21 +632,17 @@ ds.vertGEE <- function(formula, data = NULL,
   bread <- safe_solve(A)
 
   rs <- residual_summaries(beta)
-  phi_num <- 0
   scores <- matrix(0, nrow = n_clusters, ncol = q)
   for (cc in seq_len(n_clusters)) {
     m <- cluster_sizes[cc]
     a <- 1 / (1 - alpha)
     b <- alpha / ((1 - alpha) * (1 - alpha + alpha * m))
     rsum <- rs$rsum[cc]
-    phi_num <- phi_num + a * rs$rss[cc] - b * rsum^2
     scores[cc, ] <- a * (sxy[cc, ] - xx[cc, , ] %*% beta) -
       b * sx[cc, ] * rsum
   }
-  phi <- phi_num / max(n_obs - q, 1)
-  if (!is.finite(phi) || phi <= 0) {
-    phi <- sum(rs$rss) / max(n_obs - q, 1)
-  }
+  # The scale equation uses marginal Pearson residuals and N observations.
+  phi <- sum(rs$rss) / n_obs
   model_cov <- as.numeric(phi) * bread
   robust_cov <- bread %*% crossprod(scores) %*% bread
   model_cov <- (model_cov + t(model_cov)) / 2

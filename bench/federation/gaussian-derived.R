@@ -13,7 +13,8 @@ y <- .1 + .6*x1 - .3*x2 + rnorm(n,sd=.3)
 D <- data.frame(y,x1,x2,g,visit)
 reference <- if(kind=='lasso') glmnet::glmnet(as.matrix(D[c('x1','x2')]),y,
   lambda=.01,alpha=1,standardize=FALSE,thresh=1e-12) else
-  geepack::geeglm(y~x1+x2,id=g,waves=visit,data=D,corstr=corstr)
+  geepack::geeglm(y~x1+x2,id=g,waves=visit,data=D,corstr=corstr,
+    control=geepack::geese.control(1e-10,100L))
 parts <- list(A=data.frame(id=seq_len(n),y,x1,g,visit),B=data.frame(id=seq_len(n),x2))
 fixture <- provision_federation(parts,file.path(out,'custodians'),Sys.getenv('DSVERT_MPC_BINARY'),worker=TRUE)
 conns <- fixture$conns; fit <- NULL; status <- 'ok'; t0 <- proc.time()[[3L]]
@@ -33,6 +34,8 @@ row <- data.frame(family=kind,corstr=if(kind=='lasso')NA_character_ else corstr,
  converged=if(is.null(fit)) FALSE else isTRUE(fit$converged %||% fit$fit$converged),
  coefficient_error=if(is.null(fit)) NA_real_ else max(abs(fit$coefficients-beta_ref)),
  se_error=if(is.null(fit)||is.null(se_ref)) NA_real_ else max(abs(fit$robust_se-se_ref)))
+row <- validate_comparison(row, if(kind=="lasso") 1e-6 else 1e-5, kind!="lasso")
+status <- row$status
 write.csv(row,file.path(out,paste0(kind,'.csv')),row.names=FALSE)
 saveRDS(list(result=row,fit=fit,reference=list(beta=beta_ref,se=se_ref)),file.path(out,paste0(kind,'.rds')))
 print(row)

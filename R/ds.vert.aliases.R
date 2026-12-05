@@ -32,10 +32,6 @@ NULL
   datasources
 }
 
-.dsvert_k <- function(datasources = NULL) {
-  length(.dsvert_datasources(datasources))
-}
-
 .dsvert_set_frontdoor <- function(x, frontdoor, route = NULL, K = NULL) {
   if (is.list(x)) {
     x$frontdoor <- frontdoor
