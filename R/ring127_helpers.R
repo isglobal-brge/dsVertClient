@@ -349,7 +349,6 @@
 .ring127_glm_softplus_manifest_mul <- function(
     stage, invocation_id, output_key, n, datasources, server_list, server_names,
     session_id, .dsAgg) {
-  .dsvert_block_retired_remote_route("legacy_glm")
   stage <- as.integer(stage)
   if (length(stage) != 1L || is.na(stage) || stage < 0L || stage > 36L) {
     stop("Invalid producer-bound GLM softplus stage", call. = FALSE)
@@ -896,10 +895,10 @@
 #   y_0 = wide_chebyshev(x)           [60-deg Clenshaw on [0.1, 1000];
 #                                       initial rel approx 30%]
 #   y_{n+1} = y_n + x * exp(-y_n) - 1  [NR on f(y) = exp(y) - x;
-#                                       quadratic convergence epsilon_{n+1}
-#                                       approx -epsilon_n^2/2; Trefethen & Bau Sec.16]
+#                                       quadratic convergence residual_draw_{n+1}
+#                                       approx -residual_draw_n^2/2; Trefethen & Bau Sec.16]
 #
-# 5 NR iterations drive epsilon from ~0.30 -> 0.045 -> 0.001 -> 5e-7 -> 1.25e-13
+# 5 NR iterations drive residual_draw from ~0.30 -> 0.045 -> 0.001 -> 5e-7 -> 1.25e-13
 # -> 7.8e-27, well below ULP 2^-50 approx 8.9e-16. Each NR iter costs:
 #   - 1 .ring127_exp_round_keyed_extended (approx30 vecmul Clenshaw + 1
 #     squaring vecmul approx 31 Beaver rounds)

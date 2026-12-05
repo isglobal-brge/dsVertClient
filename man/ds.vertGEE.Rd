@@ -2,7 +2,7 @@
 % Please edit documentation in R/ds.vertGEE.R
 \name{ds.vertGEE}
 \alias{ds.vertGEE}
-\title{Signed finite-grid GEE working point estimate}
+\title{Federated generalised estimating equations}
 \usage{
 ds.vertGEE(
   formula,
@@ -18,92 +18,87 @@ ds.vertGEE(
   ring = 63L,
   binomial_sigmoid_intervals = NULL,
   verbose = TRUE,
-  datasources = NULL,
-  analysis_id = NULL,
-  formal_analysis_id = NULL,
-  fresh_formal_analysis_id = NULL,
-  dp_analysis_id = NULL
+  datasources = NULL
 )
 }
 \arguments{
-\item{formula, data, family, corstr, verbose, datasources}{Formula, registered
-data name, Gaussian/binomial/Poisson family, working correlation, progress flag and
-DataSHIELD connections. \code{corstr = "independence"} is available for
-every supported family; Gaussian \code{corstr = "exchangeable"} requires
-the matching signed random-intercept artifact, and \code{corstr = "ar1"}
-requires the matching signed AR(1) working-GLS or clipped-score-sandwich
-grid. Binomial/Poisson robust independence requires one categorical
-\code{id_col} and no \code{order_col}.}
+\item{formula}{A model formula passed through to \code{ds.vertGLM}.}
 
-\item{id_col, order_col, max_iter, tol, lambda, working_max_iter, ring, binomial_sigmoid_intervals}{Retained clustered-GEE controls. They are unavailable with a formal point
-release and are never silently ignored.}
+\item{data}{Character. Aligned data-frame name on each server.}
 
-\item{analysis_id}{Custodian-configured signed finite binomial/Poisson
-likelihood-grid selector, the matching same-owner Gaussian random-
-intercept artifact for \code{corstr = "exchangeable"}, or a matching
-signed Gaussian AR(1) working-GLS or clipped-score-sandwich grid for
-\code{corstr = "ar1"}, or a matching same-owner binomial/Poisson robust
-independence grid for \code{corstr = "independence"} with \code{id_col}.
-It is
-mutually exclusive with every other analysis selector.}
+\item{family}{One of \code{"gaussian"}, \code{"binomial"},
+\code{"poisson"}.}
 
-\item{formal_analysis_id}{Custodian-configured completed formal GLM
-certificate selector.}
+\item{id_col}{Optional character. For Gaussian/binomial/Poisson models this
+enables the cluster-robust sandwich meat; the cluster column must live with
+the outcome and all clusters must pass \code{nfilter.tab}.}
 
-\item{fresh_formal_analysis_id}{Retained custodian-configured
-binomial/Poisson fresh-GLM selector. It is mutually exclusive with the
-completed certificate and Gaussian Synopsis selectors and fails before DSI.}
+\item{order_col}{Optional character. Required for \code{corstr = "ar1"}.
+The order column must live with the outcome and is used only
+server-to-server to derive guarded adjacent records.}
 
-\item{dp_analysis_id}{Custodian-configured signed Gaussian Synopsis
-artifact selector. It is mutually exclusive with both formal selectors.}
+\item{corstr}{Working correlation. \code{"independence"} is available for
+Gaussian/binomial/Poisson. \code{"exchangeable"} currently fits true
+exchangeable Gaussian, binomial, and Poisson GEE coefficients from guarded
+cluster-level sufficient statistics. \code{"ar1"} fits Gaussian,
+binomial, and Poisson GEE from guarded adjacent-pair sufficient
+statistics.}
+
+\item{max_iter, tol, lambda, verbose}{Passed to \code{ds.vertGLM}.}
+
+\item{working_max_iter}{Optional integer. Maximum iterations for
+exchangeable/AR1 working-correlation updates. Defaults to \code{max_iter}.}
+
+\item{ring}{Integer 63 or 127. Binomial/Poisson exchangeable and all AR1
+routes are automatically run in Ring127 because protected nonlinear link
+operations and adjacent-product statistics need high precision.}
+
+\item{binomial_sigmoid_intervals}{Optional integer. Number of DCF spline
+intervals for protected binomial sigmoid evaluations used by the
+underlying GLM fit and GEE sandwich/working-correlation updates. When
+\code{NULL}, \code{dsvert.gee_binomial_sigmoid_intervals},
+\code{dsvert.glm_num_intervals_binomial}, or the 100-interval default is
+used.}
+
+\item{datasources}{DataSHIELD connection object.}
 }
 \value{
-A \code{ds.vertGEE} point-estimate object. The Gaussian
-exchangeable and AR(1) routes additionally return their signed working
-correlation. The clipped-score AR(1) and binomial/Poisson robust-
-independence routes can additionally return a covariance estimate when
-DP bread is positive definite, but never standard errors, p-values or
-sampling inference.
+An object of class \code{ds.vertGEE} with components
+\code{coefficients}, \code{model_se} (sqrt of
+\code{diag(Cov(beta))}), \code{robust_se} (sandwich SEs),
+\code{robust_covariance}, \code{corstr}, and \code{fit}
+(the underlying \code{ds.glm} object).
 }
 \description{
-With a custodian-configured \code{analysis_id}, this frontdoor
-consumes either one signed finite binomial/Poisson likelihood-grid Synopsis
-under an independence working correlation, or one signed same-owner
-Gaussian random-intercept Synopsis under an exchangeable working
-correlation, one signed same-owner Gaussian AR(1) working-GLS grid, or a
-same-owner binomial/Poisson robust-independence grid. The two robust grids
-contain bounded bread and componentwise-clipped cluster score-meat
-coordinates for a covariance estimate.
-With \code{formal_analysis_id}, it returns the completed,
-two-authority-certified binomial or Poisson GLM point estimate under an
-independence working correlation.
-\code{fresh_formal_analysis_id} is retained for compatibility but fails
-before DSI until the protected GLM runtime is production-attested.
-With \code{dp_analysis_id}, it reads the signed Gaussian Synopsis fit
-under that same score equation. Neither route chooses privacy controls or
-exposes a cluster statistic.
-}
-\details{
-For Gaussian \code{corstr = "exchangeable"}, the signed
-random-intercept GLS artifact is admissible because its covariance has the
-same exchangeable working-correlation form. The returned coefficient is
-therefore a model-based working-GLS estimate, with its correlation derived
-from the signed variance components. Gaussian \code{corstr = "ar1"}
-selects a point from a signed finite beta/rho grid by the released bounded
-AR(1) working-GLS residual loss. It requires a categorical \code{id_col},
-a distinct numeric \code{order_col}, and strictly distinct order values
-within each admitted cluster. The ordinary AR(1) grid is only a point
-selector. Each robust artifact supports at most three additive predictors
-and returns a componentwise-clipped cluster-score sandwich covariance only
-when its released bread is positive definite; otherwise it returns an
-explicit non-identifiability status and no covariance. Binomial/Poisson
-robust independence requires one categorical \code{id_col}, no
-\code{order_col}, and a matching same-owner signed grid. It does not return
-standard errors, p-values, confidence intervals or sampling inference.
-AR(1) coefficients and, where present, covariance are transformed back to
-the original outcome and predictor scales before return.
-Calls without a configured selector keep failing locally before DSI.
-}
-\seealso{
-\code{\link{ds.vertMethodStatus}}
+Fit a GLM/GEE for vertically partitioned DataSHIELD data and
+return sandwich (robust) standard errors alongside the usual
+model-based ones. For \code{corstr = "independence"}, the point estimate
+\eqn{\hat{\beta}} is obtained by a single call to
+\code{\link{ds.vertGLM}}. For Gaussian \code{corstr = "exchangeable"},
+dsVert promotes the point estimate to a protected cluster-level
+exchangeable GLS/GEE update. For binomial and Poisson
+\code{corstr = "exchangeable"}, dsVert uses a Ring127 protected
+Pearson-score exchangeable GEE update. For Gaussian, binomial, and
+Poisson \code{corstr = "ar1"}, dsVert uses guarded within-cluster order
+metadata on the DCF parties and returns only low-dimensional AR1
+aggregates.
+For Gaussian, binomial, and Poisson independence models the sandwich meat
+is computed in the share domain. If
+\code{id_col} is supplied, dsVert computes the clustered meat
+\eqn{\sum_c S_c S_c^\top}, where
+\eqn{S_c=\sum_{i\in c} X_i r_i}; otherwise it computes the row-level
+HC0 meat \eqn{X^\top \mathrm{diag}(r^2) X}. Cluster membership is
+transport-encrypted between DCF parties and clusters below
+\code{nfilter.tab} fail closed.
+
+The client receives only low-dimensional aggregate matrices/vectors.
+It never materialises the \eqn{n}-length residual, squared-residual, or
+weighted-column vectors.
+
+Formula:
+\deqn{V_{sand} = \mathrm{Cov}(\hat\beta) \, A \, \mathrm{Cov}(\hat\beta)}
+\deqn{A = \sum_c S_c S_c^\top}
+for clustered Gaussian/binomial/Poisson fits, or
+\deqn{A = X^T \, \mathrm{diag}(r^2) \, X}
+for row-level HC0 when no \code{id_col} is supplied.
 }

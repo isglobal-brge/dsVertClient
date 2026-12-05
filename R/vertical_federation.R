@@ -200,7 +200,7 @@
   if (!inherits(value, "ds.vertFederation")) {
     return(list(value = value, datasources = datasources))
   }
-  datasources <- .dsvert_dp_datasources(datasources)
+  if (is.null(datasources)) datasources <- DSI::datashield.connections_find()
   .dsvert_resolve_federation(value, datasources)
 }
 

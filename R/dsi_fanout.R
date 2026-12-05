@@ -4,30 +4,10 @@
 # text is intentionally discarded client-side because it may contain server
 # implementation details; privileged logging belongs on the data node.
 
-.dsvert_client_parse_release_instance_retry <- function(message) {
-  if (!is.character(message) || length(message) != 1L || is.na(message)) {
-    return(NULL)
-  }
-  token <- regmatches(message, regexpr(
-    paste0(
-      "\\[dsvert_retry_current_release_instance:",
-      "(retry_unpublished_instance|new_release_instance)\\]"),
-    message, perl = TRUE))
-  if (!length(token) || !nzchar(token)) return(NULL)
-  action <- sub(
-    "^\\[dsvert_retry_current_release_instance:([^]]+)\\]$", "\\1",
-    token, perl = TRUE)
-  structure(list(
-    message = paste0(
-      token,
-      " A pinned server requested one refresh of the current release roots."),
-    call = NULL, retry_action = action),
-    class = c("dsvert_release_instance_retry", "error", "condition"))
-}
-
 .dsvert_client_parse_resource_backpressure <- function(message) {
   if (!is.character(message) || length(message) != 1L || is.na(message) ||
-      !grepl("[dsvert_resource_backpressure:v1]", message, fixed = TRUE)) {
+      !grepl("[dsvert_resource_backpressure:v1]", message, fixed = TRUE) ||
+      .dsvert_client_has_other_bracketed_typed_token(message, "[dsvert_resource_backpressure:v1]")) {
     return(NULL)
   }
   structure(list(
@@ -40,7 +20,8 @@
 
 .dsvert_client_parse_phase_not_ready <- function(message) {
   if (!is.character(message) || length(message) != 1L || is.na(message) ||
-      !grepl("[dsvert_phase_not_ready:v1]", message, fixed = TRUE)) {
+      !grepl("[dsvert_phase_not_ready:v1]", message, fixed = TRUE) ||
+      .dsvert_client_has_other_bracketed_typed_token(message, "[dsvert_phase_not_ready:v1]")) {
     return(NULL)
   }
   structure(list(
@@ -51,18 +32,6 @@
     class = c("dsvert_phase_not_ready", "error", "condition"))
 }
 
-.dsvert_client_parse_dp_lifetime_budget_exhausted <- function(message) {
-  token <- "[dsvert_dp_lifetime_budget_exhausted:v1]"
-  if (!is.character(message) || length(message) != 1L || is.na(message) ||
-      !grepl(token, message, fixed = TRUE)) {
-    return(NULL)
-  }
-  structure(list(
-    message = token, call = NULL,
-    code = "dp_lifetime_budget_exhausted", retryable = FALSE),
-    class = c(
-      "dsvert_dp_lifetime_budget_exhausted", "error", "condition"))
-}
 
 .dsvert_client_has_other_bracketed_typed_token <- function(message, token) {
   if (!is.character(message) || length(message) != 1L || is.na(message)) {
@@ -140,6 +109,39 @@
   as.numeric(value)
 }
 
+# Count large opaque literals without deparsing their contents repeatedly.
+# The extra per-node allowance bounds any line breaks/indentation changed by
+# replacing a long scalar. Unusual expressions retain R's exact measurement.
+.dsvert_dsi_expression_bytes <- function(value) {
+  extra <- 0; nodes <- 0L; changed <- FALSE
+  shrink <- function(x) {
+    nodes <<- nodes + 1L
+    if (is.character(x) && length(x) == 1L && !is.na(x) &&
+        nchar(x, type = "bytes") > 4096L &&
+        grepl("^[A-Za-z0-9_+/=-]+$", x)) {
+      extra <<- extra + nchar(x, type = "bytes") - 1L
+      changed <<- TRUE
+      return("A")
+    }
+    if (is.call(x) && length(x) > 1L) {
+      parts <- as.list(x)
+      for (i in seq.int(2L, length(parts))) {
+        parts[i] <- list(shrink(parts[[i]]))
+      }
+      return(as.call(parts))
+    }
+    x
+  }
+  # Calls with missing arguments require the ordinary R printer.
+  small <- tryCatch(shrink(value), error = function(e) NULL)
+  if (is.null(small) || !changed) {
+    return(as.numeric(nchar(paste(deparse(value, width.cutoff = 500L),
+      collapse = "\n"), type = "bytes")))
+  }
+  as.numeric(nchar(paste(deparse(small, width.cutoff = 500L),
+    collapse = "\n"), type = "bytes") + extra + max(512 * nodes, 8 * nodes^2))
+}
+
 #' Fail before DSI parsing when a request exceeds negotiated geometry.
 #' @param expr One DSI call or a named list of calls.
 #' @param capacity_bytes Optional scalar or per-expression named byte ceiling.
@@ -151,10 +153,7 @@
   if (!length(expressions) || any(!vapply(expressions, is.call, logical(1L)))) {
     stop("DSI expressions must contain R calls", call. = FALSE)
   }
-  sizes <- vapply(expressions, function(value) {
-    text <- paste(deparse(value, width.cutoff = 500L), collapse = "\n")
-    nchar(text, type = "bytes")
-  }, numeric(1L))
+  sizes <- vapply(expressions, .dsvert_dsi_expression_bytes, numeric(1L))
   if (is.null(capacity_bytes)) {
     capacities <- rep(.dsvert_dsi_max_expression_bytes(), length(sizes))
   } else {
@@ -344,14 +343,13 @@
 .dsvert_dsi_sync_failure_is_settled <- function(connection, condition) {
   if (inherits(condition, c(
       "dsvert_peer_not_recognized", "dsvert_resource_oversize",
-      "dsvert_phase_not_ready", "dsvert_dp_lifetime_budget_exhausted"))) {
+      "dsvert_phase_not_ready"))) {
     return(TRUE)
   }
   message <- substr(conditionMessage(condition), 1L, 8192L)
   if (!is.null(.dsvert_client_parse_peer_not_recognized(message)) ||
       !is.null(.dsvert_client_parse_resource_oversize(message)) ||
-      !is.null(.dsvert_client_parse_phase_not_ready(message)) ||
-      !is.null(.dsvert_client_parse_dp_lifetime_budget_exhausted(message))) {
+      !is.null(.dsvert_client_parse_phase_not_ready(message))) {
     return(TRUE)
   }
   details <- tryCatch(
@@ -644,59 +642,7 @@
   "exactGCChisqProductPrepareDS", "exactGCVecmulClaimInputsDS",
   "exactGCVecmulStartDS", "exactGCVecmulValidityDS",
   "exactGCVecmulValidityReceiveDS", "exactGCVecmulCommitDS",
-  "k2ChisqCrossAccumulateCountDS",
-  "dsvertDPCountCompileDS",
-  "dsvertDPCountAuthorizeDS",
-  "dsvertDPCountStartDS",
-  "dsvertDPCountFinalShareDS",
-  "dsvertDPCountReleaseDS",
-  "dsvertDPFrequencyClaimDS", "dsvertDPFrequencyCompileDS",
-  "dsvertDPFrequencyAuthorizeDS", "dsvertDPFrequencyCleanupDS",
-  "dsvertDPFrequencySourceWindowDS", "dsvertDPFrequencyFinalizeWindowDS",
-  "dsvertDPFrequencyReplayDS",
-  "dsvertDPCapsuleManifestDraftDS",
-  "dsvertDPCapsuleManifestSignDS",
-  "dsvertDPCapsuleManifestBuildDS",
-  "dsvertDPCapsuleSourceTicketDS",
-  "dsvertDPCapsuleSourcePrepareDS",
-  "dsvertDPCapsuleSourceChunkDS",
-  "dsvertDPCapsuleSourceAcceptDS",
-  "dsvertDPAlignmentMaskStartDS",
-  "dsvertDPAlignmentMaskStoreDS",
-  "dsvertDPAlignmentMaskSealDS",
-  "dsvertDPAlignmentMaskReceiveDS",
-  "dsvertDPCategoricalCrossBindDS",
-  "dsvertDPCategoricalCrossPrepareDS",
-  "dsvertDPCategoricalCrossFinalizeDS",
-  "dsvertDPGaussianCrossBindDS",
-  "dsvertDPGaussianCrossPrepareDS",
-  "dsvertDPGaussianCrossFinalizeDS",
-  "dsvertJointDPVectorPrepareDS",
-  "dsvertJointDPVectorStartDS",
-  "dsvertJointDPVectorResultDS",
-  "dsvertJointDPVectorFinalShareDS",
-  "dsvertJointDPVectorReleaseDS",
-  "dsvertJointDPVectorReplayDS",
-  "dsvertJointDPVectorFinalizeAckDS",
-  "dsvertDPSynopsisClaimDS", "dsvertDPSynopsisCompileDS",
-  "dsvertDPSynopsisPrepareDS", "dsvertDPSynopsisStartDS",
-  "dsvertDPSynopsisResultDS", "dsvertDPSynopsisFinalShareDS",
-  "dsvertDPSynopsisReleaseDS",
-  "dsvertDPSynopsisSourceTicketDS", "dsvertDPSynopsisSourcePrepareDS",
-  "dsvertDPSynopsisSourceChunkDS", "dsvertDPSynopsisSourceAcceptDS",
-  "dsvertDPSynopsisCategoricalCrossBindDS",
-  "dsvertDPSynopsisCategoricalCrossFinalizeDS",
-  "dsvertDPSynopsisGaussianCrossBindDS",
-  "dsvertDPSynopsisGLMGridCrossDS",
-  "dsvertDPSynopsisGaussianCrossFinalizeDS",
-  "dsvertDPSynopsisGaussianCrossEvidenceDS",
-  "dsvertDPSynopsisAlignmentMaskStartDS",
-  "dsvertDPSynopsisAlignmentMaskStoreDS",
-  "dsvertDPSynopsisAlignmentMaskSealDS",
-  "dsvertDPSynopsisAlignmentMaskReceiveDS",
-  "dsvertDPSynopsisBootstrapDS", "dsvertDPSynopsisBindDS",
-  "dsvertDPSynopsisPublicationDS", "dsvertDPSynopsisPublishedReplayDS",
-  "dsvertDPSynopsisFinalizeAckDS")
+  "k2ChisqCrossAccumulateCountDS")
 
 .dsvert_dsi_call_names <- function(expr) {
   expressions <- if (is.list(expr) && !is.call(expr)) expr else list(expr)
@@ -768,13 +714,6 @@
   if (!is.null(names(result)) && all(required %in% names(result)) &&
       identical(result$version, "dsvert-typed-blob-rejection-v1") &&
       identical(result$rejected, TRUE)) return(TRUE)
-  manifest_required <- c("version", "phase", "reason_code", "rejected")
-  if (!is.null(names(result)) &&
-      all(manifest_required %in% names(result)) &&
-      identical(
-        result$version,
-        "dsvert-biomedical-capsule-manifest-rejection-v1") &&
-      identical(result$rejected, TRUE)) return(TRUE)
   any(vapply(result, .dsvert_has_typed_remote_rejection, logical(1L)))
 }
 
@@ -827,6 +766,8 @@
     }
     expr <- expr[targets]
   }
+  expr <- if (is.call(expr)) .dsvert_literal_expression(expr) else
+    lapply(expr, .dsvert_literal_expression)
   expr <- .dsvert_dsi_text_frame_expressions(expr)
   if (is.null(.expression_capacity_bytes)) {
     .dsvert_validate_dsi_expression_sizes(expr)
@@ -836,18 +777,18 @@
   }
   .dsvert_validate_real_dsi_transport(conns, .aggregate)
 
+  local_execution <- all(vapply(conns, function(conn) {
+    info <- tryCatch(.dsvert_dsi_inspect_connection(conn), error = function(e) NULL)
+    is.list(info) && identical(info$kind, "dslite")
+  }, logical(1L)))
   idempotent_producer <- .dsvert_is_idempotent_typed_producer(expr)
   attempt <- function() {
     callback_failed <- character()
     callback_not_phase <- character()
-    callback_not_lifetime <- character()
     peer_rejections <- list()
-    instance_retries <- list()
     resource_backpressure <- list()
     resource_oversize <- list()
     phase_not_ready <- list()
-    lifetime_exhausted <- list()
-    lifetime_token_conflict <- FALSE
     error_callback <- function(site, message) {
       site <- if (length(site)) as.character(site[[1L]]) else "unknown"
       callback_failed <<- union(callback_failed, site)
@@ -857,21 +798,8 @@
       } else {
         phase_not_ready[[site]] <<- phase
       }
-      lifetime <-
-        .dsvert_client_parse_dp_lifetime_budget_exhausted(message)
-      if (is.null(lifetime)) {
-        callback_not_lifetime <<- union(callback_not_lifetime, site)
-      } else {
-        lifetime_exhausted[[site]] <<- lifetime
-        lifetime_token_conflict <<-
-          lifetime_token_conflict ||
-          .dsvert_client_has_other_bracketed_typed_token(
-            message, conditionMessage(lifetime))
-      }
       rejection <- .dsvert_client_parse_peer_not_recognized(message)
       if (!is.null(rejection)) peer_rejections[[site]] <<- rejection
-      retry <- .dsvert_client_parse_release_instance_retry(message)
-      if (!is.null(retry)) instance_retries[[site]] <<- retry
       backpressure <- .dsvert_client_parse_resource_backpressure(message)
       if (!is.null(backpressure)) {
         resource_backpressure[[site]] <<- backpressure
@@ -882,11 +810,9 @@
     }
     top_error <- FALSE
     top_rejection <- NULL
-    top_instance_retry <- NULL
     top_resource_backpressure <- NULL
     top_resource_oversize <- NULL
     top_phase_not_ready <- NULL
-    top_lifetime_exhausted <- NULL
     top_bracketed_typed_token <- FALSE
     result <- tryCatch(
       .dsvert_transport_aggregate(
@@ -900,47 +826,26 @@
         } else {
           .dsvert_client_parse_peer_not_recognized(conditionMessage(e))
         }
-        top_instance_retry <<-
-          .dsvert_client_parse_release_instance_retry(conditionMessage(e))
         top_resource_backpressure <<-
           .dsvert_client_parse_resource_backpressure(conditionMessage(e))
         top_resource_oversize <<-
           .dsvert_client_parse_resource_oversize(conditionMessage(e))
         top_phase_not_ready <<-
           .dsvert_client_parse_phase_not_ready(conditionMessage(e))
-        top_lifetime_exhausted <<-
-          .dsvert_client_parse_dp_lifetime_budget_exhausted(
-            conditionMessage(e))
         top_bracketed_typed_token <<- grepl(
           "\\[dsvert_[^]\\r\\n]+\\]", conditionMessage(e), perl = TRUE)
-        if (inherits(
-              top_lifetime_exhausted,
-              "dsvert_dp_lifetime_budget_exhausted")) {
-          lifetime_token_conflict <<-
-            lifetime_token_conflict ||
-            .dsvert_client_has_other_bracketed_typed_token(
-              conditionMessage(e),
-              conditionMessage(top_lifetime_exhausted))
-        }
         top_error <<- TRUE
         NULL
       })
     list(
       result = result, callback_failed = callback_failed,
       callback_not_phase = callback_not_phase,
-      callback_not_lifetime = callback_not_lifetime,
       top_error = top_error,
       phase_not_ready = phase_not_ready,
       top_phase_not_ready = top_phase_not_ready,
-      lifetime_exhausted = lifetime_exhausted,
-      top_lifetime_exhausted = top_lifetime_exhausted,
       top_bracketed_typed_token = top_bracketed_typed_token,
-      lifetime_token_conflict = lifetime_token_conflict,
       peer_rejections = c(peer_rejections,
         if (is.null(top_rejection)) list() else list(top = top_rejection)),
-      instance_retries = c(instance_retries,
-        if (is.null(top_instance_retry)) list() else
-          list(top = top_instance_retry)),
       resource_backpressure = c(resource_backpressure,
         if (is.null(top_resource_backpressure)) list() else
           list(top = top_resource_backpressure)),
@@ -951,18 +856,10 @@
   classify <- function(value) {
     phase_seen <- length(value$phase_not_ready) > 0L ||
       inherits(value$top_phase_not_ready, "dsvert_phase_not_ready")
-    lifetime_seen <- length(value$lifetime_exhausted) > 0L ||
-      inherits(
-        value$top_lifetime_exhausted,
-        "dsvert_dp_lifetime_budget_exhausted")
     other_typed <- length(value$peer_rejections) > 0L ||
-      length(value$instance_retries) > 0L ||
       length(value$resource_backpressure) > 0L ||
       length(value$resource_oversize) > 0L
-    if ((isTRUE(phase_seen) &&
-         (isTRUE(lifetime_seen) || isTRUE(other_typed))) ||
-        (isTRUE(lifetime_seen) &&
-         (isTRUE(other_typed) || isTRUE(value$lifetime_token_conflict)))) {
+    if (isTRUE(phase_seen) && isTRUE(other_typed)) {
       return(list(state = "fatal", result = value$result))
     }
     if (length(value$peer_rejections)) {
@@ -977,18 +874,6 @@
       return(list(
         state = "resource_oversize", result = value$result,
         rejection = terminal[[1L]]))
-    }
-    callback_retry <- length(value$callback_failed) > 0L &&
-      setequal(value$callback_failed, names(value$instance_retries))
-    top_retry <- isTRUE(value$top_error) &&
-      "top" %in% names(value$instance_retries) &&
-      (length(value$callback_failed) == 0L || isTRUE(callback_retry))
-    if (isTRUE(callback_retry) || isTRUE(top_retry)) {
-      retries <- value$instance_retries[
-        order(names(value$instance_retries), method = "radix")]
-      return(list(
-        state = "release_instance_retry", result = value$result,
-        rejection = retries[[1L]]))
     }
     callback_phase <- length(value$callback_failed) > 0L &&
       !length(value$callback_not_phase) &&
@@ -1024,31 +909,6 @@
         state = "phase_not_ready", result = value$result,
         rejection = terminal))
     }
-    callback_lifetime <- length(value$callback_failed) > 0L &&
-      !length(value$callback_not_lifetime) &&
-      all(value$callback_failed %in% targets) &&
-      setequal(value$callback_failed, names(value$lifetime_exhausted))
-    top_lifetime <- isTRUE(value$top_error) &&
-      inherits(
-        value$top_lifetime_exhausted,
-        "dsvert_dp_lifetime_budget_exhausted")
-    lifetime_only <- (isTRUE(callback_lifetime) || isTRUE(top_lifetime)) &&
-      !isTRUE(phase_seen) && !isTRUE(other_typed) &&
-      (!length(value$callback_failed) || isTRUE(callback_lifetime)) &&
-      (!isTRUE(value$top_error) || isTRUE(top_lifetime)) &&
-      (isTRUE(value$top_error) ||
-       (isTRUE(named_result) && !length(unreported_null)))
-    if (isTRUE(lifetime_only)) {
-      terminal <- if (length(value$lifetime_exhausted)) {
-        value$lifetime_exhausted[
-          order(names(value$lifetime_exhausted), method = "radix")][[1L]]
-      } else {
-        value$top_lifetime_exhausted
-      }
-      return(list(
-        state = "dp_lifetime_budget_exhausted", result = value$result,
-        rejection = terminal))
-    }
     callback_backpressure <- length(value$callback_failed) > 0L &&
       setequal(value$callback_failed,
                setdiff(names(value$resource_backpressure), "top"))
@@ -1069,6 +929,8 @@
         isTRUE(value$top_bracketed_typed_token)) {
       return(list(state = "fatal", result = value$result))
     }
+    if (isTRUE(value$top_error) && local_execution)
+      return(list(state = "fatal", result = value$result))
     if (isTRUE(value$top_error) || is.null(value$result)) {
       return(list(
         state = if (idempotent_producer) "missing" else "fatal",
@@ -1097,21 +959,12 @@
         inherits(outcome$rejection, "dsvert_peer_not_recognized")) {
       stop(outcome$rejection)
     }
-    if (identical(outcome$state, "release_instance_retry") &&
-        inherits(outcome$rejection, "dsvert_release_instance_retry")) {
-      stop(outcome$rejection)
-    }
     if (identical(outcome$state, "resource_oversize") &&
         inherits(outcome$rejection, "dsvert_resource_oversize")) {
       stop(outcome$rejection)
     }
     if (identical(outcome$state, "phase_not_ready") &&
         inherits(outcome$rejection, "dsvert_phase_not_ready")) {
-      stop(outcome$rejection)
-    }
-    if (identical(outcome$state, "dp_lifetime_budget_exhausted") &&
-        inherits(
-          outcome$rejection, "dsvert_dp_lifetime_budget_exhausted")) {
       stop(outcome$rejection)
     }
     stop("DataSHIELD transport failed during '", operation,
@@ -1340,6 +1193,7 @@
   }
   expressions <- expressions[targets]
   if (!is.function(.assign)) stop(".assign must be a function", call. = FALSE)
+  expressions <- lapply(expressions, .dsvert_literal_expression, assignment = TRUE)
   .dsvert_validate_dsi_expression_sizes(expressions)
   real_dsi <- identical(.assign, DSI::datashield.assign.expr)
   async_sites <- character()

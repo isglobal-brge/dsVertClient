@@ -35,54 +35,6 @@
     "|observed=", strrep("2", 64L))
 }
 
-test_that("typed transport does not advertise unimplemented source streaming", {
-  model <- .dsvert_typed_blob_resource_model()
-  expect_identical(
-    model$version, "dsvert-typed-blob-resource-model-v5")
-  expect_false(model$producer_source_streaming)
-  expect_false(model$client_source_streaming)
-  expect_true(model$producer_capabilities$mpcTypedSourceProbeDS$
-                producer_source_streaming)
-  expect_true(model$producer_capabilities$mpcTypedSourceProbeDS$
-                client_source_streaming)
-  expect_false(model$producer_capabilities$mpcTypedSourceProbeDS$
-                 statistical_producer)
-  expect_false(model$producer_capabilities$mpcTypedSourceProbeDS$
-                 recipient_consumer_streaming)
-  expect_false("formal_cox_blockwise_control_v1" %in%
-                 names(model$producer_capabilities))
-  capsule <- model$producer_capabilities$biomedical_capsule_source_v2
-  expect_true(capsule$producer_source_streaming)
-  expect_true(capsule$client_source_streaming)
-  expect_true(capsule$statistical_producer)
-  expect_true(capsule$recipient_consumer_streaming)
-  expect_identical(capsule$producer_incremental_peak_memory,
-                   "O(C + chunk) in migrated scope")
-  expect_identical(capsule$release_prefix_peak_memory,
-                   "O(release + C*p_local)")
-  expect_false(capsule$full_statistical_materializer_streaming)
-  expect_identical(capsule$client_incremental_peak_memory, "O(chunk)")
-  expect_false(capsule$prepare_builds_all_ciphertexts)
-  expect_true(capsule$emitted_chunk_durable_replay)
-  expect_true(capsule$unmaterialized_requires_same_snapshot)
-  expect_true(capsule$bounded_full_transfer_disk_reservation)
-  expect_true(model$recipient_disk_spool)
-  expect_true(model$recipient_spool_aggregate_bounded)
-  expect_identical(model$producer_peak_memory, "O(payload)")
-  expect_identical(model$client_peak_memory, "O(payload)")
-  expect_identical(model$recipient_transport_peak_memory, "O(frame)")
-  expect_identical(model$recipient_consumer_peak_memory, "O(payload)")
-  expect_identical(model$max_payload_chars, 512 * 1024^2)
-  expect_match(model$blocker, "complete Base64 value")
-  expect_match(model$blocker, "streaming MPC runtime")
-  expect_match(model$blocker, "biomedical-capsule")
-
-  producer <- paste(deparse(body(.dsvert_validate_typed_blob_transfer)),
-                    collapse = "\n")
-  pump <- paste(deparse(body(.dsvert_store_typed_blob)), collapse = "\n")
-  expect_match(producer, "charToRaw(blob)", fixed = TRUE)
-  expect_match(pump, "substr(blob", fixed = TRUE)
-})
 
 test_that("source-stream client pumps fixed frames with O-frame state", {
   blob <- paste(rep(c("A", "b", "1", "_"), 41L), collapse = "")

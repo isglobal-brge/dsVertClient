@@ -38,17 +38,15 @@ ds.vert.is_aligned(newobj = "DA", datasources = NULL, ...)
 
 ds.vert.desc(data_name, datasources = NULL, ...)
 
-ds.vert.cor(data_name = NULL, variables = NULL, datasources = NULL, ...,
-  gaussian_result = NULL, trusted_pinset = NULL)
+ds.vert.cor(data_name, variables = NULL, datasources = NULL, ...)
 
-ds.vert.pca(data_name = NULL, variables = NULL, datasources = NULL, ...,
-  gaussian_result = NULL, trusted_pinset = NULL)
+ds.vert.pca(data_name = NULL, variables = NULL, datasources = NULL, ...)
 
-ds.vert.chisq(data_name, var1 = NULL, var2 = NULL, datasources = NULL, ...)
+ds.vert.chisq(data_name, var1, var2, datasources = NULL, ...)
 
-ds.vert.fisher(data_name, var1 = NULL, var2 = NULL, datasources = NULL, ...)
+ds.vert.fisher(data_name, var1, var2, datasources = NULL, ...)
 
-ds.vert.chisq_cross(data, var1 = NULL, var2 = NULL, datasources = NULL, ...)
+ds.vert.chisq_cross(data, var1, var2, datasources = NULL, ...)
 
 ds.vert.glm(
   formula,
@@ -63,47 +61,21 @@ ds.vert.cox(
   data = NULL,
   method = c("profile", "discrete"),
   datasources = NULL,
-  analysis_id = NULL,
-  formal_analysis_id = NULL,
-  fresh_formal_analysis_id = NULL,
   ...
 )
 
-ds.vert.coxph(
-  formula,
-  data = NULL,
-  method = "profile",
-  analysis_id = NULL,
-  formal_analysis_id = NULL,
-  fresh_formal_analysis_id = NULL,
-  ...
-)
+ds.vert.coxph(formula, data = NULL, ...)
 
-ds.vert.nb(
-  formula,
-  data = NULL,
-  server = NULL,
-  method = "accurate",
-  datasources = NULL,
-  ...
-)
+ds.vert.nb(formula, data = NULL, method = "accurate", datasources = NULL, ...)
 
-ds.vert.multinom(formula, data = NULL, server = NULL, datasources = NULL, ...)
+ds.vert.multinom(formula, data = NULL, datasources = NULL, ...)
 
-ds.vert.ordinal(
-  formula,
-  data = NULL,
-  server = NULL,
-  datasources = NULL,
-  analysis_id = NULL,
-  ...
-)
+ds.vert.ordinal(formula, data = NULL, datasources = NULL, ...)
 
 ds.vert.lmm(
   formula,
   data = NULL,
   cluster_col,
-  analysis_id = NULL,
   max_iter = 30L,
   inner_iter = 50L,
   max_outer = 30L,
@@ -119,10 +91,6 @@ ds.vert.gee(
   data = NULL,
   precision = c("auto", "high", "fast"),
   datasources = NULL,
-  formal_analysis_id = NULL,
-  fresh_formal_analysis_id = NULL,
-  dp_analysis_id = NULL,
-  analysis_id = NULL,
   ...
 )
 
@@ -130,9 +98,7 @@ ds.vert.glmm(
   formula,
   data = NULL,
   cluster_col,
-  analysis_id = NULL,
-  method = c("auto", "moment", "finite_grid"),
-  family = c("binomial", "poisson"),
+  method = "pql",
   datasources = NULL,
   ...
 )
@@ -169,140 +135,45 @@ ds.vert.lasso_1step(fit, lambda, ...)
 
 ds.vert.lasso_cv(fit, lambda_grid = NULL, ...)
 
-ds.vert.lr(reduced, full, type = c("sampling", "mechanism"), level = 0.95)
+ds.vert.lr(reduced, full)
 
-ds.vert.confint(
-  fit,
-  parm = NULL,
-  level = 0.95,
-  type = c("sampling", "mechanism")
-)
+ds.vert.confint(fit, parm = NULL, level = 0.95)
 
-ds.vert.wald(
-  fit,
-  parm,
-  null = 0,
-  type = c("sampling", "mechanism"),
-  level = 0.95
-)
+ds.vert.wald(fit, parm, null = 0)
 
-ds.vert.contrast(
-  fit,
-  K,
-  m = NULL,
-  type = c("sampling", "mechanism"),
-  level = 0.95
-)
+ds.vert.contrast(fit, K, m = NULL)
 }
 \arguments{
-\item{gaussian_result}{An authenticated current Gaussian Synopsis result or certificate for offline Cor/PCA post-processing.}
-\item{trusted_pinset}{Caller-anchored peer identity pins for offline certificate validation.}
+\item{data_name, data, formula, datasources}{Aligned data-frame symbol (or model
+\code{formula}) and the DataSHIELD connections.}
 
-\item{data_name, data, formula, datasources}{Aligned data-frame symbol, reusable
-\code{ds.vertFederation}, model \code{formula}, and DataSHIELD connections.
-Model formulas may qualify ambiguous columns as
-\code{site_name$column}; the expression is parsed, never evaluated.}
-
-\item{id_col, newobj}{Record-identifier column and output symbol for alignment.
-\code{data_name} and \code{id_col} may each be one string broadcast to all
-sites or a complete named per-site character/list map.}
+\item{id_col, newobj}{Record-identifier column and output symbol for alignment.}
 
 \item{...}{Further arguments forwarded to the backend.}
 
 \item{variables, var1, var2}{Column selections for descriptive / bivariate routes.}
 
 \item{precision, method, ring, verbose}{Binomial-sigmoid precision preset,
-estimator/route selector, fixed-point ring, and progress flag. For
-\code{ds.vert.glmm()}, \code{method = "auto"} selects the signed
-intercept-only moment or additive finite-grid artifact from the formula;
-the explicit values must agree with that formula.}
-
-\item{formal_analysis_id, fresh_formal_analysis_id}{Custodian-owned selector
-for an already completed formal Cox profile, binomial/Poisson GLM
-certificate, or discrete-time public certificate. Fresh GLM and Cox
-selectors remain unavailable before DSI. The GEE adapter remains limited
-to the GLM independence-working point-estimate scope, and the discrete
-selector remains a distinct fixed-grid pooled-logistic estimand.}
-
-\item{server}{Required source-owner when an intercept-only NB2, multinomial,
-or ordinal alias resolves its canonical signed Frequency artifact itself.}
-
-\item{analysis_id, dp_analysis_id}{Custodian-configured signed random-intercept,
-binomial/Poisson, Gaussian, NB2, multinomial, or ordinal analysis id.
-\code{analysis_id} is required by \code{ds.vert.lmm()} and
-\code{ds.vert.glmm()}, enables finite-grid NB2, multinomial and ordinal
-aliases; \code{dp_analysis_id} enables only independent Gaussian GEE
-post-processing.}
+estimator/route selector, fixed-point ring, and progress flag.}
 
 \item{cluster_col}{Grouping column for the mixed-model routes.}
 
 \item{max_iter, inner_iter, max_outer, tol}{Iteration caps and convergence
 tolerance for the iterative fits.}
 
-\item{family}{For \code{ds.vert.glmm()}, either \code{"binomial"} (the
-default) or \code{"poisson"}. Poisson requires a signed bounded-count
-additive random-intercept or one-to-three-random-slope grid.}
-
 \item{outcome_formula, propensity_formula}{Outcome and propensity models (IPW).}
 
 \item{impute_columns, m}{Columns to impute and number of imputations (MI).}
 
-\item{fit, reduced, full, parm, level, type, null, K}{Inference-helper inputs
-(fitted object, nested models, parameter, confidence level, interval type,
-null value, class count). For \code{ds.vert.confint()},
-\code{type = "mechanism"} requests the signed Gaussian DP-mechanism
-region; it is not a sampling confidence interval.}
+\item{fit, reduced, full, parm, level, null, K}{Inference-helper inputs (fitted
+object, nested models, parameter, confidence level, null value, class count).}
 
 \item{lambda, lambda_1, lambda_grid}{Penalty or penalty grid for the LASSO routes.}
 }
 \description{
-These wrappers preserve the compact formula-style API names. Availability
-is defined by \code{ds.vertMethodStatus()} and the selected signed capsule,
-not by the presence of an alias. Aliases for quarantined families raise a
-typed \code{dsvert_route_unavailable} condition before any DSI call.
-\code{ds.vert.glm()} can delegate an explicit Gaussian
-\code{dp_analysis_id} to \code{ds.vertDPGaussian()}; its no-id legacy route
-is unavailable. A binomial/Poisson \code{analysis_id} opens one signed finite
-likelihood-grid Synopsis; \code{formal_analysis_id} reads a
-completed custodian-signed public certificate. Its retained
-\code{fresh_formal_analysis_id} compatibility selector is unavailable
-before DSI until that formal runtime is production-attested. Neither route
-runs the retired iterative estimator.
-\code{ds.vert.multinom(..., frequency = x)} is an intercept-only log-odds
-postprocess from one validated sticky Frequency release. With a signed
-\code{analysis_id}, it selects additive softmax coefficients from one finite
-sticky-DP likelihood grid; covariance and sampling inference remain unavailable.
-\code{ds.vert.ordinal(..., frequency = x)} likewise returns only
-intercept-only cumulative-logit thresholds from the same kind of release;
-its complete ordered category domain must be explicit. It can likewise read
-the artifact by \code{server}. With a signed \code{analysis_id}, it selects
-additive cumulative-logit coefficients and thresholds from one finite
-sticky-DP likelihood grid; covariance and sampling inference remain unavailable.
-\code{ds.vert.nb(..., frequency = x)} returns an intercept-only NB2
-method-of-moments fit for a bounded non-negative integer frequency domain.
-With a signed \code{analysis_id}, it also selects additive coefficients and
-dispersion from one finite sticky-DP likelihood grid; it has no covariance
-or sampling inference and cannot create another release.
-\code{ds.vert.lmm(..., analysis_id = x)} reads the matching signed
-random-intercept, finite ML/REML, or finite one-or-more-random-slope grid.
-It has no arbitrary random-effect formula, continuous optimisation, standard
-errors or classical inference.
-\code{ds.vert.glmm(..., analysis_id = x)} reads either that binary
-\code{outcome ~ 1} population-average moment artifact, a custodian-signed
-finite binary random-intercept or one-to-three-random-slope likelihood grid,
-or a bounded-count Poisson random-intercept or one-to-three-random-slope likelihood
-grid for additive bare covariates; it is not the retired PQL route and has no unconstrained
-optimisation or inference.
-No alias re-enables a retired remote endpoint or weakens the signed-artifact
-and custodian-owned policy gates of an available backend.
-For \code{ds.vert.pca()}, an authenticated \code{cor_result} can be supplied
-through \code{...}; it is local post-processing of that signed release and
-does not require a DataSHIELD connection or create a new DP release.
-\code{ds.vert.align()} returns a credential-free
-\code{ds.vertFederation}. Pass that object as \code{data_name} (or
-\code{data} for Gaussian GLM) to reuse the aligned symbol. Each consumer
-re-attests the same sites and PSI contract; it does not rerun PSI. The
-federation also caches the custodian-published, policy-only column kind and
-role catalogue. Formula frontdoors use it to resolve unique names and to
-require explicit \code{server$column} qualification for collisions.
+These wrappers provide a compact, formula-style public surface while keeping
+the historical CamelCase functions as compatibility backends. Wrappers that
+have distinct K=2 and K>=3 implementations dispatch from the number of active
+DataSHIELD connections. Every argument is forwarded to the corresponding
+\code{ds.vert*} backend, which documents it in full.
 }

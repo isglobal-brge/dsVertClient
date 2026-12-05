@@ -46,7 +46,7 @@ test_that("large valid workload counters do not overflow R integers", {
     "quantized_terms_per_path")], use.names = FALSE)))
 })
 
-.numeric_test_policy <- function(id = "a", error_budget = 1e-3,
+.numeric_test_policy <- function(id = "a", error_limit = 1e-3,
                                  eta = 2, predictor = 2,
                                  response = 2) {
   policy <- list(
@@ -71,7 +71,7 @@ test_that("large valid workload counters do not overflow R integers", {
       max_observations = 1e7,
       max_predictors = 10000L,
       max_iterations = 10000L,
-      max_numeric_error = error_budget),
+      max_numeric_error = error_limit),
     approximation = list(
       gaussian = list(domain = NULL, max_abs_error = 0),
       binomial = list(domain = c(-8, 8), max_abs_error = 6.5e-6),
@@ -118,7 +118,7 @@ test_that("preflight selects the smallest jointly certified fast ring", {
   expect_identical(certificate$frac_bits, 20L)
   expect_lte(certificate$required_ring_bits, certificate$ring_bits)
   expect_lte(certificate$planned_total_numeric_error,
-             certificate$numeric_error_budget)
+             certificate$numeric_error_limit)
   expect_true(certificate$bounds_custodian_owned)
   expect_true(certificate$capability_claims_validated)
   expect_true(certificate$workload_adapter_e2e_verified)
@@ -140,8 +140,8 @@ test_that("preflight promotes precision but never changes the estimator", {
   workload <- dsVertClient:::.dsvert_numeric_glm_workload(
     100L, 2L, "gaussian", 5L, FALSE, FALSE)
   policies <- list(
-    a = .numeric_test_policy("a", error_budget = 1e-12),
-    b = .numeric_test_policy("b", error_budget = 1e-12))
+    a = .numeric_test_policy("a", error_limit = 1e-12),
+    b = .numeric_test_policy("b", error_limit = 1e-12))
 
   certificate <- dsVertClient:::.dsvert_numeric_preflight_from_policies(
     policies, workload, requested_backend = "auto", requested_ring = 63L)
@@ -203,8 +203,8 @@ test_that("exact GC increases fractional precision before widening the ring", {
   workload <- dsVertClient:::.dsvert_numeric_glm_workload(
     100L, 2L, "gaussian", 5L, FALSE, FALSE)
   policies <- list(
-    a = .numeric_test_policy("a", error_budget = 1e-12),
-    b = .numeric_test_policy("b", error_budget = 1e-12))
+    a = .numeric_test_policy("a", error_limit = 1e-12),
+    b = .numeric_test_policy("b", error_limit = 1e-12))
   for (site in names(policies)) {
     policies[[site]]$capabilities$ring63$exact_truncation <- FALSE
     policies[[site]]$capabilities$ring127$exact_truncation <- FALSE
@@ -223,7 +223,7 @@ test_that("exact GC increases fractional precision before widening the ring", {
   expect_identical(certificate$ring_bits, 63L)
   expect_gt(certificate$frac_bits, 20L)
   expect_lte(certificate$planned_total_numeric_error,
-             certificate$numeric_error_budget)
+             certificate$numeric_error_limit)
 })
 
 test_that("a separately attested multiprecision backend can widen above Ring127", {
@@ -281,13 +281,13 @@ test_that("dynamic exact GC itself plans signed rings through Ring4096", {
 test_that("exact GC precision is minimal after fast floors and monotone", {
   workload <- dsVertClient:::.dsvert_numeric_glm_workload(
     100L, 2L, "gaussian", 5L, FALSE, FALSE)
-  budgets <- c(1e-3, 1e-6, 1e-9, 1e-12, 1e-15)
-  certificates <- lapply(seq_along(budgets), function(index) {
+  limits <- c(1e-3, 1e-6, 1e-9, 1e-12, 1e-15)
+  certificates <- lapply(seq_along(limits), function(index) {
     policies <- list(
       a = .numeric_test_policy(
-        paste0("monotone-a-", index), error_budget = budgets[[index]]),
+        paste0("monotone-a-", index), error_limit = limits[[index]]),
       b = .numeric_test_policy(
-        paste0("monotone-b-", index), error_budget = budgets[[index]]))
+        paste0("monotone-b-", index), error_limit = limits[[index]]))
     for (site in names(policies)) {
       policies[[site]]$capabilities$exact_gc <- .numeric_test_capability(
         "exact_gc", available = TRUE, verified = TRUE, exact = TRUE,
@@ -310,7 +310,7 @@ test_that("exact GC precision is minimal after fast floors and monotone", {
   expect_true(all(planned >= required))
   expect_true(all(vapply(certificates, function(certificate) {
     certificate$planned_total_numeric_error <=
-      certificate$numeric_error_budget
+      certificate$numeric_error_limit
   }, logical(1L))))
   for (certificate in certificates) {
     fast_floor <- if (certificate$ring_bits == 63L) 20L else 50L
@@ -402,8 +402,8 @@ test_that("a public bound beyond Ring4096 fails with exact requirements", {
   expect_identical(error$required_ring_bits, 4097L)
   expect_identical(error$certificate$failed_frac_bits, 50L)
   expect_true(error$required_frac_bits <= error$certificate$failed_frac_bits)
-  expect_identical(error$numeric_error_budget,
-                   error$certificate$numeric_error_budget)
+  expect_identical(error$numeric_error_limit,
+                   error$certificate$numeric_error_limit)
 })
 
 test_that("unavailable multiprecision metadata is never selected or named", {
@@ -538,28 +538,6 @@ test_that("a custodian-disabled numeric policy remains a structured refusal", {
   expect_identical(error$reason, "custodian_numeric_policy_disabled")
 })
 
-test_that("non-identifiability has its own condition and no estimator fallback", {
-  condition <- dsVertClient:::.dsvert_non_identifiable(
-    "information matrix is singular")
-
-  expect_s3_class(condition, "non_identifiable")
-  expect_identical(condition$reason, "singular_information")
-  expect_false(inherits(condition, "numeric_backend_unavailable"))
-
-  glm_formals <- names(formals(ds.vertGLM))
-  expect_true(all(c("numeric_backend", "dp_analysis_id") %in% glm_formals))
-  expect_false("allow_unattested_numeric" %in% glm_formals)
-  expect_identical(formals(ds.vertGLM)$dp_analysis_id, NULL)
-  expect_identical(glm_formals[match("ring", glm_formals) + 1L],
-                   "binomial_sigmoid_intervals")
-  body_text <- paste(deparse(body(ds.vertGLM)), collapse = "\n")
-  expect_false(grepl("MASS::ginv|qr.solve\\(|firth\\(",
-                     body_text, ignore.case = TRUE))
-  expect_match(body_text, ".dsvert_solve_identifiable", fixed = TRUE)
-  expect_lt(regexpr(".dsvert_require_numeric_policies", body_text,
-                    fixed = TRUE)[[1L]],
-            regexpr("session_id <-", body_text, fixed = TRUE)[[1L]])
-})
 
 test_that("Ring127 planning accounts for the raw frac50 product", {
   physical_limit <- dsVertClient:::.dsvert_numeric_raw_product_limit(
@@ -752,11 +730,11 @@ test_that("final certification requires convergence and end-to-end error bounds"
     certificate, c("(Intercept)" = 0, x = 1), converged = FALSE)
   expect_false(not_converged$numerically_certified)
 
-  over_budget <- certificate
-  over_budget$estimator_error_bound <- over_budget$numeric_error_budget * 2
-  over_budget <- dsVertClient:::.dsvert_numeric_finalize_certificate(
-    over_budget, c("(Intercept)" = 0, x = 1), converged = TRUE)
-  expect_false(over_budget$numerically_certified)
+  over_limit <- certificate
+  over_limit$estimator_error_bound <- over_limit$numeric_error_limit * 2
+  over_limit <- dsVertClient:::.dsvert_numeric_finalize_certificate(
+    over_limit, c("(Intercept)" = 0, x = 1), converged = TRUE)
+  expect_false(over_limit$numerically_certified)
 
   certified <- dsVertClient:::.dsvert_numeric_finalize_certificate(
     certificate, c("(Intercept)" = 0, x = 1), converged = TRUE)

@@ -8,13 +8,13 @@
 #'   sample variance. Under the iid-mu approximation (mu == ybar) this is the
 #'   reduction of the regression Saha-Paul 2005 Sec.3 moment equation, and is
 #'   psi-free -- so it has ZERO new MPC primitive cost beyond the four
-#'   y-aggregates already in the existing iid-mu disclosure budget.
+#'   y-aggregates already in the existing iid-mu disclosure limit.
 #'
 #' @details Disclosure-equivalent to \code{\link{ds.vertNB}}: only y
 #'   aggregates (Sumy, Sumy^2, n, ybar) are revealed at the coordinator, which
 #'   is identical to the \code{dsvertNBProfileSumsDS} cost. No
 #'   per-patient mu disclosure (which would require eta-reveal at OS,
-#'   currently outside the K=2-safe budget). Trade-off vs MLE: ~5-10%
+#'   currently outside the K=2-safe limit). Trade-off vs MLE: ~5-10%
 #'   asymptotic efficiency loss for moderate overdispersion (Lloyd-Smith
 #'   2007 PLoS ONE 2(2):e180); but consistent under correct model
 #'   specification (Saha-Paul 2005 Sec.3 Theorem 1) and computable in
@@ -47,9 +47,6 @@ ds.vertNBMoMTheta <- function(formula, data = NULL,
                                verbose = TRUE,
                                datasources = NULL, ...) {
   if (is.null(datasources)) datasources <- DSI::datashield.connections_find()
-  if (verbose) message("[ds.vertNBMoMTheta] Stage 1: Poisson GLM point estimator")
-  fit <- ds.vertGLM(formula, data = data, family = "poisson",
-                    verbose = FALSE, datasources = datasources, ...)
 
   y_var <- .ds_gee_extract_lhs(formula)
   server_names <- names(datasources)
@@ -96,8 +93,9 @@ ds.vertNBMoMTheta <- function(formula, data = NULL,
                        ybar, yvar, ybar, theta_mom, n_total))
   }
 
-  out <- fit
-  out$theta <- if (is.finite(theta_mom) && theta_mom > 0) theta_mom else Inf
+  out <- ds.vertNBFullRegTheta(formula, data = data,
+    theta = if (is.finite(theta_mom) && theta_mom > 0) theta_mom else 1e6,
+    joint = FALSE, verbose = verbose, datasources = datasources, ...)
   out$theta_method <- "mom"
   out$theta_mom <- theta_mom
   out$theta_mom_underdispersed <- underdispersed
@@ -112,7 +110,7 @@ ds.vertNBMoMTheta <- function(formula, data = NULL,
     warnings = if (underdispersed) {
       "NB MoM theta is undefined for under-dispersed outcome moments; using the Poisson limit."
     } else {
-      c("NB MoM route uses outcome-only scalar moments for theta and keeps the Poisson beta point estimate.",
+      c("NB MoM uses outcome moments for dispersion and the NB score for beta.",
         "Use ds.vert.nb(method = 'accurate') for the non-disclosive full-regression refinement when runtime permits.")
     },
     metrics = list(theta_mom = theta_mom, y_mean = ybar, y_var = yvar,
@@ -122,6 +120,7 @@ ds.vertNBMoMTheta <- function(formula, data = NULL,
 }
 
 #' @keywords internal
+#' @export
 print.ds.vertNBMoMTheta <- function(x, ...) {
   cat("dsVert negative-binomial regression (MoM-theta; Anscombe 1950 / Saha-Paul 2005 Sec.3)\n")
   cat(sprintf("  theta_MoM = %.4g  (sample n=%d, ybar=%.4g, s^2=%.4g)\n",

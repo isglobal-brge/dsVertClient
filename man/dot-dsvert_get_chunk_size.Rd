@@ -12,7 +12,9 @@ Integer. Chunk size in characters.
 \description{
 Returns the cached effective chunk size if available (from a previous
 successful transfer), otherwise returns the configured chunk size from
-\code{getOption("dsvert.chunk_size")} or the portable default (640 KiB of
-Base64 text, representing at most 480 KiB of raw bytes).
+\code{getOption("dsvert.chunk_size")} or the conservative unprobed default
+(640 KiB of Base64 text, representing at most 480 KiB raw). Production DSI
+negotiation can replace it with a verified 688 KiB text geometry, enough
+for a 512 KiB raw frame.
 }
 \keyword{internal}

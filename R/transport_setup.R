@@ -11,6 +11,15 @@
 .dsvert_setup_peer_transport <- function(datasources, server_names, servers,
                                          session_id,
                                          .aggregate = DSI::datashield.aggregate) {
+  # Establish the common authenticated binding before any share is emitted.
+  # Later exact arithmetic reuses it without changing typed-transport identity.
+  if (length(servers) == 2L) {
+    selected <- match(servers, server_names)
+    if (anyNA(selected)) stop("Unknown computation peer", call. = FALSE)
+    result <- .dsvert_setup_exact_gc_transport(datasources, server_names,
+      selected, session_id, .aggregate = .aggregate)
+    return(as.list(result))
+  }
   .dsvert_maybe_negotiate_dsi_chunk_size(
     datasources[servers], .aggregate)
   pks <- list()

@@ -2,7 +2,7 @@
 % Please edit documentation in R/ds.vertLASSOCV.R
 \name{ds.vertLASSOCV}
 \alias{ds.vertLASSOCV}
-\title{DP-projected information-criterion selection for Gaussian LASSO}
+\title{Information-criterion lambda selection for one-step LASSO}
 \usage{
 ds.vertLASSOCV(
   fit,
@@ -10,42 +10,53 @@ ds.vertLASSOCV(
   criterion = c("BIC", "AIC", "EBIC"),
   ebic_gamma = 0.5,
   keep_intercept = TRUE,
-  se_threshold = 0.02,
-  trusted_pinset = NULL
+  se_threshold = 0.02
 )
 }
 \arguments{
-\item{fit}{A validated same-owner or current cross-owner \code{ds.vertDPGaussian} object. Cross-owner moments require a current authenticated Gaussian Synopsis certificate.}
+\item{fit}{A \code{ds.glm} object (with \code{fit$covariance}).}
 
-\item{lambda_grid}{Numeric vector of candidate non-negative lambda values,
-or NULL for the signed-source default grid.}
+\item{lambda_grid}{Numeric vector of candidate lambda values
+(default: a 50-point log-spaced grid from \code{lambda_max} to
+\code{lambda_max / 1000}).}
 
 \item{criterion}{One of \code{"BIC"} (default), \code{"AIC"}, or
 \code{"EBIC"}.}
 
-\item{ebic_gamma}{Extended-BIC gamma parameter, used only for EBIC.}
+\item{ebic_gamma}{Extended-BIC gamma parameter (default 0.5;
+effective only when \code{criterion = "EBIC"}).}
 
-\item{keep_intercept}{If TRUE (default), the intercept is not penalised.}
+\item{keep_intercept}{Never penalise the intercept.}
 
-\item{se_threshold}{Relative pseudo-IC tolerance for the parsimonious
-selection. The historical name does not denote a sampling standard error.}
-
-\item{trusted_pinset}{Optional trusted peer pinset for an offline release.}
+\item{se_threshold}{For \code{lambda.1se}, retain the sparsest lambda
+whose IC is within this fraction of \code{IC_min} (default 0.02,
+i.e. 2 percent).}
 }
 \value{
-An \code{ds.vertLASSOCV} / \code{ds.vertDPLASSOSelect} object with the
-selected path, KKT certificates and metadata explicitly identifying
-information-criterion selection without cross-validation.
+A \code{ds.vertLASSOCV} object: \code{lambda}, \code{ic},
+\code{df}, \code{lambda.min}, \code{lambda.1se}, \code{beta.min},
+\code{beta.1se}, the original fit.
 }
 \description{
-Selects an L1 penalty from the signed projected moments in one validated
-same-owner or current cross-owner \code{ds.vertDPGaussian} Synopsis. Candidates are ranked by an
-explicitly labelled DP-projected pseudo-AIC/BIC/EBIC; the historical
-\code{CV} suffix does not mean cross-validation or resampling.
-Unauthenticated historical \code{ds.glm} covariance inputs are rejected.
-}
-\section{Disclosure budget}{
-Candidate paths are deterministic post-processing of one authenticated
-sticky Synopsis: additional privacy cost is \code{(epsilon, delta) =
-(0, 0)} and no additional server calls occur.
+Select the L1 penalty on the one-step quadratic-surrogate
+LASSO path (\code{ds.vertLASSO1Step}) by minimising AIC / BIC /
+extended-BIC of the quadratic-surrogate criterion. Because the
+surrogate uses only the already-computed coefficient vector and the
+full covariance matrix, selection is entirely client-side: no new
+MPC rounds are spent beyond the single \code{ds.vertGLM} fit that
+produced \code{fit}.
+
+For each lambda we solve the one-step LASSO, then score
+IC(lambda) = surrogate_misfit(beta_lambda) + penalty * df
+where \code{df} is the number of nonzero coefficients and
+\code{penalty} is 2 (AIC), log(n) (BIC, default), or
+log(n) + 2 gamma log(p) (extended BIC). The selected
+\code{lambda.min} is the global minimiser; \code{lambda.1se} is
+reported as a more parsimonious alternative that preserves at
+least \code{(1 - se_threshold) * IC_min} of the fit.
+
+This is the standard selector for one-step / SCAD-style penalised
+maximum likelihood and is defensible in large samples without the
+need for full K-fold refitting (which would require rerunning the
+MPC GLM loop K times).
 }

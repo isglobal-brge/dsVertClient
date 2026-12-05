@@ -15,9 +15,13 @@ ds.psiAlign(
 )
 }
 \arguments{
-\item{data_name}{Character. Source data-frame symbol on every server.}
+\item{data_name}{One source data-frame symbol used on every server, or a
+complete named character/list map from datasource name to local symbol.}
 
-\item{id_col}{Character. Identifier-column name on every server.}
+\item{id_col}{One identifier-column name used on every server, or a complete
+named character/list map from datasource name to local column. These are
+local routing aliases: each custodian must authorize them against the same
+semantic \code{privacy_unit_id}, which is what the signed common contract uses.}
 
 \item{newobj}{Character. Destination symbol for the aligned data frames.}
 
@@ -58,8 +62,7 @@ outside the non-collusion confidentiality claim. The public capacity bucket
 is an upper bound on local input shape.
 
 This function is privacy-preserving preprocessing, not itself a statistical
-release and not a differential-privacy mechanism. Subsequent result methods
-remain subject to their own disclosure and DP contracts.
+release. Subsequent result methods apply the custodian's disclosure thresholds.
 }
 \examples{
 \dontrun{

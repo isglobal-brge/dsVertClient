@@ -14,9 +14,10 @@ vectors) can exceed the parser or HTTP body size limit. This module
 implements acknowledged chunking:
 
 \enumerate{
-\item Start with a portable initial chunk size (default 640 KiB of Base64
-text / at most 480 KiB raw, configurable
-via \code{options(dsvert.chunk_size = N)})
+\item Use a conservative unprobed default of 640 KiB of Base64 text, then
+let production DSI negotiate 688 KiB (enough for 512 KiB raw) or a
+smaller common value before any payload is sent. Test harnesses may set
+\code{options(dsvert.chunk_size = N)} explicitly.
 \item Freeze the chunk size, chunk count, indices, and bytes before the
 first request
 \item Require an exact logical \code{TRUE} acknowledgement from the

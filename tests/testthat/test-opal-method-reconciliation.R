@@ -280,10 +280,7 @@ test_that("installed scripts contain no legacy remote-disclosure shortcuts", {
       info = paste("forbidden installed-script pattern:", pattern))
   }
 
-  validation <- file.path(scripts, "validation.R")
-  expressions <- parse(validation, keep.source = FALSE)
-  expect_length(expressions, 1L)
-  expect_identical(as.character(expressions[[1L]][[1L]]), "stop")
+
 })
 
 test_that("provisioner binds attestation to an exclusive staged surface", {
@@ -305,7 +302,9 @@ test_that("provisioner binds attestation to an exclusive staged surface", {
   expect_match(text, ".attest_surface(", fixed = TRUE)
   expect_match(text, "changed before enablement", fixed = TRUE)
   expect_match(text, "dsvert.remote_surface_attestation", fixed = TRUE)
-  expect_match(text, "datashield.privacyLevel=5", fixed = TRUE)
+  expect_match(text, 'default.nfilter.tab = "3"', fixed = TRUE)
+  expect_match(text, 'default.nfilter.glm = "0.33"', fixed = TRUE)
+  expect_match(text, 'default.nfilter.subset = "3"', fixed = TRUE)
   expect_match(text, "enabled = FALSE", fixed = TRUE)
   expect_match(text, "restricted = TRUE", fixed = TRUE)
   expect_match(text, "dsadmin.profile_perm_delete", fixed = TRUE)

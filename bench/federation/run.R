@@ -1,5 +1,5 @@
 #!/usr/bin/env Rscript
-# One family/shape per process; invoke with timeout 1500.
+# One family/shape per process; invoke with timeout 1440.
 args <- commandArgs(TRUE)
 stopifnot(length(args) >= 4L)
 family <- args[[1L]]; n <- as.integer(args[[2L]]); p <- as.integer(args[[3L]])
@@ -9,6 +9,7 @@ stopifnot(n >= 20L, p >= 2L)
 library(DSI)
 library(DSLite)
 library(dsVertClient)
+source("bench/federation/fixture.R")
 set.seed(42001)
 X <- matrix(rnorm(n * p, sd = .3), n, p,
             dimnames = list(NULL, paste0("x", seq_len(p))))
@@ -20,14 +21,15 @@ joined <- data.frame(y, X)
 reference <- glm(y ~ ., data = joined, family = family)
 parts <- list(A = data.frame(id = seq_len(n), y, X[, seq_len(p %/% 2), drop = FALSE]),
               B = data.frame(id = seq_len(n), X[, seq.int(p %/% 2 + 1L, p), drop = FALSE]))
-config <- DSLite::defaultDSConfiguration(include = "dsVert")
-server <- DSLite::newDSLiteServer(tables = parts, config = config, strict = TRUE)
-assign("dsvert_benchmark_server", server, envir = .GlobalEnv)
-builder <- DSI::newDSLoginBuilder()
-for (site in names(parts)) builder$append(server = site,
-  url = "dsvert_benchmark_server", table = site, driver = "DSLiteDriver")
-conns <- DSI::datashield.login(builder$build(), assign = TRUE, symbol = "D")
-on.exit <- NULL
+if (identical(Sys.getenv("DSVERT_SERVERS"), "3")) {
+  stopifnot(p >= 3L)
+  chunks <- split(seq_len(p), rep(1:3, length.out = p))
+  parts <- lapply(chunks, function(ix) data.frame(id = seq_len(n), X[, ix, drop = FALSE]))
+  names(parts) <- c("A", "B", "C"); parts$A$y <- y
+}
+fixture <- provision_federation(parts, file.path(out, "custodians"),
+  Sys.getenv("DSVERT_MPC_BINARY"), worker = Sys.getenv("DSVERT_WORKER", "true") == "true")
+conns <- fixture$conns
 prefix <- file.path(out, paste(family, n, p, sep = "-"))
 phases <- list(); fit <- NULL; status <- "ok"
 t0 <- proc.time()[[3L]]
@@ -36,10 +38,9 @@ tryCatch({
   dsVertClient::ds.psiAlign("D", "id", "DA", datasources = conns)
   phases$alignment <- proc.time()[[3L]] - t
   t <- proc.time()[[3L]]
-  fit <- dsVertClient::ds.vertGLM(y ~ ., data = "DA", family = family,
-    x_vars = list(A = colnames(X)[seq_len(p %/% 2)],
-                  B = colnames(X)[seq.int(p %/% 2 + 1L, p)]),
-    y_server = "A", tol = 1e-7, max_iter = 100L,
+  fit <- dsVertClient::ds.vertGLM(reformulate(colnames(X), response = "y"), data = "DA", family = family,
+    x_vars = lapply(parts, function(frame) intersect(names(frame), colnames(X))),
+    y_server = "A", tol = 1e-6, lambda = 0, max_iter = 100L,
     verbose = TRUE, datasources = conns)
   phases$fit <- proc.time()[[3L]] - t
 }, error = function(e) status <<- conditionMessage(e))
@@ -48,7 +49,7 @@ try(DSI::datashield.logout(conns), silent = TRUE)
 row <- data.frame(family, n, p, elapsed, status,
   converged = if (is.null(fit)) FALSE else isTRUE(fit$converged),
   coefficient_error = if (is.null(fit)) NA_real_ else max(abs(coef(fit) - coef(reference))),
-  se_error = if (is.null(fit)) NA_real_ else max(abs(fit$standard_errors - sqrt(diag(vcov(reference))))))
+  se_error = if (is.null(fit)) NA_real_ else max(abs(fit$std_errors - sqrt(diag(vcov(reference))))))
 write.csv(row, paste0(prefix, ".csv"), row.names = FALSE)
 saveRDS(list(result = row, phases = phases), paste0(prefix, ".rds"))
 capture.output(sessionInfo(), file = paste0(prefix, "-session.txt"))

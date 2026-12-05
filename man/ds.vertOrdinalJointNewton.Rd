@@ -2,12 +2,13 @@
 % Please edit documentation in R/ds.vertOrdinalJointNewton.R
 \name{ds.vertOrdinalJointNewton}
 \alias{ds.vertOrdinalJointNewton}
-\title{Sticky-DP intercept-only ordinal Newton compatibility frontdoor}
+\title{Federated joint proportional-odds ordinal regression via
+Ring127 MPC-orchestrated Newton iteration}
 \usage{
 ds.vertOrdinalJointNewton(
   formula,
   data = NULL,
-  levels_ordered = NULL,
+  levels_ordered,
   cumulative_template = "\%s_leq",
   max_outer = 20L,
   tol = 1e-05,
@@ -15,36 +16,73 @@ ds.vertOrdinalJointNewton(
   warm_tol = NULL,
   binomial_sigmoid_intervals = NULL,
   verbose = TRUE,
-  datasources = NULL,
-  frequency = NULL
+  datasources = NULL
 )
 }
 \arguments{
-\item{formula, data, levels_ordered, cumulative_template, max_outer, tol, warm_max_iter, warm_tol, binomial_sigmoid_intervals, verbose, datasources}{With \code{frequency}, only \code{formula}, \code{data},
-\code{levels_ordered} and \code{verbose} are accepted. The complete
-signed clinical category order remains required.}
+\item{formula}{Ordered outcome on LHS.}
 
-\item{frequency}{A released, validated \code{ds.vertDPFrequency} object for
-the outcome. It enables only threshold-only post-processing.}
+\item{data}{Aligned data name.}
+
+\item{levels_ordered}{Character vector of ordered levels (low -> high).}
+
+\item{cumulative_template}{e.g. \code{"\%s_leq"} for Y <= k indicator.}
+
+\item{max_outer}{Outer Newton iterations.}
+
+\item{tol}{Convergence tolerance on \eqn{\|\Increment (\beta, \theta)\|_\infty}.}
+
+\item{warm_max_iter}{Optional maximum iterations for each internal
+binomial warm-start GLM.}
+
+\item{warm_tol}{Optional tolerance for each internal binomial warm-start
+GLM.}
+
+\item{binomial_sigmoid_intervals}{Optional DCF spline interval count for
+internal binomial warm-start GLMs.}
+
+\item{verbose}{Logical.}
+
+\item{datasources}{DataSHIELD connections.}
 }
 \value{
-With \code{frequency}, a threshold-only \code{ds.vertOrdinal}
-result. Otherwise the function raises \code{dsvert_route_unavailable}
-before DSI.
+\code{ds.vertOrdinalJointNewton} object.
 }
 \description{
-The historical proportional-odds Newton name supports only
-\code{y ~ 1} when supplied a released, validated
-\code{ds.vertDPFrequency} object. It returns the same deterministic
-Jeffreys-smoothed cumulative-logit thresholds as \code{ds.vertOrdinal()}
-without a DSI call or a new opening.
+Strict K=2 share-domain proportional-odds Newton route by
+default. Patient-level linear predictors, class probabilities,
+reciprocals, and score terms remain Ring127 shares; the client receives
+only guarded class counts, aggregate score/Hessian probes, and final
+model parameters. The older per-patient reconstruction route has been
+removed from the product package.
+
+For a K-level ordered outcome
+the PO log-likelihood is
+\deqn{\ell(\beta, \theta) = \sum_i \log[F(\theta_{y_i} - \eta_i)
+                                           - F(\theta_{y_i-1} - \eta_i)],}
+with \eqn{F = \mathrm{sigmoid}}, \eqn{\eta_i = X_i \beta},
+\eqn{\theta_0 = -\infty}, \eqn{\theta_K = +\infty}. Score:
+\deqn{\partial \ell / \partial \beta_j = -\sum_i x_{ij} \cdot
+          \frac{f(\theta_{y_i}-\eta_i) - f(\theta_{y_i-1}-\eta_i)}
+               {F(\theta_{y_i}-\eta_i) - F(\theta_{y_i-1}-\eta_i)},}
+with \eqn{f(u) = F(u)(1-F(u))}.
+
+MPC pipeline per outer Newton iter:
+\enumerate{
+\item Compute \eqn{\eta} share via \code{k2ComputeEtaShareDS}.
+\item For each threshold \eqn{k}: compute \eqn{\theta_k - \eta}
+share via affine-combine (plaintext \eqn{\theta_k} public).
+\item Apply exp + recip on \eqn{\theta_k - \eta} -> \eqn{F_k} share
+(\eqn{F(u) = 1/(1+\exp(-u)) = e^u/(1+e^u)} -- evaluated as
+\code{exp(u) * (1/(1+exp(u)))} via existing primitives).
+\item \eqn{f_k = F_k (1 - F_k)} via Beaver vecmul.
+\item Per-patient residual numerator/denominator built from
+indicator-weighted differences (done on outcome server
+since it holds \eqn{y_i} plaintext).
+\item \code{.ring127_recip_round_keyed} on the F-difference share.
+\item Beaver vecmul (f-diff) * (1/F-diff) -> \eqn{T_i} share.
+\item Beaver matvec \eqn{X^\top T} -> aggregate score for \eqn{\beta}.
+\item Client Newton on stacked \eqn{(\beta, \theta)} using an
+aggregate finite-difference Hessian over share-domain scores.
 }
-\details{
-This is a compatibility route, not an iterative proportional-odds
-fit. Covariates, iterative controls, covariance, standard errors and
-inference remain unavailable until a protected ordinal score/information
-artifact exists. Calls without \code{frequency} fail locally before DSI.
-}
-\seealso{
-\code{\link{ds.vertMethodStatus}}
 }

@@ -1,217 +1,126 @@
-#' @title Signed binary or Poisson random-effect GLMM
-#' @description Fits a binary or Poisson random-effect model from one signed,
-#'   sticky Synopsis. The binary intercept-only call retains its historical
-#'   moment projection. Additive covariate calls select the minimum from the
-#'   signed finite marginal-likelihood grid; they never call PQL or expose
-#'   cluster-level statistics.
-#' @details The signed binary outcome bounds must be exactly \code{[0, 1]}.
-#'   The Poisson grid requires an additive formula and a signed bounded
-#'   integer outcome domain \code{[0, max_outcome]}. For a binary
-#'   intercept-only formula, \code{sigma_b2} is the conventional logistic
-#'   latent-scale approximation to the released observed ICC. For additive
-#'   covariates, it is the selected value from a custodian-signed finite random
-#'   intercept variance grid or a signed covariance grid with one to three
-#'   random slopes. A Poisson call selects from a signed bounded-count,
-#'   random-intercept grid or one to three signed random slopes. Neither route supplies
-#'   standard errors, p-values or sampling inference. Interactions and
-#'   unconstrained likelihood optimisation remain unavailable.
-#' @param formula A binary intercept-only formula or additive bare column
-#'   names. Poisson requires at least one additive bare column name.
-#' @param data Signed protected dataset name or federation.
-#' @param cluster_col Cluster column required to match the signed artifact.
-#' @param analysis_id Custodian-configured signed random-intercept artifact id.
-#' @param random_slopes Optional signed bare predictor names for a finite-grid
-#'   random-slope artifact; they must match the artifact exactly. Binomial
-#'   accepts one to three; Poisson also accepts one to three.
-#' @param family Either \code{"binomial"} (the default) or \code{"poisson"}.
-#'   Poisson supports a signed finite random-intercept or one-to-three-random-slope grid
-#'   with a bounded integer outcome.
-#' @param max_outer,inner_iter,tol,ring,verbose Retained compatibility controls;
-#'   they do not alter the signed estimand.
-#' @param lambda Must be zero.
-#' @param compute_se Must be \code{FALSE}.
+#' @title Federated binomial GLMM-PQL
+#' @description Fit a binomial generalised linear mixed model with a
+#'   single random intercept on vertically partitioned DataSHIELD data.
+#'   Penalised quasi-likelihood alternates a binomial working model and a
+#'   weighted random-intercept likelihood. Working responses, weights and
+#'   conditional random effects stay in Ring127 shares. The client optimizes
+#'   fixed effects and variance components from guarded grouped statistics.
+#'
+#'   Cluster indicators are secret-shared; group labels and individual
+#'   membership are not sent to another custodian. Every positive group size
+#'   must satisfy both the custodian's \code{nfilter.tab} and
+#'   \code{nfilter.subset} settings. PQL is an approximation to the marginal
+#'   binomial mixed-model likelihood, especially for small clusters.
+#'
+#' @param formula Fixed-effects formula (binomial outcome on LHS).
+#' @param data Aligned data-frame name.
+#' @param cluster_col Cluster id column on the outcome server.
+#' @param max_outer Outer (beta, sigma_b^2) iterations.
+#' @param inner_iter Inner PIRLS iterations per cluster per outer step.
+#' @param tol Outer convergence tolerance.
+#' @param lambda L2 penalty passed to the inner binomial GLM fits.
+#' @param compute_se Logical. Compute fixed-effect standard errors from the
+#'   final weighted mixed-model information matrix. These are PQL standard
+#'   errors conditional on the fitted working variance components.
+#' @param ring Integer 63 or 127. The PQL aggregate route requires Ring127.
+#' @param verbose Print progress.
 #' @param datasources DataSHIELD connections.
-#' @return A \code{ds.vertGLMM} object containing the certified public DP
-#'   moment or finite-grid projection and no cluster-level statistics.
-#' @seealso \code{\link{ds.vertMethodStatus}}
+#' @return \code{ds.vertGLMM} object: fixed-effect coefficients,
+#'   random-effect variance \eqn{\hat\sigma_b^2}, scalar fit diagnostics, and
+#'   the converged binomial \code{fit}. Per-cluster BLUP vectors are internal
+#'   working quantities and are not returned.
 #' @export
 ds.vertGLMM <- function(formula, data = NULL, cluster_col,
-                        analysis_id = NULL,
-                        random_slopes = NULL,
                         max_outer = 30L, inner_iter = 50L,
                         tol = 1e-4, lambda = 0,
                         compute_se = FALSE,
                         ring = NULL,
                         verbose = TRUE,
-                        datasources = NULL,
-                        family = c("binomial", "poisson")) {
-  family <- match.arg(family)
-  terms <- if (inherits(formula, "formula")) stats::terms(formula) else NULL
-  predictors <- if (is.null(terms)) character() else
-    attr(terms, "term.labels")
-  if (!inherits(formula, "formula") || length(formula) != 3L ||
-      !is.symbol(formula[[2L]]) ||
-      !identical(attr(terms, "intercept"), 1L) ||
-      any(!grepl("^[A-Za-z.][A-Za-z0-9._]*$", predictors))) {
-    stop("ds.vertGLMM requires an intercept and additive bare column names",
+                        datasources = NULL) {
+  if (is.null(ring)) ring <- 127L
+  ring <- as.integer(ring)
+  if (!ring %in% c(63L, 127L)) stop("ring must be 63 or 127", call. = FALSE)
+  if (ring != 127L) {
+    stop("ds.vertGLMM aggregate PQL currently requires ring=127",
          call. = FALSE)
   }
-  if (!is.character(cluster_col) || length(cluster_col) != 1L ||
-      !nzchar(cluster_col) || !is.character(analysis_id) ||
-      length(analysis_id) != 1L || !nzchar(analysis_id)) {
-    stop("ds.vertGLMM requires cluster_col and signed analysis_id strings",
-         call. = FALSE)
+  if (is.null(datasources)) datasources <- DSI::datashield.connections_find()
+  server_names <- names(datasources)
+  y_var <- .ds_gee_extract_lhs(formula)
+  y_srv <- .ds_gee_find_server_holding(datasources, server_names,
+                                        data, y_var)
+  clust_srv <- .ds_gee_find_server_holding(datasources, server_names,
+                                            data, cluster_col)
+  if (is.null(y_srv) || clust_srv != y_srv) {
+    stop("cluster_col must live on the outcome server", call. = FALSE)
   }
-  if (!is.null(random_slopes) && (!is.character(random_slopes) ||
-      length(random_slopes) < 1L || length(random_slopes) > 3L ||
-      anyNA(random_slopes) || anyDuplicated(random_slopes) ||
-      any(!grepl("^[A-Za-z.][A-Za-z0-9._]*$", random_slopes)))) {
-    stop("random_slopes must be one to three unique bare signed predictor names or NULL",
-         call. = FALSE)
-  }
-  if (identical(family, "poisson") && !length(predictors)) {
-    stop("Poisson ds.vertGLMM requires an additive signed finite-grid formula",
-         call. = FALSE)
-  }
-  if (!is.numeric(lambda) || length(lambda) != 1L || is.na(lambda) ||
-      !is.finite(lambda) || lambda != 0 || !identical(compute_se, FALSE)) {
-    stop(paste(
-      "ds.vertGLMM supports only signed moment or finite-grid routes:",
-      "lambda=0 and compute_se=FALSE"), call. = FALSE)
-  }
-  if (length(predictors) || identical(family, "poisson")) {
-    resolved <- .dsvert_federation_argument(data, datasources)
-    result <- .dsvert_dp_glmm_grid_impl(
-      formula, resolved$value, cluster_col, analysis_id,
-      datasources = resolved$datasources, .aggregate = DSI::datashield.aggregate)
-    signed_slopes <- result$signed_artifact$random_effect_order[-1L] %||% character()
-    supplied_slopes <- if (is.null(random_slopes)) character() else
-      sort(enc2utf8(random_slopes), method = "radix")
-    if (!identical(signed_slopes, supplied_slopes)) {
-      stop("random_slopes must exactly match the signed GLMM artifact", call. = FALSE)
-    }
-    expected_family <- if (identical(family, "poisson")) {
-      c("poisson_random_intercept", "poisson_random_slope")
-    } else {
-      c("binomial_random_intercept", "binomial_random_slope")
-    }
-    if (!result$family %in% expected_family) {
-      stop("family does not match the signed GLMM artifact", call. = FALSE)
-    }
-    return(result)
-  }
-  if (!is.null(random_slopes)) {
-    stop("random_slopes requires a signed finite-grid covariate formula", call. = FALSE)
-  }
-  signed <- ds.vertDPLMM(
-    data_name = data, analysis_id = analysis_id, datasources = datasources)
-  artifact <- signed$signed_artifact
-  outcome <- as.character(formula[[2L]])
-  if (!is.list(artifact) || !is.list(artifact$outcome) ||
-      !is.list(artifact$cluster) ||
-      !identical(artifact$outcome$column, outcome) ||
-      !identical(artifact$cluster$column, cluster_col) ||
-      !isTRUE(all.equal(as.numeric(artifact$outcome$lower), 0)) ||
-      !isTRUE(all.equal(as.numeric(artifact$outcome$upper), 1))) {
-    stop(paste(
-      "formula, cluster_col and binary [0, 1] outcome bounds must match",
-      "the signed random-intercept artifact"), call. = FALSE)
-  }
-  if (!identical(signed$status, "ok")) {
-    signed$family <- "binomial"
-    signed$estimand <- "binary_random_intercept_moment_non_identifiable"
-    signed$coefficients <- signed$coefficient <- NULL
-    signed$sigma2 <- signed$sigma_b2 <- signed$icc <- NULL
-    signed$standard_errors <- NULL
-    signed$legacy_fallback_called <- FALSE
-    class(signed) <- unique(c("ds.vertGLMM", class(signed)))
-    return(signed)
-  }
-  probability <- as.numeric(signed$coefficients[["(Intercept)"]])
-  n_obs <- as.numeric(signed$n_obs)
-  rho <- as.numeric(signed$icc)
-  if (!is.finite(probability) || !is.finite(n_obs) || n_obs < 2 ||
-      !is.finite(rho)) {
-    stop("The signed binary random-intercept projection is invalid",
-         call. = FALSE)
-  }
-  floor_probability <- 1 / (2 * n_obs)
-  marginal_probability <- min(
-    max(probability, floor_probability), 1 - floor_probability)
-  observed_icc <- min(max(rho, 0), 1 - 1 / n_obs)
-  latent_sigma_b2 <- if (observed_icc == 0) 0 else {
-    pi^2 * observed_icc / (3 * (1 - observed_icc))
-  }
-  signed$family <- "binomial"
-  signed$estimand <-
-    "binary_random_intercept_population_average_moment_approximation"
-  signed$coefficients <- signed$coefficient <- stats::setNames(
-    stats::qlogis(marginal_probability), "(Intercept)")
-  signed$marginal_probability <- marginal_probability
-  signed$probability_projection_applied <-
-    !isTRUE(all.equal(probability, marginal_probability, tolerance = 1e-12))
-  signed$icc <- signed$icc_observed <- observed_icc
-  signed$icc_scale <- "observed_pair_correlation"
-  signed$sigma2 <- NULL
-  signed$sigma_b2 <- signed$latent_sigma_b2_approx <- latent_sigma_b2
-  signed$random_effect_scale <- "latent_logit_approximation"
-  signed$standard_errors <- signed$p_values <- NULL
-  signed$cluster_sizes <- NULL
-  signed$iterations <- 0L
-  signed$converged <- TRUE
-  signed$legacy_fallback_called <- FALSE
-  class(signed) <- unique(c("ds.vertGLMM", class(signed)))
-  signed
+
+  # Prime with a straight binomial fit ignoring random effects.
+  if (verbose) message("[ds.vertGLMM] prime: binomial ds.vertGLM")
+  fit <- ds.vertGLM(formula = formula, data = data, family = "binomial",
+                    max_iter = inner_iter, tol = tol, lambda = lambda,
+                    ring = ring,
+                    compute_se = isTRUE(compute_se),
+                    verbose = isTRUE(verbose),
+                    datasources = datasources,
+                    keep_session = TRUE)
+
+  # Cluster sizes + per-cluster residuals (all aggregates).
+  clust_info <- .dsvert_aggregate_strict(
+    datasources[which(server_names == y_srv)],
+    call(name = "dsvertClusterSizesDS", data_name = data,
+         cluster_col = cluster_col))
+  if (is.list(clust_info) && length(clust_info) == 1L)
+    clust_info <- clust_info[[1L]]
+  n_i <- as.integer(clust_info$sizes)
+  n_clusters <- length(n_i)
+
+  .ds_glmm_pql_aggregate_loop(
+    fit = fit, data = data, cluster_col = cluster_col,
+    n_i = n_i, n_clusters = n_clusters, max_outer = max_outer,
+    tol = tol, compute_se = compute_se,
+    datasources = datasources, server_names = server_names,
+    y_srv = y_srv, verbose = verbose, call = match.call())
 }
 
 #' @export
 print.ds.vertGLMM <- function(x, ...) {
-  if (!identical(x$status, "ok")) {
-    cat("dsVert signed random-intercept GLMM\n")
-    cat("  Status: ", x$status %||% "non_identifiable", "\n", sep = "")
-    return(invisible(x))
-  }
-  if (!is.null(x$selected_candidate)) {
-    family <- if (isTRUE(x$family %in% c("poisson_random_intercept",
-                                         "poisson_random_slope"))) {
-      "Poisson"
-    } else {
-      "binary"
+  cat("dsVert binomial GLMM-PQL (aggregate weighted LMM)\n")
+  n_obs <- if (!is.null(x$n_obs)) x$n_obs else sum(x$cluster_sizes %||% 0L)
+  cat(sprintf("  Clusters = %d    N = %d\n",
+              x$n_clusters, n_obs))
+  cat(sprintf("  sigma_b^2 = %.4g    ICC (latent) = %.3f\n",
+              x$sigma_b2, x$icc))
+  cat(sprintf("  Converged: %s (%d outer iters)\n",
+              x$converged, x$iterations))
+  if (!is.null(x$quality$status)) {
+    cat(sprintf("  Quality: %s\n", x$quality$status))
+    if (length(x$quality$warnings)) {
+      for (w in x$quality$warnings) cat("  - ", w, "\n", sep = "")
     }
-    cat("dsVert signed ", family, " finite-grid GLMM\n", sep = "")
-    cat(sprintf("  Selected signed candidate = %d\n", x$selected_candidate))
-    cat(sprintf("  Random-intercept variance = %.5g\n", x$sigma_b2))
-    cat(sprintf("  DP negative log likelihood = %.5f\n",
-                x$selected_dp_negative_log_likelihood))
-    cat("  Coefficients:\n")
-    print(round(x$coefficients, 5L))
-    if (!is.null(x$random_effect_covariance)) {
-      cat("  Random-effect covariance:\n")
-      print(round(x$random_effect_covariance, 5L))
-    }
-    cat("  Standard errors and sampling inference are unavailable.\n")
-    return(invisible(x))
   }
-  cat("dsVert signed binary random-intercept moment approximation\n")
-  cat(sprintf("  Population-average event probability = %.5f\n",
-              x$marginal_probability))
-  cat(sprintf("  Observed ICC = %.4f    latent-scale sigma_b^2 = %.4g\n",
-              x$icc_observed, x$latent_sigma_b2_approx))
-  cat("  Intercept (population-average log-odds):\n")
-  print(round(x$coefficients, 5L))
-  cat("  Standard errors and sampling inference are unavailable.\n")
+  cat("\nFixed effects (log-odds):\n")
+  z <- x$coefficients / x$std_errors
+  print(round(data.frame(
+    Estimate = x$coefficients, SE = x$std_errors,
+    z = z, p = 2 * stats::pnorm(-abs(z)),
+    check.names = FALSE), 5L))
   invisible(x)
 }
 
 #' @keywords internal
 .ds_glmm_cleanup_fit_session <- function(fit, datasources) {
   if (is.null(fit$session_id) || is.null(fit$server_list)) return(invisible(NULL))
-  cleanup_sites <- intersect(fit$server_list, names(datasources))
-  cleanup_conns <- datasources[cleanup_sites]
-  .dsvert_cleanup_best_effort(
-    cleanup_conns,
-    call(name = "mpcCleanupDS", session_id = fit$session_id))
-  .dsvert_cleanup_best_effort(cleanup_conns, call(name = "mpcGcDS"))
+  for (srv in fit$server_list) {
+    ci <- which(names(datasources) == srv)
+    if (length(ci) == 1L) {
+      tryCatch(.dsvert_aggregate_strict(datasources[ci],
+        call(name = "mpcCleanupDS", session_id = fit$session_id)),
+        error = function(e) NULL)
+      tryCatch(.dsvert_aggregate_strict(datasources[ci],
+        call(name = "mpcGcDS")), error = function(e) NULL)
+    }
+  }
   invisible(NULL)
 }
 
@@ -232,9 +141,227 @@ print.ds.vertGLMM <- function(x, ...) {
 }
 
 #' @keywords internal
+.ds_glmm_unstandardize_beta <- function(beta_std, fit, features) {
+  beta_std <- as.numeric(beta_std)
+  names(beta_std) <- c("(Intercept)", features)
+  x_sds <- as.numeric(fit$x_sds[features])
+  x_means <- as.numeric(fit$x_means[features])
+  names(x_sds) <- names(x_means) <- features
+  beta_feat <- beta_std[features] / x_sds
+  intercept <- beta_std["(Intercept)"] - sum(beta_feat * x_means)
+  out <- c("(Intercept)" = as.numeric(intercept), beta_feat)
+  names(out) <- c("(Intercept)", features)
+  out
+}
+
+#' @keywords internal
+.ds_glmm_safe_solve <- function(a, b) {
+  out <- tryCatch(
+    solve(a, b),
+    error = function(e) qr.solve(a + diag(1e-10, nrow(a)), b))
+  as.numeric(out)
+}
+
+#' @keywords internal
+.ds_glmm_pql_solve_components <- function(comp,
+                                          tau_bounds = c(1e-12, 1e6)) {
+  cols <- comp$columns
+  xwx <- as.matrix(comp$xwx)
+  xwz <- as.numeric(comp$xwz)
+  q <- as.matrix(comp$q_by_cluster)
+  zsum <- as.numeric(comp$zsum_by_cluster)
+  wz2 <- as.numeric(comp$wz2_by_cluster)
+  s <- as.numeric(comp$s_by_cluster)
+  sizes <- as.integer(comp$cluster_sizes)
+  active <- sizes > 0L & is.finite(s) & s > 1e-10 &
+    is.finite(zsum) & is.finite(wz2)
+  if (sum(active) < 2L) {
+    stop("PQL aggregate solve needs at least two active clusters",
+         call. = FALSE)
+  }
+  q <- q[active, , drop = FALSE]
+  zsum <- zsum[active]
+  wz2 <- wz2[active]
+  s <- s[active]
+  n <- sum(sizes[active])
+  p <- length(cols)
+
+  stats_for_tau <- function(tau) {
+    denom <- 1 / tau + s
+    a <- xwx
+    rhs <- xwz
+    for (ii in seq_along(denom)) {
+      qi <- q[ii, ]
+      a <- a - tcrossprod(qi) / denom[ii]
+      rhs <- rhs - qi * zsum[ii] / denom[ii]
+    }
+    beta <- .ds_glmm_safe_solve(a, rhs)
+    quad <- as.numeric(crossprod(beta, xwx %*% beta))
+    r_v0_r <- sum(wz2) - 2 * sum(beta * xwz) + quad
+    adj <- numeric(length(denom))
+    for (ii in seq_along(denom)) {
+      zi <- zsum[ii] - sum(q[ii, ] * beta)
+      adj[ii] <- zi^2 / denom[ii]
+    }
+    r_v0_r <- max(r_v0_r - sum(adj), 1e-12)
+    phi <- max(r_v0_r / n, 1e-12)
+    nll <- n * log(phi) + sum(log1p(tau * s)) + r_v0_r / phi
+    list(beta = beta, covariance = phi * solve(a), phi = phi,
+         r_v0_r = r_v0_r, nll = nll)
+  }
+
+  objective <- function(log_tau) stats_for_tau(exp(log_tau))$nll
+  opt <- optimize(objective, interval = log(tau_bounds))
+  tau <- exp(opt$minimum)
+  fit <- stats_for_tau(tau)
+  beta <- fit$beta
+  names(beta) <- cols
+  list(beta_std = beta,
+       covariance = fit$covariance,
+       sigma_b2 = fit$phi * tau,
+       phi = fit$phi,
+       tau = tau,
+       nll = fit$nll,
+       active = active,
+       optimizer = opt)
+}
+
+#' @keywords internal
+.ds_glmm_pql_aggregate_loop <- function(fit, data, cluster_col,
+                                        n_i, n_clusters, max_outer,
+                                        tol, compute_se,
+                                        datasources, server_names,
+                                        y_srv, verbose, call) {
+  if (as.integer(fit$ring %||% 63L) != 127L) {
+    stop("aggregate PQL GLMM requires a Ring127 GLM session", call. = FALSE)
+  }
+  feature_order <- .ds_glmm_feature_order(fit)
+  beta_orig <- fit$coefficients[c("(Intercept)", feature_order)]
+  sigma_b2 <- 1
+  phi <- 1
+  tau <- sigma_b2 / phi
+  converged <- FALSE
+  step_error <- NULL
+  step <- NULL
+  outer <- 0L
+  trace <- data.frame()
+  on.exit(.ds_glmm_cleanup_fit_session(fit, datasources), add = TRUE)
+
+  glmm_loop_n <- .dsvert_iteration_limit(max_outer)
+  for (outer in seq_len(glmm_loop_n)) {
+    fit$coefficients <- beta_orig
+    cl <- .ds_glmm_share_domain_moments(
+      fit = fit, data = data, cluster_col = cluster_col,
+      datasources = datasources, server_names = server_names,
+      verbose = verbose, pql_components = TRUE,
+      pql_feature_order = feature_order)
+    if (length(cl$n_per_cluster) == length(n_i)) {
+      n_i <- as.integer(cl$n_per_cluster)
+    }
+    step <- tryCatch(
+      .ds_glmm_pql_solve_components(cl$pql_components),
+      error = function(e) {
+        step_error <<- conditionMessage(e)
+        NULL
+      })
+    if (is.null(step)) {
+      if (verbose) {
+        message("[GLMM PQL] stopping at last stable iterate: ", step_error)
+      }
+      break
+    }
+    beta_new <- .ds_glmm_unstandardize_beta(step$beta_std, fit,
+                                            feature_order)
+    common <- intersect(names(beta_orig), names(beta_new))
+    beta_increment <- max(abs(beta_new[common] - beta_orig[common]))
+    sigma_increment <- abs(step$sigma_b2 - sigma_b2)
+
+    beta_orig <- beta_new
+    sigma_b2 <- step$sigma_b2
+    phi <- step$phi
+    tau <- step$tau
+    trace <- rbind(trace, data.frame(
+      outer = outer, beta_increment = beta_increment,
+      sigma_increment = sigma_increment, sigma_b2 = sigma_b2, phi = phi,
+      tau = tau, nll = step$nll))
+    if (verbose) {
+      message(sprintf(
+        "[GLMM PQL] outer %d  sigma_b^2=%.4g  phi=%.4g  tau=%.4g  beta_increment=%.3e",
+        outer, sigma_b2, phi, tau, beta_increment))
+    }
+    .ds_glmm_private_offset(fit, step, cl$pql_components, datasources)
+    if (max(beta_increment, sigma_increment) < tol) {
+      converged <- TRUE
+      break
+    }
+  }
+
+  covariance <- matrix(NA_real_, length(beta_orig), length(beta_orig),
+    dimnames = list(names(beta_orig), names(beta_orig)))
+  if (isTRUE(compute_se) && !is.null(step) && !is.null(step$covariance)) {
+    basis <- diag(length(beta_orig))
+    jacobian <- vapply(seq_len(ncol(basis)), function(j)
+      .ds_glmm_unstandardize_beta(basis[, j], fit, feature_order),
+      numeric(length(beta_orig)))
+    covariance[,] <- jacobian %*% step$covariance %*% t(jacobian)
+  }
+  se <- sqrt(diag(covariance))
+  fit$coefficients <- beta_orig
+  fit$std_errors <- se
+  icc <- sigma_b2 / (sigma_b2 + pi^2 / 3)
+  last_metric <- if (nrow(trace)) {
+    tr <- trace[nrow(trace), , drop = FALSE]
+    max(abs(c(tr$beta_increment, tr$sigma_increment)))
+  } else Inf
+  quality <- .dsvert_quality_from_convergence(
+    converged, metric = last_metric, tolerance = tol, label = "GLMM PQL")
+  quality$metrics$sigma_b2 <- sigma_b2
+  quality$metrics$icc <- icc
+  quality$metrics$tau <- tau
+  if (!is.finite(sigma_b2) || sigma_b2 < 0) {
+    quality$status <- "failed"
+    quality$warnings <- unique(c(
+      quality$warnings,
+      "GLMM PQL returned a non-finite or negative random-effect variance."))
+  } else if (!is.null(step_error)) {
+    quality$status <- if (nrow(trace)) "degraded" else "failed"
+    quality$warnings <- unique(c(
+      quality$warnings,
+      paste("GLMM PQL stopped at the last stable iterate:", step_error)))
+  } else if (is.finite(tau) && tau > 1e5) {
+    if (identical(quality$status, "ok")) quality$status <- "approximate"
+    quality$warnings <- unique(c(
+      quality$warnings,
+      "GLMM PQL variance component is near the numerical boundary."))
+  }
+  out <- list(
+    coefficients = beta_orig,
+    std_errors = se,
+    sigma_b2 = sigma_b2,
+    covariance = covariance,
+    phi = phi,
+    tau = tau,
+    icc = icc,
+    n_clusters = n_clusters,
+    n_obs = sum(n_i),
+    converged = converged,
+    iterations = outer,
+    quality = quality,
+    trace = trace,
+    fit = fit,
+    method = "pql_aggregate",
+    family = "binomial (aggregate PQL weighted-LMM)",
+    call = call)
+  class(out) <- c("ds.vertGLMM", "list")
+  out
+}
+
+#' @keywords internal
 .ds_glmm_share_domain_moments <- function(fit, data, cluster_col,
                                           datasources, server_names,
                                           verbose = FALSE,
+                                          pql_components = FALSE,
+                                          pql_feature_order = NULL,
                                           laplace_components = FALSE) {
   if (!identical(fit$family, "binomial")) {
     stop("GLMM share-domain moments require a binomial ds.vertGLM fit",
@@ -271,14 +398,18 @@ print.ds.vertGLMM <- function(x, ...) {
     x
   }
   .dsAgg <- function(conns, expr, ...) {
-    .dsvert_aggregate_strict(
-      conns, expr, operation = "protected GLMM MPC phase")
+    tryCatch(
+      .dsvert_aggregate_strict(conns = conns, expr = expr, ...),
+      error = function(e) {
+        fn_name <- if (is.call(expr)) as.character(expr[[1]]) else "?"
+        srv_name <- tryCatch(names(conns)[1], error = function(x) "?")
+        stop(sprintf("%s on %s failed: %s", fn_name, srv_name,
+                     conditionMessage(e)), call. = FALSE)
+      })
   }
   .sendBlob <- function(blob, contract, conn_idx) {
-    .dsvert_store_transfer_or_legacy(
-      blob, contract, datasources[conn_idx], session_id,
-      producer_conns = datasources,
-      .aggregate = .dsAgg)
+    .dsvert_store_transfer_or_legacy(blob, contract, datasources[conn_idx],
+      session_id, producer_conns = datasources)
   }
 
   if (fit$eta_privacy == "k2_beaver") {
@@ -387,14 +518,6 @@ print.ds.vertGLMM <- function(x, ...) {
     call(name = "dsvertClusterIDsReceiveDS", session_id = session_id))
 
   .vecmul <- function(x_key, y_key, output_key) {
-    if (identical(as.integer(ring), 127L)) {
-      .ring127_vecmul(
-        x_key, y_key, output_key, n_obs,
-        datasources, dcf_conns[[2L]], dcf_parties, server_names,
-        dcf_parties[[1L]], dcf_parties[[2L]], transport_pks, session_id,
-        .dsAgg, .sendBlob)
-      return(invisible(output_key))
-    }
     .ot_beaver_prepare_vecmul(
       datasources = datasources,
       party_conns = dcf_conns,
@@ -424,8 +547,8 @@ print.ds.vertGLMM <- function(x, ...) {
     for (i in seq_along(dcf_parties)) {
       .dsAgg(datasources[dcf_conns[[i]]],
         call(name = "k2BeaverVecmulR2DS",
+             peer_name = dcf_parties[[3L-i]],
              is_party0 = (i == 1L),
-             peer_name = dcf_parties[[3L - i]],
              x_key = x_key, y_key = y_key,
              output_key = output_key,
              n = as.numeric(n_obs), session_id = session_id,
@@ -434,28 +557,9 @@ print.ds.vertGLMM <- function(x, ...) {
     invisible(output_key)
   }
 
-  .cluster_sum <- function(share_key) {
-    parts <- vector("list", 2L)
-    for (i in seq_along(dcf_parties)) {
-      r <- .dsAgg(datasources[dcf_conns[[i]]],
-        call(name = "dsvertPerClusterSumShareDS",
-             share_key = share_key,
-             session_id = session_id,
-             frac_bits = frac_bits, ring = ring))
-      if (is.list(r) && length(r) == 1L) r <- r[[1L]]
-      parts[[i]] <- r
-    }
-    K <- length(parts[[1L]]$per_cluster_fp)
-    vals <- numeric(K)
-    for (kk in seq_len(K)) {
-      agg <- dsVert:::.callMpcTool("k2-ring63-aggregate", list(
-        share_a = parts[[1L]]$per_cluster_fp[[kk]],
-        share_b = parts[[2L]]$per_cluster_fp[[kk]],
-        frac_bits = frac_bits, ring = ring_tag))
-      vals[[kk]] <- as.numeric(agg$values[1L])
-    }
-    list(values = vals,
-         sizes = as.integer(parts[[coord_i]]$cluster_sizes))
+  .cluster_sum <- function(share_key, retain_key = NULL) {
+    .dsvert_secure_group_sums(share_key, datasources, dcf_parties,
+      transport_pks, session_id, ring, retain_key = retain_key)
   }
   .sum_share <- function(share_key) {
     parts <- vector("list", 2L)
@@ -492,7 +596,8 @@ print.ds.vertGLMM <- function(x, ...) {
            frac_bits = frac_bits, ring = ring))
   }
   .vecmul("secure_mu_share", "glmm_one_minus_mu_share", "glmm_v_share")
-  vs <- .cluster_sum("glmm_v_share")
+  vs <- .cluster_sum("glmm_v_share",
+    if (isTRUE(pql_components)) "glmm_q_1" else NULL)
   if (verbose) {
     message(sprintf("[GLMM] share-domain cluster moments: K=%d",
                     length(rsum)))
@@ -531,8 +636,170 @@ print.ds.vertGLMM <- function(x, ...) {
       n = sum(py$sizes))
   }
 
+  pql <- NULL
+  if (isTRUE(pql_components)) {
+    if (ring != 127L) {
+      stop("GLMM aggregate PQL components require ring=127", call. = FALSE)
+    }
+    feature_order <- pql_feature_order
+    if (is.null(feature_order)) feature_order <- .ds_glmm_feature_order(fit)
+    feature_order <- as.character(feature_order)
+    p_feat <- length(feature_order)
+    p_full <- p_feat + 1L
+    col_names <- c("(Intercept)", feature_order)
+    n_int <- as.integer(n_obs)
+    ring_parties <- c(coordinator, setdiff(dcf_parties, coordinator)[1L])
+    ring_nl <- ring_parties[[2L]]
+
+    .ring_vecmul <- function(x_key, y_key, output_key) {
+      .ring127_vecmul(
+        x_key = x_key, y_key = y_key, output_key = output_key,
+        n = n_int, datasources = datasources, dealer_ci = dealer_conn,
+        server_list = ring_parties, server_names = server_names,
+        y_server = coordinator, nl = ring_nl,
+        transport_pks = transport_pks, session_id = session_id,
+        .dsAgg = .dsAgg, .sendBlob = .sendBlob)
+      invisible(output_key)
+    }
+    .ring_affine <- function(a_key = NULL, b_key = NULL,
+                             sign_a = 0L, sign_b = 0L,
+                             output_key, public_const_fp = NULL) {
+      for (srv in ring_parties) {
+        .dsAgg(datasources[which(server_names == srv)],
+          call(name = "k2Ring127AffineCombineDS",
+               a_key = a_key, b_key = b_key,
+               sign_a = as.numeric(sign_a), sign_b = as.numeric(sign_b),
+               public_const_fp = public_const_fp,
+               is_party0 = identical(srv, coordinator),
+               output_key = output_key, n = as.numeric(n_int),
+               session_id = session_id))
+      }
+      invisible(output_key)
+    }
+    .ring_scale <- function(in_key, scalar, output_key) {
+      scalar_fp <- dsVert:::.callMpcTool("k2-float-to-fp", list(
+        values = array(as.numeric(scalar), dim = 1L),
+        frac_bits = 50L, ring = "ring127"))$fp_data
+      scalar_fp <- .to_b64url(scalar_fp)
+      for (srv in ring_parties) {
+        .dsAgg(datasources[which(server_names == srv)],
+          call(name = "k2Ring127LocalScaleDS",
+               in_key = in_key, scalar_fp = scalar_fp,
+               output_key = output_key, n = as.numeric(n_int),
+               session_id = session_id,
+               is_party0 = identical(srv, coordinator)))
+      }
+      invisible(output_key)
+    }
+    for (i in seq_along(ring_parties)) {
+      .dsAgg(datasources[which(server_names == ring_parties[[i]])],
+        call(name = "dsvertGEEInterceptShareDS",
+             output_key = "glmm_pql_x_col_0",
+             n = as.numeric(n_int),
+             is_party0 = identical(ring_parties[[i]], coordinator),
+             session_id = session_id,
+             frac_bits = as.numeric(frac_bits), ring = as.numeric(ring)))
+    }
+    x_keys <- stats::setNames(
+      c("glmm_pql_x_col_0", paste0("glmm_pql_x_col_", seq_len(p_feat))),
+      col_names)
+    if (p_feat > 0L) {
+      for (jj in seq_len(p_feat)) {
+        for (srv in ring_parties) {
+          .dsAgg(datasources[which(server_names == srv)],
+            call(name = "k2BeaverExtractColumnDS",
+                 source_key = "k2_x_full_fp",
+                 n = as.numeric(n_int), K = as.numeric(p_feat),
+                 col_index = as.numeric(jj),
+                 output_key = x_keys[[jj + 1L]],
+                 session_id = session_id,
+                 frac_bits = as.numeric(frac_bits), ring = ring_tag))
+        }
+      }
+    }
+
+    .ring_vecmul("glmm_v_share", "k2_eta_share_fp",
+                 "glmm_pql_weta_share")
+    .ring_affine(a_key = "glmm_pql_weta_share",
+                 b_key = "k2_weight_residual_share_fp",
+                 sign_a = 1L, sign_b = -1L,
+                 output_key = "glmm_pql_h_share")
+    .ring_vecmul("glmm_pql_h_share", "glmm_pql_h_share",
+                 "glmm_pql_h2_share")
+    # w lies in (0, 0.25]. Scaling by 4096 maps ordinary GLMM working
+    # weights into the Ring127 reciprocal core [1, 3000] without revealing
+    # any patient-level range information. The final local scale restores
+    # 1 / w = 4096 * (1 / (4096 * w)).
+    .ring_scale("glmm_v_share", 4096, "glmm_pql_w_scaled_share")
+    .ring127_recip_round_keyed(
+      in_key = "glmm_pql_w_scaled_share",
+      out_key = "glmm_pql_inv_w_scaled_share",
+      n = n_int, datasources = datasources, dealer_ci = dealer_conn,
+      server_list = ring_parties, server_names = server_names,
+      y_server = coordinator, nl = ring_nl,
+      transport_pks = transport_pks, session_id = session_id,
+      .dsAgg = .dsAgg, .sendBlob = .sendBlob)
+    .ring_scale("glmm_pql_inv_w_scaled_share", 4096,
+                "glmm_pql_inv_w_share")
+    .ring_vecmul("glmm_pql_h2_share", "glmm_pql_inv_w_share",
+                 "glmm_pql_wz2_share")
+
+    zsum <- .cluster_sum("glmm_pql_h_share", "glmm_h_group")$values
+    wz2 <- .cluster_sum("glmm_pql_wz2_share")$values
+    q_by_cluster <- matrix(0, nrow = length(vs$values), ncol = p_full,
+                           dimnames = list(NULL, col_names))
+    q_by_cluster[, 1L] <- vs$values
+    xw_keys <- stats::setNames(rep(NA_character_, p_full), col_names)
+    xw_keys[1L] <- "glmm_v_share"
+    xwz <- stats::setNames(numeric(p_full), col_names)
+    xwz[1L] <- sum(zsum)
+    if (p_feat > 0L) {
+      for (jj in seq_len(p_feat)) {
+        col_j <- col_names[[jj + 1L]]
+        xw_key <- paste0("glmm_pql_xw_", jj)
+        xw_keys[[jj + 1L]] <- xw_key
+        .ring_vecmul(x_keys[[col_j]], "glmm_v_share", xw_key)
+        q_by_cluster[, jj + 1L] <- .cluster_sum(xw_key, paste0("glmm_q_", jj + 1L))$values
+        xh_key <- paste0("glmm_pql_xh_", jj)
+        .ring_vecmul(x_keys[[col_j]], "glmm_pql_h_share", xh_key)
+        xwz[[jj + 1L]] <- .sum_share(xh_key)
+      }
+    }
+
+    xwx <- matrix(0, nrow = p_full, ncol = p_full,
+                  dimnames = list(col_names, col_names))
+    xwx[1L, 1L] <- sum(vs$values)
+    if (p_feat > 0L) {
+      for (jj in seq_len(p_feat)) {
+        xwx[1L, jj + 1L] <- sum(q_by_cluster[, jj + 1L])
+        xwx[jj + 1L, 1L] <- xwx[1L, jj + 1L]
+      }
+      for (jj in seq_len(p_feat)) {
+        for (kk in jj:p_feat) {
+          key <- paste0("glmm_pql_xwx_", jj, "_", kk)
+          .ring_vecmul(xw_keys[[jj + 1L]], x_keys[[kk + 1L]], key)
+          val <- .sum_share(key)
+          xwx[jj + 1L, kk + 1L] <- val
+          xwx[kk + 1L, jj + 1L] <- val
+        }
+      }
+    }
+    pql <- list(
+      columns = col_names,
+      feature_names = feature_order,
+      xwx = xwx,
+      xwz = xwz,
+      q_by_cluster = q_by_cluster,
+      zsum_by_cluster = zsum,
+      wz2_by_cluster = wz2,
+      s_by_cluster = vs$values,
+      cluster_sizes = py$sizes,
+      n = sum(py$sizes))
+  }
+
   list(rsum_per_cluster = rsum,
        vsum_per_cluster = vs$values,
        n_per_cluster = py$sizes,
+       pql_components = pql,
        laplace_components = laplace)
 }

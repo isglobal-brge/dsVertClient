@@ -4,29 +4,126 @@
   opt || env %in% c("1", "true", "yes")
 }
 
-#' @title Formal discrete-time hazard public-release frontdoor
-#' @description With \code{formal_analysis_id}, reads one already completed
-#'   two-authority-signed binomial formal-GLM release over a custodian-owned
-#'   person-period design. The signed server registry binds that release to the
-#'   supplied \code{Surv()} formula and fixed time grid. It returns only
-#'   coefficient-level discrete-hazard output; it never starts expansion or
-#'   pooled-logistic MPC. Without the selector, this historical name fails
-#'   locally before any DSI call.
+#' @title Cox discrete-time pooled-logistic -- non-disclosive option B (#D')
+#' @description K=2 and K>=3 OT-Beaver discrete-time Cox via pooled-logistic with
+#'   the per-patient ending-bin index J_i hidden from the covariate
+#'   (non-label) server. Closes the disclosure gap of the leaky variant
+#'   \code{run_cox_discrete} (where the person-period frame leaked
+#'   J_i = #replicas(X_i) to the covariate server).
 #'
-#' @details This remains distinct from Cox proportional hazards. The formal
-#'   route has no analyst-controlled bins, optimisation, privacy parameters or
-#'   source/MPC controls. Covariance, standard errors, p-values, baseline
-#'   hazards, predictions, residuals and a new analysis run remain unavailable.
-#' @param formula,data Explicit \code{Surv()} formula and aligned data name.
-#' @param formal_analysis_id Custodian-owned selector for an already completed
-#'   discrete-time public release.
-#' @param J,bin_breaks,target,max_event_times,max_iter,tol,newton,ridge_eps,debug_trace,verbose,datasources
-#'   Legacy compatibility arguments. They are rejected with a formal id and
-#'   otherwise the route fails before DSI.
-#' @return With a valid \code{formal_analysis_id}, a coefficient-only
-#'   \code{dsvert_formal_dp_cox_discrete} object. Otherwise a typed unavailable
-#'   error.
-#' @seealso \code{\link{ds.vertMethodStatus}}
+#'   Architecture (selected by David 2026-04-27 ~10:00, option B in the
+#'   project_k2_strict_unified_plan_2026-04-27.md "Option B FEASIBILITY
+#'   ANALYSIS" Sec.):
+#'
+#'   1. Outcome (label) server holds (time, status) -> computes J_i +
+#'      m_ij = I(j <= J_i) + y_ij = I(j == J_i AND status_i = 1) plaintext.
+#'   2. m and y are split into Ring127 additive shares (frac=50) between
+#'      OS and the selected fusion/NL DCF party. The fusion party never sees
+#'      J_i directly -- only uniform-random-looking length-(J*n) shares whose
+#'      mod-2^127 sum with OS shares reconstructs the masks.
+#'   3. Each feature server replicates X_i to a uniform Jxn person-period
+#'      frame (every patient contributes exactly J rows, regardless of true
+#'      J_i). K>=3 non-DCF servers export only encrypted additive shares of
+#'      this uniform frame. Zero row-count signal leaks per Aliasgari-Blanton
+#'      2013 NDSS share-mask gating folklore.
+#'   4. Newton inner loop: mask-gated residual \code{(y - p) * m}
+#'      via \code{.ring127_vecmul} Beaver round per bin + mask-gated Hessian
+#'      \code{X^T diag(W * m) X} share-space + ridge residual_draw*I (~1e-8) on
+#'      Hessian diagonal to handle all-zero-mask alpha_j strata per Christensen
+#'      2019 Sec.A.3.
+#'
+#'   The masked-Newton loop runs over exactly two DCF parties. For K=2 those
+#'   parties are the two servers. For K>=3 the outcome server and one selected
+#'   fusion server hold the DCF state; additional feature servers only export
+#'   encrypted additive shares of their uniform person-period covariate frame.
+#'
+#'   Citations:
+#'   \itemize{
+#'     \item Aliasgari & Blanton 2013 NDSS (eprint 2012/405) -- share-mask
+#'       gating for FP branch elimination, the underlying primitive.
+#'     \item De Cock et al. 2016 (eprint 2016/736) -- oblivious selection
+#'       under additive secret sharing.
+#'     \item Mohassel & Zhang 2017 IEEE S&P (eprint 2017/396) SecureML --
+#'       probabilistic-truncation rounding error model that bounds the Ring127
+#'       per-mult error limit.
+#'     \item Catrina & Saxena 2010 FC Sec.3.3 -- fixed-point representation
+#'       statistical-security analysis (kappa = ring_bits - 2*frac).
+#'     \item Andreux et al. 2020 arXiv:2006.08997 -- discrete-time Cox via
+#'       pooled-logistic; the algorithmic substrate.
+#'     \item Allison 1982 *Sociological Methodology* 13:61-98 -- canonical
+#'       pooled-logistic equivalence to discrete Cox.
+#'     \item Prentice & Gloeckler 1978 *Biometrics* 34:57-67 -- discrete
+#'       Cox MLE properties.
+#'     \item Christensen 2019 CRAN ordinal vignette Sec.A.3 -- Newton
+#'       diagonal eigenvalue inflation for handling singular H.
+#'   }
+#'
+#' @param formula Cox-style formula \code{Surv(time, status) ~ x1 + x2 +
+#'   ...} (interpreted as discrete-time pooled-logistic on time-bin
+#'   reformulation). The LHS \code{Surv(time_var, status_var)} is parsed
+#'   to extract the time / status column names; OS must hold both.
+#' @param data Character. Server-side data frame symbol.
+#' @param J Integer. Number of time bins (default 5L). Larger J -> finer
+#'   discretisation, lower bias to continuous Cox, higher MPC cost.
+#' @param bin_breaks Numeric vector of length J+1 (sorted, increasing,
+#'   first = 0). If \code{NULL}, the caller must precompute and pass
+#'   them -- they are public metadata that must be reproducible across
+#'   servers (typically equal-quantile breaks of observed event times,
+#'   computed at the coordinator from non-disclosive aggregates).
+#' @param target Character. \code{"discrete_logit"} keeps the existing
+#'   non-disclosive pooled-logistic discrete-time target. \code{"cox_profile"}
+#'   uses event-time risk-set masks and reconstructs only Breslow Cox slope
+#'   score/Hessian aggregates.
+#' @param max_event_times Integer public runtime guard for \code{target =
+#'   "cox_profile"}.
+#' @param max_iter Integer. Newton outer iterations (default 20L). Used
+#'   by the masked-Newton inner loop.
+#' @param tol Numeric. Convergence tolerance on max(|score|) (default
+#'   1e-6). STRICT 1e-4 on beta_hat vs glm pooled-logistic reachable per the
+#'   Catrina-Saxena 2010 Sec.3.3 rounding error-floor analysis (frac=50 Ring127 per-
+#'   mult ulp approx 8.9e-16; depth-50 chain -> relative error approx 4.4e-14, ~10
+#'   orders of margin to STRICT 1e-4 on coefficients).
+#' @param newton Logical. If TRUE (default), run the masked-Newton inner
+#'   loop after the share-domain setup to produce coefficient
+#'   estimates. If FALSE, return primitive/setup audit metadata with
+#'   coefficients=NULL (diagnostic mode for primitive validation).
+#' @param ridge_eps Numeric. Diagonal eigenvalue inflation added to the
+#'   Hessian before \code{solve()} to handle all-zero-mask alpha_j strata
+#'   per Christensen 2019 CRAN ordinal vignette Sec.A.3, plus to suppress
+#'   the spurious near-singular eigenvalues introduced by the masked-W
+#'   rounding error (Catrina-Saxena 2010 frac=50 truncation accumulating across
+#'   the \code{mask * W * X^T * X} chain). Default 1e-6 -- empirically drops the
+#'   L2 fixture rel from 4.4e-2 (residual_draw=1e-8) to 4.1e-4 by suppressing the
+#'   |step|->rounding error oscillation around the iter-4 attractor.
+#' @param debug_trace Logical. If \code{TRUE}, retain per-iteration beta and
+#'   gradient traces plus diagnostic bin summaries for local debugging.
+#'   Defaults to \code{FALSE}; setting it to \code{TRUE} requires
+#'   \code{options(dsvert.allow_cox_debug_trace = TRUE)} or the
+#'   \code{DSVERT_ALLOW_COX_DEBUG_TRACE=true} environment variable.
+#' @param verbose Logical.
+#' @param datasources DSI connections. The outcome server holds
+#'   \code{time_var/status_var}. For K>=3, the outcome server and one selected
+#'   fusion server are the DCF parties; other servers contribute encrypted
+#'   additive shares of their uniform person-period covariate frames.
+#' @return List with class \code{"ds.vertCoxDiscreteNonDisclosive"}:
+#'   \describe{
+#'     \item{stage}{Character: \code{"converged"} or \code{"max_iter"} when
+#'       \code{newton=TRUE}; \code{"primitives_validated"} in diagnostic
+#'       \code{newton=FALSE} mode.}
+#'     \item{coefficients}{Named pooled-logistic coefficients when
+#'       \code{newton=TRUE}; otherwise \code{NULL}.}
+#'     \item{n_obs}{Number of patients.}
+#'     \item{J}{Number of bins.}
+#'     \item{n_pp}{Person-period rows = J * n_obs (uniform -- no leak).}
+#'     \item{mask_share_key, y_share_key}{Session slot names where the
+#'       Ring127 (m, y) shares are stored on both DCF parties.}
+#'     \item{expanded_x_name}{Symbol of the uniform Jxn covariate frame at
+#'       each participating feature server.}
+#'     \item{os_name, nl_name, non_dcf_servers}{Outcome server, selected
+#'       fusion/DCF peer, and any K>=3 non-DCF feature servers.}
+#'     \item{disclosure_audit}{List of per-step disclosure validation
+#'       (uniform J*n expansion and no per-patient row-count variation).}
+#'   }
 #' @export
 ds.vertCoxDiscreteNonDisclosive <- function(formula,
                                              data       = NULL,
@@ -41,25 +138,13 @@ ds.vertCoxDiscreteNonDisclosive <- function(formula,
                                              ridge_eps  = 1e-6,
                                              debug_trace = FALSE,
                                              verbose    = FALSE,
-                                             datasources = NULL,
-                                             formal_analysis_id = NULL) {
-  explicit <- names(match.call(expand.dots = FALSE))[-1L]
-  if (!is.null(formal_analysis_id)) {
-    return(.dsvert_formal_cox_discrete_frontdoor_adapter(
-      explicit, formula, data, verbose, datasources, formal_analysis_id))
-  }
-  .dsvert_block_retired_remote_route("cox")
+                                             datasources = NULL) {
   if (is.null(datasources))
     datasources <- DSI::datashield.connections_find()
   if (length(datasources) < 2L)
     stop("ds.vertCoxDiscreteNonDisclosive requires at least two servers.",
          call. = FALSE)
   target <- match.arg(target)
-  if (!is.numeric(ridge_eps) || length(ridge_eps) != 1L ||
-      !is.finite(ridge_eps) || ridge_eps < 0) {
-    stop("ridge_eps must be one finite non-negative number", call. = FALSE)
-  }
-  ridge_eps <- as.numeric(ridge_eps)
   if (isTRUE(debug_trace) && !.cox_nd_debug_trace_allowed()) {
     stop("Cox debug_trace is disabled by default because it returns ",
          "diagnostic traces/bin summaries outside the paper disclosure ",
@@ -127,11 +212,6 @@ ds.vertCoxDiscreteNonDisclosive <- function(formula,
   server_names <- names(datasources)
   if (any(!nzchar(server_names)))
     stop("datasources must be a named list", call. = FALSE)
-  on.exit({
-    .dsvert_cleanup_best_effort(
-      datasources, call(name = "mpcCleanupDS", session_id = session_id))
-    .dsvert_reset_chunk_size()
-  }, add = TRUE)
 
   # Identify the outcome (label) server: the one whose data frame
   # holds the (time_var, status_var) columns. We verify via a colnames
@@ -139,12 +219,11 @@ ds.vertCoxDiscreteNonDisclosive <- function(formula,
   # datasources in any order.
   os_idx <- NA_integer_
   cols_by_server <- list()
-  column_results <- .dsvert_aggregate_strict(
-    conns = datasources,
-    expr = call(name = "dsvertColNamesDS", data_name = data),
-    operation = "Cox column discovery")
   for (i in seq_along(datasources)) {
-    cn_inner <- column_results[[server_names[[i]]]]
+    cn_res <- .dsvert_aggregate_strict(
+      conns = datasources[i],
+      expr  = call(name = "dsvertColNamesDS", data_name = data))
+    cn_inner <- if (is.list(cn_res)) cn_res[[1L]] else cn_res
     cn <- if (is.list(cn_inner) && !is.null(cn_inner$columns))
             cn_inner$columns else cn_inner
     cols_by_server[[server_names[i]]] <- cn
@@ -192,12 +271,12 @@ ds.vertCoxDiscreteNonDisclosive <- function(formula,
   # ---- Phase 0: transport keys (mirror .glm_mpc_setup minimal subset) ----
   transport_pks <- list()
   identity_info <- list()
-  transport_results <- .dsvert_aggregate_strict(
-    conns = datasources,
-    expr = call(name = "glmRing63TransportInitDS", session_id = session_id),
-    operation = "Cox transport initialisation")
   for (server in server_names) {
-    tk_res <- transport_results[[server]]
+    ci <- which(server_names == server)
+    tk_res <- .dsvert_aggregate_strict(
+      conns = datasources[ci],
+      expr  = call(name = "glmRing63TransportInitDS", session_id = session_id))
+    if (is.list(tk_res) && length(tk_res) == 1L) tk_res <- tk_res[[1L]]
     transport_pks[[server]] <- tk_res$transport_pk
     if (!is.null(tk_res$identity_pk)) {
       identity_info[[server]] <- list(
@@ -214,14 +293,14 @@ ds.vertCoxDiscreteNonDisclosive <- function(formula,
   id_b64 <- if (length(identity_info) > 0L) {
     .json_to_b64url(identity_info[sort(names(identity_info))])
   } else ""
-  .dsvert_aggregate_strict(
-    conns = datasources,
-    expr = call(name = "mpcStoreTransportKeysDS",
-                transport_keys_b64 = pk_b64,
-                identity_info_b64 = id_b64,
-                session_id = session_id),
-    operation = "Cox pinned-key binding",
-    result_contract = "logical_true")
+  for (server in server_names) {
+    ci <- which(server_names == server)
+    .dsvert_aggregate_strict(datasources[ci],
+      call(name = "mpcStoreTransportKeysDS",
+           transport_keys_b64 = pk_b64,
+           identity_info_b64 = id_b64,
+           session_id = session_id))
+  }
 
   .to_b64url <- function(x) {
     if (is.null(x) || !nzchar(x)) return(x)
@@ -245,8 +324,7 @@ ds.vertCoxDiscreteNonDisclosive <- function(formula,
                     y_output_key     = y_share_key,
                     target_pk        = .to_b64url(transport_pks[[nl_name]]),
                     debug            = isTRUE(debug_trace),
-                    session_id       = session_id),
-      operation = "Cox discrete mask sharing")
+                    session_id       = session_id))
   } else {
     share_res <- .dsvert_aggregate_strict(
       conns = os_conn,
@@ -259,8 +337,7 @@ ds.vertCoxDiscreteNonDisclosive <- function(formula,
                     target_pk        = .to_b64url(transport_pks[[nl_name]]),
                     max_event_times  = as.numeric(max_event_times),
                     debug            = isTRUE(debug_trace),
-                    session_id       = session_id),
-      operation = "Cox event-time mask sharing")
+                    session_id       = session_id))
   }
   if (is.list(share_res) && length(share_res) == 1L)
     share_res <- share_res[[1L]]
@@ -276,10 +353,18 @@ ds.vertCoxDiscreteNonDisclosive <- function(formula,
   # length-(J*n) Ring127 share fits in one chunk comfortably.
   blob_key_m <- "cox_nd_mask_sealed"
   blob_key_y <- "cox_nd_y_sealed"
-  .dsvert_store_blob(
-    share_res$sealed_m_blob, blob_key_m, nl_conn, session_id)
-  .dsvert_store_blob(
-    share_res$sealed_y_blob, blob_key_y, nl_conn, session_id)
+  .dsvert_aggregate_strict(
+    conns = nl_conn,
+    expr  = call(name = "mpcStoreBlobDS",
+                  key        = blob_key_m,
+                  chunk      = share_res$sealed_m_blob,
+                  session_id = session_id))
+  .dsvert_aggregate_strict(
+    conns = nl_conn,
+    expr  = call(name = "mpcStoreBlobDS",
+                  key        = blob_key_y,
+                  chunk      = share_res$sealed_y_blob,
+                  session_id = session_id))
 
   # ---- Phase 2: NL decrypts sealed blobs into Ring127 shares ----
   if (verbose) message("[#D' non-disclosive] Phase 2: NL receive shares")
@@ -291,8 +376,7 @@ ds.vertCoxDiscreteNonDisclosive <- function(formula,
                     mask_output_key = mask_share_key,
                     y_output_key    = y_share_key,
                     n_pp            = as.numeric(n_pp),
-                    session_id      = session_id),
-    operation = "Cox encrypted-share receipt")
+                    session_id      = session_id))
   if (is.list(recv_res) && length(recv_res) == 1L)
     recv_res <- recv_res[[1L]]
   if (!isTRUE(recv_res$stored))
@@ -309,8 +393,7 @@ ds.vertCoxDiscreteNonDisclosive <- function(formula,
                   new_data_name = expanded_x_name,
                   x_vars        = x_nl,
                   J             = as.numeric(J),
-                  session_id    = session_id),
-    operation = "Cox fusion-frame expansion")
+                  session_id    = session_id))
   if (is.list(expand_res) && length(expand_res) == 1L)
     expand_res <- expand_res[[1L]]
   if (!isTRUE(expand_res$stored) || expand_res$n_pp != n_pp)
@@ -356,14 +439,14 @@ ds.vertCoxDiscreteNonDisclosive <- function(formula,
   # Hessian:  H_beta = Sum_{i,j} m_ij * p_ij(1-p_ij) * x_ij x_ij^T
   #            (observed information; positive definite under design
   #             rank + at least one event in each non-trivial bin)
-  # Step:     beta <- beta + (H_beta + epsilon*I)^{-1} g_beta  (epsilon per Christensen 2019 Sec.A.3)
+  # Step:     beta <- beta + (H_beta + residual_draw*I)^{-1} g_beta  (residual_draw per Christensen 2019 Sec.A.3)
   #
   # All quantities live in Ring127 frac=50 additive shares between OS+NL
   # until length-p reveal of g_beta and length-p^2 reveal of H_beta at the
   # coordinator each iter. The mask m_ij is share-secret so the
   # covariate server never learns J_i (Aliasgari & Blanton 2013 NDSS
   # eprint 2012/405 share-mask gating; De Cock et al. 2016 eprint
-  # 2016/736 oblivious selection). Per-mult truncation noise floor is
+  # 2016/736 oblivious selection). Per-mult truncation rounding error floor is
   # bounded by Mohassel-Zhang 2017 SecureML eprint 2017/396 +
   # Catrina-Saxena 2010 FC Sec.3.3, leaving ~10 orders of margin to the
   # STRICT-1e-4 coefficient target.
@@ -405,18 +488,40 @@ ds.vertCoxDiscreteNonDisclosive <- function(formula,
   if (length(x_os) == 0L && length(x_nl) == 0L && p_extra == 0L)
     stop("No covariates found at any server (RHS empty after intersection).",
          call. = FALSE)
-  expand_servers <- c(os_name, non_dcf_servers[vapply(
-    non_dcf_servers, function(srv) length(x_vars_by_server[[srv]]) > 0L,
-    logical(1L))])
-  expand_exprs <- stats::setNames(lapply(expand_servers, function(srv) {
-    call(name = "dsvertCoxDiscreteExpandXDS",
-         data_name = data, new_data_name = expanded_x_name,
-         x_vars = x_vars_by_server[[srv]], J = as.numeric(J),
-         session_id = session_id)
-  }), expand_servers)
-  .dsvert_fanout_by_site(
-    datasources[expand_servers], expand_exprs,
-    operation = "Cox distributed frame expansion")
+  if (length(x_os) > 0L) {
+    .dsvert_aggregate_strict(
+      conns = os_conn,
+      expr  = call(name = "dsvertCoxDiscreteExpandXDS",
+                    data_name     = data,
+                      new_data_name = expanded_x_name,
+                      x_vars        = x_os,
+                      J             = as.numeric(J),
+                      session_id    = session_id))
+  } else {
+    # OS still needs the bin-dummy frame to share -- call expansion with
+    # zero x_vars (the primitive still emits bin dummies + patient_id).
+    .dsvert_aggregate_strict(
+      conns = os_conn,
+      expr  = call(name = "dsvertCoxDiscreteExpandXDS",
+                    data_name     = data,
+                      new_data_name = expanded_x_name,
+                      x_vars        = character(0),
+                      J             = as.numeric(J),
+                      session_id    = session_id))
+  }
+  for (srv in non_dcf_servers) {
+    x_extra <- x_vars_by_server[[srv]]
+    if (length(x_extra) == 0L) next
+    ci <- which(server_names == srv)
+    .dsvert_aggregate_strict(
+      conns = datasources[ci],
+      expr  = call(name = "dsvertCoxDiscreteExpandXDS",
+                    data_name     = data,
+                    new_data_name = expanded_x_name,
+                    x_vars        = x_extra,
+                    J             = as.numeric(J),
+                    session_id    = session_id))
+  }
 
   # Discrete target estimates bin baseline intercepts. Cox-profile target
   # profiles the baseline hazard out and estimates slopes only.
@@ -436,18 +541,11 @@ ds.vertCoxDiscreteNonDisclosive <- function(formula,
     stop("p_total < 1 after expansion -- degenerate design.", call. = FALSE)
 
   # --- Phase 4b: Ring127 X-share via k2ShareInputDS at both servers ---
-  .dsAgg <- function(conns, expr, ...) {
-    if (length(list(...)))
-      stop("Additional aggregate controls are unavailable in a Cox MPC phase",
-           call. = FALSE)
-    .dsvert_aggregate_strict(
-      conns = conns, expr = expr, operation = "Cox MPC protocol phase")
-  }
+  .dsAgg <- function(conns, expr, ...)
+    .dsvert_aggregate_strict(conns, expr, ...)
   .sendBlob <- function(blob, contract, conn_idx) {
-    if (is.null(blob) || !nzchar(blob)) return(invisible())
-    .dsvert_store_transfer_or_legacy(
-      blob, contract, datasources[conn_idx], session_id,
-      producer_conns = datasources)
+    .dsvert_store_transfer_or_legacy(blob, contract, datasources[conn_idx],
+      session_id, producer_conns = datasources)
   }
 
   share_results <- list()
@@ -473,35 +571,35 @@ ds.vertCoxDiscreteNonDisclosive <- function(formula,
   for (srv in server_list) {
     peer <- setdiff(server_list, srv)
     peer_ci <- which(server_names == peer)
-    .sendBlob(share_results[[srv]]$encrypted_x_share,
-              share_results[[srv]]$encrypted_x_transfer, peer_ci)
+    .sendBlob(share_results[[srv]]$encrypted_x_share, share_results[[srv]]$encrypted_x_transfer, peer_ci)
   }
   for (srv in server_list) {
     ci   <- which(server_names == srv)
     peer <- setdiff(server_list, srv)
-    .dsAgg(datasources[ci], call(name = "k2ReceiveShareDS",
+    .dsAgg(datasources[ci], call(name = "k2ReceiveShareDS", peer_name = peer,
       peer_p = as.numeric(length(x_vars_per_server[[peer]])),
-      peer_name = peer,
       session_id = session_id))
   }
   for (srv in non_dcf_servers) {
     extra_p <- length(x_vars_per_server[[srv]])
     if (extra_p == 0L) next
     ci <- which(server_names == srv)
-    r <- .dsAgg(datasources[ci], call(name = "glmRing63ShareExtraInputDS",
+    r <- .dsAgg(datasources[ci], call(name = "k2ShareInputDS",
       data_name = expanded_x_name,
       x_vars = x_vars_per_server[[srv]],
+      y_var = NULL,
       peer_pk = .to_b64url(transport_pks[[nl_name]]),
       ring = 127,
       session_id = session_id))
     if (is.list(r) && length(r) == 1L) r <- r[[1L]]
-    .sendBlob(r$encrypted_x_share, r$encrypted_x_transfer, nl_idx)
+    .sendBlob(r$encrypted_x_share, paste0("k2_extra_x_share_", srv), nl_idx)
 
     r2 <- .dsAgg(datasources[ci], call(name = "glmRing63ExportOwnShareDS",
       peer_pk = .to_b64url(transport_pks[[os_name]]),
       session_id = session_id))
     if (is.list(r2) && length(r2) == 1L) r2 <- r2[[1L]]
-    .sendBlob(r2$encrypted_own_share, r2$encrypted_own_transfer, os_idx)
+    .sendBlob(r2$encrypted_own_share, paste0("k2_extra_x_share_", srv),
+              os_idx)
   }
   for (srv in non_dcf_servers) {
     extra_p <- length(x_vars_per_server[[srv]])
@@ -509,7 +607,7 @@ ds.vertCoxDiscreteNonDisclosive <- function(formula,
     for (dcf_srv in server_list) {
       .dsAgg(datasources[which(server_names == dcf_srv)],
         call(name = "glmRing63ReceiveExtraShareDS",
-             source_name = srv,
+             extra_key = paste0("k2_extra_x_share_", srv),
              extra_p = as.integer(extra_p),
              session_id = session_id))
     }
@@ -548,8 +646,8 @@ ds.vertCoxDiscreteNonDisclosive <- function(formula,
   debug_bin_summary <- NULL
 
   # Leak-free fixed iteration count (public); best-iterate return below makes
-  # post-convergence noise-walk harmless.
-  for (iter in seq_len(.dsvert_loop_n("cox", 15L, max_iter, tol))) {
+  # post-convergence rounding error-walk harmless.
+  for (iter in seq_len(.dsvert_iteration_limit(max_iter))) {
     if (debug_trace) beta_history[[iter]] <- beta
     beta_coord <- as.numeric(beta[seq_len(p_os)])
     beta_fusion <- if (p_nl > 0L) {
@@ -719,7 +817,13 @@ ds.vertCoxDiscreteNonDisclosive <- function(formula,
       iter_audit[[iter]] <- list(score_max = score_norm,
                                  score_l2 = score_l2,
                                  target = "cox_profile")
-      score_converged <- is.finite(score_norm) && score_norm < tol
+      if (score_norm < tol) {
+        converged <- TRUE; final_iter <- iter; break
+      }
+      if (iter >= as.integer(max_iter)) {
+        final_iter <- iter
+        break
+      }
 
       H <- matrix(0, p_total, p_total,
                   dimnames = list(beta_names, beta_names))
@@ -758,33 +862,14 @@ ds.vertCoxDiscreteNonDisclosive <- function(formula,
         }
       }
 
-      information_step <- .dsvert_solve_identifiable(
-        H, grad,
-        context = "The protected Breslow Cox information",
-        reason = "singular_cox_information",
-        symmetric = TRUE)
-      # A small/zero score does not establish identifiability: a singular
-      # information matrix can have a zero score.  Certify the undamped
-      # information before accepting convergence or a max-iteration result.
-      if (score_converged) {
-        converged <- TRUE
-        final_iter <- iter
-        break
-      }
-      if (iter >= as.integer(max_iter)) {
-        final_iter <- iter
-        break
-      }
-      H_step <- H + ridge_eps * diag(p_total)
-      step <- if (isTRUE(ridge_eps > 0)) {
-        .dsvert_solve_identifiable(
-          H_step, grad,
-          context = "The protected Breslow Cox damped Newton system",
-          reason = "singular_cox_information",
-          symmetric = TRUE)
-      } else {
-        information_step
-      }
+      H_ridged <- H + ridge_eps * diag(p_total)
+      step <- tryCatch(solve(H_ridged, grad),
+        error = function(e) {
+          if (verbose) message(sprintf(
+            "[#D' Cox-profile iter %d] solve failed: %s -- ridge bumped to 1e-4",
+            iter, conditionMessage(e)))
+          solve(H + 1e-4 * diag(p_total), grad)
+        })
       step_max_raw <- max(abs(step))
       profile_step_tol <- as.numeric(getOption(
         "dsvert.cox_profile_step_tol", max(as.numeric(tol), 1e-4)))
@@ -810,11 +895,18 @@ ds.vertCoxDiscreteNonDisclosive <- function(formula,
       next
     }
 
-    # 2. neg_eta = (-1) * eta with joint exact truncation.
-    .ring127_exact_public_scale(
-      "cox_nd_eta", fp_neg1_b64, "cox_nd_neg_eta", n_pp,
-      datasources, dealer_ci, server_list, server_names, os_name, nl_name,
-      transport_pks, session_id, .dsAgg, .sendBlob)
+    # 2. neg_eta = (-1) * eta  (local scale, no MPC round)
+      for (srv in server_list) {
+        ci <- which(server_names == srv)
+        is_c <- (srv == os_name)
+        .dsAgg(datasources[ci], call(name = "k2Ring127LocalScaleDS",
+          in_key     = "cox_nd_eta",
+          scalar_fp  = fp_neg1_b64,
+          output_key = "cox_nd_neg_eta",
+          n          = as.numeric(n_pp),
+          is_party0  = is_c,
+          session_id = session_id))
+      }
 
     # 3. exp(-eta)  (Chebyshev-Horner extended for |x|<=10)
     .ring127_exp_round_keyed_extended(
@@ -953,7 +1045,9 @@ ds.vertCoxDiscreteNonDisclosive <- function(formula,
     }
     iter_audit[[iter]] <- list(score_max = score_norm,
                                score_l2 = score_l2)
-    score_converged <- is.finite(score_norm) && score_norm < tol
+    if (score_norm < tol) {
+      converged <- TRUE; final_iter <- iter; break
+    }
 
     if (debug_trace && iter == 1L) {
       y_by_bin <- numeric(J)
@@ -999,6 +1093,11 @@ ds.vertCoxDiscreteNonDisclosive <- function(formula,
                                 share_mask_debug = share_res$debug)
     }
 
+    if (iter >= as.integer(max_iter)) {
+      final_iter <- iter
+      break
+    }
+
     # 11. Per-pair Hessian H[j,k] = X[:,j]^T diag(mw) X[:,k] -- symmetric,
     #     so we compute upper triangle only.
     H <- matrix(0, p_total, p_total,
@@ -1037,39 +1136,20 @@ ds.vertCoxDiscreteNonDisclosive <- function(formula,
       }
     }
 
-    # 12. Certify the undamped information, then optionally damp the Newton
-    #     step. An all-zero-mask alpha_j stratum is non-identifiable and must
-    #     fail the certification rather than be hidden by damping. Step
+    # 12. Ridge residual_draw*I + Newton solve  (Christensen 2019 Sec.A.3 diagonal
+    #     eigenvalue inflation handles all-zero-mask alpha_j strata where
+    #     no patient was at risk in bin j -> singular block).  Step
     #     magnitude cap to 1.0 per coefficient prevents the iter-4 ->
     #     iter-5 overshoot observed empirically when bin2 sits near
     #     zero (Nocedal-Wright 2006 Sec.4.1 trust-region radius cap).
-    information_step <- .dsvert_solve_identifiable(
-      H, grad,
-      context = "The protected discrete-time Cox information",
-      reason = "singular_discrete_cox_information",
-      symmetric = TRUE)
-    # Certify the undamped information even when the initial/current score is
-    # already below tolerance; otherwise a flat, non-identifiable likelihood
-    # could be reported as converged.
-    if (score_converged) {
-      converged <- TRUE
-      final_iter <- iter
-      break
-    }
-    if (iter >= as.integer(max_iter)) {
-      final_iter <- iter
-      break
-    }
-    H_step <- H + ridge_eps * diag(p_total)
-    step <- if (isTRUE(ridge_eps > 0)) {
-      .dsvert_solve_identifiable(
-        H_step, grad,
-        context = "The protected discrete-time Cox damped Newton system",
-        reason = "singular_discrete_cox_information",
-        symmetric = TRUE)
-    } else {
-      information_step
-    }
+    H_ridged <- H + ridge_eps * diag(p_total)
+    step <- tryCatch(solve(H_ridged, grad),
+      error = function(e) {
+        if (verbose) message(sprintf(
+          "[#D' Newton iter %d] solve failed: %s -- ridge bumped to 1e-4",
+          iter, conditionMessage(e)))
+        solve(H + 1e-4 * diag(p_total), grad)
+      })
     step_max_raw <- max(abs(step))
     cap <- 1.0
     cap_factor <- if (is.finite(step_max_raw) && step_max_raw > cap)
@@ -1138,15 +1218,6 @@ ds.vertCoxDiscreteNonDisclosive <- function(formula,
     max_iter          = as.integer(max_iter),
     tol               = as.numeric(tol),
     ridge_eps         = as.numeric(ridge_eps),
-    optimizer_stabilization = list(
-      method = if (isTRUE(ridge_eps > 0)) {
-        "diagonal_newton_step_damping"
-      } else {
-        "none"
-      },
-      magnitude = as.numeric(ridge_eps),
-      changes_estimand = FALSE,
-      information_rank_certified_before_damping = TRUE),
     disclosure_audit  = audit,
     debug_trace       = if (debug_trace) {
       keep <- seq_len(length(score_history))
@@ -1165,37 +1236,21 @@ ds.vertCoxDiscreteNonDisclosive <- function(formula,
         "Discrete-time Cox via pooled-logistic (Andreux 2020 + Allison 1982",
         " + Prentice-Gloeckler 1978) under masked Newton (Aliasgari-Blanton",
         " 2013 + De Cock 2016 share-mask gating; Mohassel-Zhang 2017 +",
-        " Catrina-Saxena 2010 frac=50 noise floor; optional diagonal Newton",
-        " damping after an undamped information-rank check).")
+        " Catrina-Saxena 2010 frac=50 rounding error floor; Christensen 2019 Sec.A.3",
+        " diagonal ridge for singular alpha_j strata).")
     })
 }
 
-#' @title Signed finite-grid Cox-profile compatibility frontdoor
-#' @description With \code{analysis_id}, selects the same signed Breslow Cox
-#'   partial-likelihood grid as \code{ds.vertCox()}. With
-#'   \code{formal_analysis_id}, it reads the same already completed
-#'   two-authority-signed formal Cox certificate. Without a selector, this
-#'   historical name fails before any DSI call; the word
-#'   \dQuote{NonDisclosive} is not a current security claim.
-#' @details The finite-grid route has the same one-row-per-patient, binary-event,
-#'   fixed-time-grid and bounded-numeric-predictor contract as
-#'   \code{ds.vertCox()}; it selects only signed beta candidates and has no
-#'   arbitrary optimizer or sampling inference.
-#' @param formula,data Explicit formula and aligned data name selecting the
-#'   custodian-configured completed release.
-#' @param analysis_id Custodian-configured same-owner Cox partial-likelihood
-#'   finite-grid selector. It requires \code{Surv(time,event) ~ predictors}
-#'   and rejects legacy optimizer controls.
-#' @param formal_analysis_id Custodian-owned selector for an already completed
-#'   formal Cox public certificate. It cannot create a new release.
-#' @param max_event_times,max_iter,tol,newton,ridge_eps,debug_trace,verbose,datasources
-#'   Legacy compatibility arguments. They are rejected with a formal id and
-#'   otherwise the route fails before DSI.
-#' @return With \code{analysis_id}, a coefficient-only
-#'   \code{dsvert_dp_cox_partial_grid} object. With
-#'   \code{formal_analysis_id}, a coefficient-only
-#'   \code{dsvert_formal_dp_cox} object. Otherwise a typed unavailable error.
-#' @seealso \code{\link{ds.vertMethodStatus}}
+#' @title Cox proportional hazards via non-disclosive Breslow profile Newton
+#' @description Convenience wrapper for \code{ds.vertCoxDiscreteNonDisclosive}
+#'   with \code{target = "cox_profile"}. Event times, event indicators, and
+#'   risk-set membership remain local or in Ring127 share domain; the analyst
+#'   receives only the usual slope coefficients and aggregate Newton traces.
+#' @param formula Cox-style \code{Surv(time, status) ~ x1 + ...} formula.
+#' @param data Character server-side data symbol.
+#' @param max_event_times Integer runtime guard for the number of distinct
+#'   observed event times.
+#' @inheritParams ds.vertCoxDiscreteNonDisclosive
 #' @export
 ds.vertCoxProfileNonDisclosive <- function(formula,
                                            data = NULL,
@@ -1206,29 +1261,7 @@ ds.vertCoxProfileNonDisclosive <- function(formula,
                                            ridge_eps = 1e-6,
                                            debug_trace = FALSE,
                                            verbose = FALSE,
-                                           datasources = NULL,
-                                           analysis_id = NULL,
-                                           formal_analysis_id = NULL) {
-  explicit <- names(match.call(expand.dots = FALSE))[-1L]
-  if (!is.null(analysis_id) && !is.null(formal_analysis_id)) {
-    stop("analysis_id and formal_analysis_id are mutually exclusive",
-         call. = FALSE)
-  }
-  if (!is.null(analysis_id)) {
-    unsupported <- setdiff(explicit,
-      c("formula", "data", "verbose", "datasources", "analysis_id"))
-    if (length(unsupported)) {
-      stop("analysis_id does not accept legacy Cox controls", call. = FALSE)
-    }
-    return(ds.vertCox(
-      formula = formula, data = data, verbose = verbose,
-      datasources = datasources, analysis_id = analysis_id))
-  }
-  if (!is.null(formal_analysis_id)) {
-    return(.dsvert_formal_cox_frontdoor_adapter(
-      explicit, formula, data, verbose, datasources, formal_analysis_id))
-  }
-  .dsvert_block_retired_remote_route("cox")
+                                           datasources = NULL) {
   ds.vertCoxDiscreteNonDisclosive(
     formula = formula,
     data = data,

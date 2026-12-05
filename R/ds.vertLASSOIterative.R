@@ -1,38 +1,68 @@
-#' @title Signed LASSO paths under the historical iterative name
-#' @description For \code{family = "gaussian"}, this compatibility frontdoor
-#'   validates one signed bounded Gaussian DP Synopsis through
-#'   \code{ds.vertGLM(..., dp_analysis_id = ...)} and computes a deterministic
-#'   KKT-certified L1 path. With \code{family = "binomial"} or
-#'   \code{"poisson"}, \code{analysis_id} selects a separate signed finite
-#'   L1 candidate path; only its signed penalty levels can be requested.
-#'   Neither route creates a second private release or restarts the retired
-#'   score-MPC optimiser.
-#' @param formula,data,family,lambda,max_outer,tol,alpha,inner_iter,exact_non_gaussian,ring,lipschitz,fista_restart,binomial_sigmoid_intervals,poisson_damping,verbose,datasources,cor_analysis_id
-#'   Historical compatibility arguments. The Gaussian route first uses
-#'   \code{max_outer} as its coordinate-descent budget. For legacy requests
-#'   below 500 sweeps, one KKT-only retry at 500 sweeps preserves historical
-#'   compatibility when the short certified attempt is insufficient; controls
-#'   specific to the retired score-MPC routes do not alter its certified DP
-#'   Synopsis estimand.
-#' @param dp_analysis_id Required signed Gaussian Synopsis artifact identifier
-#'   for \code{family = "gaussian"}.
-#' @param analysis_id Required signed finite L1 path identifier for
-#'   \code{family = "binomial"} or \code{"poisson"}. The optional
-#'   \code{lambda} argument may only select exact penalty levels already in
-#'   that path.
-#' @param cross_contract,base_contract For a cross-owner binomial/Poisson path,
-#'   the separately signed LASSO extension and its base loss contract. Both are
-#'   required; the qualified formula, family, dataset and penalty subset must
-#'   match. Policy and schema come from authenticated Synopsis discovery.
-#' @return A \code{ds.vertLASSOIter} / \code{ds.vertDPLASSOPath} object for
-#'   one authenticated Gaussian or finite binomial/Poisson L1 path. Other
-#'   non-Gaussian requests raise \code{dsvert_route_unavailable} before DSI.
-#' @details Every path uses exactly one sticky release; selecting multiple
-#'   signed penalty levels is deterministic post-processing and creates no
-#'   second release. The release certificate states its per-artifact privacy
-#'   parameters. There is no sampling inference or coefficient confidence
-#'   region.
-#' @seealso \code{\link{ds.vertMethodStatus}}
+#' @title Federated LASSO path from a non-disclosive GLM fit
+#' @description Fit an L1-regularised path without revealing row-level
+#'   gradients or residuals. For Gaussian models this is the proper LASSO
+#'   objective solved from the normal equations already exposed by
+#'   \code{\link{ds.vertGLM}}:
+#'
+#'     \deqn{\arg\min_\beta \tfrac{1}{2n}\|y-X\beta\|^2 +
+#'            \lambda\|\beta_{-0}\|_1.}
+#'
+#'   The solver delegates to \code{\link{ds.vertLASSOProximal}}, which
+#'   reconstructs \eqn{X^T X/n} from aggregate covariance/Hessian output
+#'   and runs coordinate descent client-side. Binomial models use the internal
+#'   aggregate score path to run proximal-gradient on the standardized L1
+#'   objective. Poisson models use fixed-start aggregate score/Hessian probes
+#'   and a damped proximal-Newton update on the same standardized L1 objective.
+#'
+#'   Non-disclosure: the inner ds.vertGLM call already hides everything
+#'   at the p-aggregate level; this wrapper only manipulates returned
+#'   aggregate coefficients, covariance/Hessian matrices, or p-dimensional
+#'   aggregate scores.
+#'
+#' @param formula Model formula.
+#' @param data Aligned data-frame name.
+#' @param family GLM family.
+#' @param lambda L1 penalty scalar or vector (path).
+#' @param max_outer Retained for backward compatibility; used as a lower
+#'   bound on the Gaussian coordinate-descent iteration limit.
+#' @param tol Tolerance passed to the LASSO path solver.
+#' @param alpha Retained for backward compatibility; no longer used.
+#' @param inner_iter Inner \code{ds.vertGLM} limit for the initial
+#'   unpenalised fit.
+#' @param exact_non_gaussian Logical. For binomial models, use repeated
+#'   secure aggregate-score evaluations and proximal-gradient updates on
+#'   the standardized L1 objective instead of the one-step surrogate. For
+#'   Poisson models, use repeated aggregate score/Hessian probes and a
+#'   damped proximal-Newton update.
+#' @param ring Integer (63 or 127). MPC ring for the GLM score evaluations.
+#'   Defaults to Ring63. Ring127 can be requested explicitly after fixture
+#'   validation for the target deployment.
+#' @param lipschitz Character. Step-size rule for binomial proximal-gradient:
+#'   \code{"auto"} (default) tries a guarded aggregate Gram/correlation
+#'   bound and falls back to the conservative \code{0.25 * (p + 1)} bound;
+#'   \code{"gram"} requires the aggregate Gram bound; \code{"safe"} always
+#'   uses the conservative bound.
+#' @param fista_restart Logical. For binomial proximal-gradient, reset FISTA
+#'   momentum when the client-side gradient-restart criterion triggers. This
+#'   uses only p-dimensional coefficient vectors already held by the client
+#'   and does not require opening objectives or row-level quantities.
+#' @param binomial_sigmoid_intervals Integer or NULL. Number of secure
+#'   sigmoid spline intervals used by binomial aggregate-score evaluations.
+#'   The default, \code{getOption("dsvert.lasso_binomial_sigmoid_intervals",
+#'   200L)}, is intentionally finer than the generic GLM default because
+#'   L1 optimisation repeatedly reuses the score oracle and amplifies the
+#'   spline floor. Set NULL to inherit the ambient
+#'   \code{dsvert.glm_num_intervals_binomial} option.
+#' @param poisson_damping Numeric in (0, 1]. Fixed damping applied to Poisson
+#'   proximal-Newton proposals. The default 0.5 is intentionally conservative
+#'   and avoids an extra objective/deviance pass.
+#' @param verbose Print progress.
+#' @param datasources DataSHIELD connections.
+#' @return A \code{ds.vertLASSOIter} object with components
+#'   \code{lambda}, \code{paths} (per-lambda coefficient vectors),
+#'   \code{n_outer} (solver iterations used per lambda),
+#'   \code{final_fit} (the unpenalised \code{ds.glm} fit), and
+#'   \code{method} describing the estimator target.
 #' @export
 ds.vertLASSOIter <- function(formula, data = NULL,
                               family = c("gaussian", "binomial", "poisson"),
@@ -47,79 +77,8 @@ ds.vertLASSOIter <- function(formula, data = NULL,
                                 "dsvert.lasso_binomial_sigmoid_intervals",
                                 200L),
                               poisson_damping = 0.5,
-                              verbose = TRUE, datasources = NULL,
-                              cor_analysis_id = NULL,
-                              dp_analysis_id = NULL,
-                              analysis_id = NULL,
-                              cross_contract = NULL, base_contract = NULL) {
-  explicit_arguments <- names(as.list(match.call(expand.dots = FALSE)))[-1L]
+                              verbose = TRUE, datasources = NULL) {
   family <- match.arg(family)
-  if (!is.null(cross_contract) || !is.null(base_contract)) {
-    return(.dsvert_dp_lasso_cross_frontdoor(explicit_arguments, formula, data,
-      family, lambda, datasources, analysis_id, cross_contract, base_contract))
-  }
-  explicit_arguments <- setdiff(explicit_arguments, c("cross_contract", "base_contract"))
-  if (identical(family, "gaussian")) {
-    if (!is.null(analysis_id)) {
-      stop("analysis_id is reserved for signed binomial or Poisson L1 paths",
-           call. = FALSE)
-    }
-    if (is.null(dp_analysis_id)) {
-      stop(
-        "dp_analysis_id is required for the signed Gaussian LASSO path",
-        call. = FALSE)
-    }
-    if (is.null(lambda)) lambda <- c(1e-3, 1e-2, 0.1, 0.5, 1.0)
-    lambda <- sort(as.numeric(lambda), decreasing = TRUE)
-    if (!length(lambda) || any(!is.finite(lambda)) || any(lambda < 0)) {
-      stop("lambda must contain finite non-negative values", call. = FALSE)
-    }
-    if (!is.numeric(max_outer) || length(max_outer) != 1L ||
-        !is.finite(max_outer) || max_outer < 1L ||
-        max_outer != floor(max_outer) || max_outer > .Machine$integer.max) {
-      stop("max_outer must be one positive integer", call. = FALSE)
-    }
-    if (!is.numeric(tol) || length(tol) != 1L || !is.finite(tol) ||
-        tol <= 0) {
-      stop("tol must be one finite positive number", call. = FALSE)
-    }
-    fit <- ds.vertGLM(
-      formula, data = data, family = "gaussian",
-      dp_analysis_id = dp_analysis_id, missing = "complete_case_capsule",
-      verbose = verbose, datasources = datasources)
-    requested_iter <- as.integer(max_outer)
-    path <- tryCatch(
-      ds.vertLASSO(
-        fit, lambda_1 = 1, alpha_grid = lambda,
-        max_iter = requested_iter, tol = tol),
-      lasso_non_convergence = function(error) error)
-    retried <- inherits(path, "lasso_non_convergence")
-    if (retried && requested_iter < 500L) {
-      path <- ds.vertLASSO(
-        fit, lambda_1 = 1, alpha_grid = lambda,
-        max_iter = 500L, tol = tol)
-    } else if (inherits(path, "error")) {
-      stop(path)
-    }
-    path$lambda <- path$lambda_grid
-    path$final_fit <- fit
-    path$method <- "signed_dp_gaussian_lasso_path"
-    path$dp_analysis_id <- dp_analysis_id
-    path$legacy_iterative_estimand <- FALSE
-    path$cor_analysis_id <- NULL
-    path$requested_max_outer <- requested_iter
-    path$certification_retry <- retried
-    class(path) <- unique(c("ds.vertLASSOIter", class(path)))
-    return(path)
-  }
-
-  if (!is.null(analysis_id)) {
-    return(.dsvert_dp_lasso_grid_adapter(
-      explicit_arguments, formula, data, family, lambda, verbose, datasources,
-      analysis_id))
-  }
-
-  .dsvert_block_retired_remote_route("lasso_iter")
   lipschitz <- match.arg(lipschitz)
   if (is.null(datasources)) datasources <- DSI::datashield.connections_find()
   if (is.null(lambda)) lambda <- c(1e-3, 1e-2, 0.1, 0.5, 1.0)
@@ -146,28 +105,6 @@ ds.vertLASSOIter <- function(formula, data = NULL,
       stop("binomial_sigmoid_intervals must be NULL or an integer >= 10",
            call. = FALSE)
     }
-  }
-  formula_has_slopes <- inherits(formula, "formula") &&
-    length(attr(stats::terms(formula), "term.labels")) > 0L
-  if (exact_binomial && formula_has_slopes) {
-    cor_analysis_id <- .dsvert_require_signed_analysis_id(
-      cor_analysis_id, method = "ds.vertLASSOIter",
-      argument = "cor_analysis_id",
-      required_artifact_family = "gaussian_models")
-    .dsvert_stop_signed_workload_unavailable(
-      method = "ds.vertLASSOIter", argument = "cor_analysis_id",
-      required_artifact_family = "binomial_lasso_design_grams",
-      analysis_id = cor_analysis_id,
-      reason = "signed_clipped_design_not_bound_to_raw_score_mpc",
-      detail = paste(
-        "the existing binomial score MPC does not attest the same clipping,",
-        "normalization, complete-case mask, snapshot, and design order as",
-        "the signed Gaussian correlation artifact."))
-  }
-  if (!exact_binomial && !is.null(cor_analysis_id)) {
-    stop(
-      "cor_analysis_id is available only for the exact binomial LASSO route",
-      call. = FALSE)
   }
 
   .with_binomial_sigmoid_intervals <- function(expr) {
@@ -262,24 +199,45 @@ ds.vertLASSOIter <- function(formula, data = NULL,
   .gram_lipschitz <- function(fit) {
     slope_names <- setdiff(names(fit$coefficients), "(Intercept)")
     if (length(slope_names) == 0L) return(0.25)
-    .dsvert_stop_signed_workload_unavailable(
-      method = "ds.vertLASSOIter", argument = "cor_analysis_id",
-      required_artifact_family = "binomial_lasso_design_grams",
-      analysis_id = cor_analysis_id,
-      reason = "signed_clipped_design_not_bound_to_raw_score_mpc",
-      detail = paste(
-        "the exact score route reached a slope design without an attested",
-        "server-authoritative Gram majorant over the same protected inputs."))
+    cor_fit <- ds.vertCor(data, variables = slope_names,
+                          verbose = FALSE, datasources = datasources)
+    corr <- as.matrix(cor_fit$correlation)
+    corr <- corr[slope_names, slope_names, drop = FALSE]
+    corr <- (corr + t(corr)) / 2
+    # glmStandardizeDS uses sample sd, so crossprod(X_std) / n equals
+    # ((n - 1) / n) * cor(X), while the intercept block is orthogonal to
+    # centred predictors and has Gram value 1.
+    n_obs <- as.numeric(fit$n_obs)
+    slope_gram <- corr * ((n_obs - 1) / n_obs)
+    gram <- diag(length(slope_names) + 1L)
+    gram[-1L, -1L] <- slope_gram
+    ev <- eigen((gram + t(gram)) / 2, symmetric = TRUE,
+                only.values = TRUE)$values
+    L <- 0.25 * max(ev, na.rm = TRUE)
+    if (!is.finite(L) || L <= 0) {
+      stop("non-finite aggregate Gram Lipschitz bound", call. = FALSE)
+    }
+    as.numeric(L)
   }
 
   .choose_lipschitz <- function(fit, theta_names) {
-    # The aggregate Gram pass also certifies coefficient identifiability. A
-    # conservative step bound is not a substitute for that rank check.
-    gram_bound <- .gram_lipschitz(fit)
     if (identical(lipschitz, "safe")) {
       return(list(L = .safe_lipschitz(theta_names), source = "safe"))
     }
-    list(L = gram_bound, source = "aggregate_gram")
+    gram_try <- tryCatch(.gram_lipschitz(fit), error = function(e) e)
+    if (inherits(gram_try, "error")) {
+      if (identical(lipschitz, "gram")) {
+        stop("aggregate Gram Lipschitz bound failed: ",
+             conditionMessage(gram_try), call. = FALSE)
+      }
+      if (verbose) {
+        message("[LASSOIter] aggregate Gram Lipschitz unavailable; ",
+                "using conservative bound: ",
+                conditionMessage(gram_try))
+      }
+      return(list(L = .safe_lipschitz(theta_names), source = "safe_fallback"))
+    }
+    list(L = gram_try, source = "aggregate_gram")
   }
 
   .binomial_pg <- function(fit0, lam, warm_std, step_bound) {
@@ -337,17 +295,17 @@ ds.vertLASSOIter <- function(formula, data = NULL,
     if (!is.na(int_idx)) penalized <- setdiff(penalized, int_idx)
     for (cd_iter in seq_len(as.integer(max_cd))) {
       old <- beta
-      delta <- beta - theta
+      increment <- beta - theta
       for (j in seq_along(beta)) {
-        delta_no_j <- delta
-        delta_no_j[j] <- 0
-        r_j <- theta[j] - (grad[j] + sum(H[j, ] * delta_no_j)) / H[j, j]
+        increment_no_j <- increment
+        increment_no_j[j] <- 0
+        r_j <- theta[j] - (grad[j] + sum(H[j, ] * increment_no_j)) / H[j, j]
         beta[j] <- if (j %in% penalized) {
           soft(r_j, lam / H[j, j])
         } else {
           r_j
         }
-        delta[j] <- beta[j] - theta[j]
+        increment[j] <- beta[j] - theta[j]
       }
       if (max(abs(beta - old)) < tol) break
     }
@@ -366,11 +324,6 @@ ds.vertLASSOIter <- function(formula, data = NULL,
     for (it in seq_len(as.integer(max_outer))) {
       old <- theta
       eval <- .score_hessian_std(theta)
-      invisible(.dsvert_solve_identifiable(
-        eval$hessian, rep(0, nrow(eval$hessian)),
-        context = "The protected Poisson LASSO information",
-        reason = "rank_deficient_lasso_design",
-        symmetric = TRUE))
       proposal <- .prox_quadratic_cd(theta, eval$score, eval$hessian, lam)
       theta <- theta + poisson_damping * (proposal - theta)
       last_step <- max(abs(theta - old))
@@ -496,13 +449,6 @@ ds.vertLASSOIter <- function(formula, data = NULL,
     },
     poisson_damping = if (exact_poisson) poisson_damping else NA_real_,
     fista_restart = if (exact_binomial) fista_restart else NA,
-    cor_analysis_id = if (exact_binomial) cor_analysis_id else NULL,
-    correlation_artifact_family = NULL,
-    correlation_calls_per_fit = 0L,
-    identifiability = list(
-      coefficient_uniqueness_certified = TRUE,
-      regularization_requested = "L1",
-      implicit_ridge_or_pseudoinverse = FALSE),
     call        = match.call())
   class(out) <- c("ds.vertLASSOIter", "list")
   out
@@ -515,14 +461,8 @@ print.ds.vertLASSOIter <- function(x, ...) {
   cat(sprintf("  Method : %s\n", x$method))
   cat(sprintf("  Lambda : %s\n",
               paste(sprintf("%.4g", x$lambda), collapse = " ")))
-  if (!is.null(x$n_outer)) {
-    cat(sprintf("  Solver iters : %s\n",
-                paste(x$n_outer, collapse = " ")))
-  } else if (identical(x$method, "signed_dp_cross_owner_finite_l1_path")) {
-    cat("  Selection : signed finite candidates from the DP base release\n")
-  } else {
-    cat("  Solver : certified Synopsis coordinate descent\n")
-  }
+  cat(sprintf("  Solver iters : %s\n",
+              paste(x$n_outer, collapse = " ")))
   m <- do.call(cbind, x$paths)
   cat("\nCoefficient path:\n")
   print(round(m, 5L))

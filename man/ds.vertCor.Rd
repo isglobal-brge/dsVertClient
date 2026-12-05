@@ -2,48 +2,23 @@
 % Please edit documentation in R/ds.vertCor.R
 \name{ds.vertCor}
 \alias{ds.vertCor}
-\title{Disclosure-safe compatibility adapter for correlation}
+\title{Ring63 Privacy-Preserving Correlation for Vertically Partitioned Data}
 \usage{
-ds.vertCor(
-  data_name = NULL,
-  variables = NULL,
-  analysis_id = NULL,
-  verbose = TRUE,
-  datasources = NULL,
-  gaussian_result = NULL,
-  trusted_pinset = NULL
-)
+ds.vertCor(data_name, variables = NULL, verbose = TRUE, datasources = NULL)
 }
 \arguments{
-\item{data_name}{Signed outcome dataset name, or \code{NULL} for offline input.}
+\item{data_name}{Character. Aligned data frame name.}
 
-\item{variables}{Optional character subset, or a named list identifying the
-signed owner of each requested variable. At least two variables are
-required.}
+\item{variables}{Named list: server -> variable names.}
 
-\item{analysis_id}{Signed Gaussian artifact id; inferred for offline input.}
-
-\item{verbose}{Logical progress flag retained for compatibility.}
+\item{verbose}{Logical. If TRUE (default), print progress messages.}
 
 \item{datasources}{DataSHIELD connections.}
-
-\item{gaussian_result}{Optional current signed Gaussian Synopsis certificate
-or Gaussian result. Fully revalidated locally; a certificate requires no
-successful regression fit. Mutually exclusive with PCA \code{cor_result}.}
-
-\item{trusted_pinset}{Optional independently trusted peer-to-public-key map.
-Offline input requires caller anchoring or existing session transport trust.}
 }
 \value{
-A \code{ds.vertDPCor}/\code{ds.cor} object.
+List with correlation matrix, variable names, n_obs.
 }
 \description{
-This existing name consumes only a signed \code{gaussian_models} sufficient-
-statistic Synopsis artifact with an intercept, across one or several owners.
-Without an offline input a signed \code{analysis_id} is mandatory. No fallback to
-pairwise moments or legacy capsules occurs. Every pair shares the full signed
-variable set's complete-case cohort, even when a subset is requested.
-With no scientific outcome custodians freeze the smallest owner-qualified
-reference as the public storage outcome at registration. Relabelling creates
-a new release. Offline conversion and PCA add no privacy cost or server calls.
+Computes Pearson correlation matrix using Ring63 Beaver MPC.
+Only aggregate scalars disclosed.
 }

@@ -1,46 +1,24 @@
-#' @title Sticky-DP multinomial compatibility frontdoor
-#' @description The historical joint-multinomial name delegates either to
-#'   intercept-only \code{ds.vertDPFrequency} post-processing or to the
-#'   signed finite softmax grid accepted by \code{ds.vertMultinom()}.
-#' @details This does not re-enable the joint-softmax Newton estimator.
-#'   With \code{analysis_id}, an additive formula selects only from the
-#'   custodian-signed finite grid. Covariance, standard errors and sampling
-#'   inference remain unavailable.
-#' @param formula,data,levels,max_iter,tol,verbose,datasources,design_analysis_id
-#'   With \code{frequency}, only \code{formula}, \code{data}, \code{levels}
-#'   and \code{verbose} are accepted. The optional levels must be exactly the
-#'   signed category order; its first category is the reference.
-#' @param frequency A released, validated \code{ds.vertDPFrequency} object for
-#'   the outcome. It enables only the intercept-only post-processing route.
-#' @param analysis_id Custodian-configured signed multinomial likelihood-grid
-#'   id for an additive covariate formula.
-#' @return A coefficient-only \code{ds.vertMultinom} result without sampling
-#'   inference.
-#' @seealso \code{\link{ds.vertMethodStatus}}
+#' @title Federated joint-softmax multinomial logistic regression
+#' @description Compatibility wrapper for
+#'   \code{\link{ds.vertMultinomJointNewton}}. The historical
+#'   one-vs-rest/covariance-rescale implementation was removed from the
+#'   product package because it did not close the softmax MLE accuracy gap.
+#'   Calls now always dispatch to the non-disclosive joint Newton route for
+#'   K >= 3 classes.
+#'
+#' @param formula R formula with the categorical outcome on the LHS.
+#' @param data Aligned data-frame name.
+#' @param levels Optional character vector of outcome levels (first is
+#'   reference). If NULL, inferred from the outcome server.
+#' @param max_iter Outer Newton iterations.
+#' @param tol Convergence tolerance on max |increment beta|.
+#' @param verbose Print progress.
+#' @param datasources DataSHIELD connections.
+#' @return A \code{ds.vertMultinomJointNewton} object.
 #' @export
 ds.vertMultinomJoint <- function(formula, data = NULL, levels = NULL,
                                  max_iter = 30L, tol = 1e-4,
-                                 verbose = TRUE, datasources = NULL,
-                                 design_analysis_id = NULL,
-                                 frequency = NULL, analysis_id = NULL) {
-  if (!is.null(analysis_id)) {
-    if (!is.null(frequency) || !is.null(levels) ||
-        !identical(max_iter, 30L) || !identical(tol, 1e-4) ||
-        !is.null(design_analysis_id)) {
-      stop("The signed multinomial grid does not accept legacy joint controls",
-           call. = FALSE)
-    }
-    return(ds.vertMultinom(
-      formula, data = data, datasources = datasources, analysis_id = analysis_id))
-  }
-  if (!is.null(frequency)) {
-    return(.dsvert_formal_multinom_joint_frequency_adapter(
-      method = "ds.vertMultinomJoint",
-      explicit_arguments = names(match.call())[-1L],
-      formula = if (missing(formula)) NULL else formula,
-      data = data, levels = levels, frequency = frequency))
-  }
-  .dsvert_block_retired_remote_route("multinomial")
+                                 verbose = TRUE, datasources = NULL) {
   if (is.null(datasources)) datasources <- DSI::datashield.connections_find()
   y_var <- .ds_gee_extract_lhs(formula)
   server_names <- names(datasources)
@@ -51,8 +29,8 @@ ds.vertMultinomJoint <- function(formula, data = NULL, levels = NULL,
     lv <- tryCatch({
       r <- .dsvert_aggregate_strict(
         datasources[which(server_names == y_srv)],
-        call(name = "dsvertOutcomeLevelsDS", data_name = data, y_var = y_var),
-        operation = "multinomial outcome-level discovery")[[1L]]
+        call(name = "dsvertOutcomeLevelsDS", data_name = data, y_var = y_var))
+      if (is.list(r) && length(r) == 1L) r <- r[[1L]]
       r$levels
     }, error = function(e) NULL)
     if (is.null(lv)) {
@@ -76,7 +54,6 @@ ds.vertMultinomJoint <- function(formula, data = NULL, levels = NULL,
     levels = levels,
     max_outer = max_iter,
     tol = tol,
-    design_analysis_id = design_analysis_id,
     verbose = verbose,
     datasources = datasources)
 }

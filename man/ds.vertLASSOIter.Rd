@@ -2,7 +2,7 @@
 % Please edit documentation in R/ds.vertLASSOIterative.R
 \name{ds.vertLASSOIter}
 \alias{ds.vertLASSOIter}
-\title{Signed LASSO paths under the historical iterative name}
+\title{Federated LASSO path from a non-disclosive GLM fit}
 \usage{
 ds.vertLASSOIter(
   formula,
@@ -20,54 +20,91 @@ ds.vertLASSOIter(
   binomial_sigmoid_intervals = getOption("dsvert.lasso_binomial_sigmoid_intervals", 200L),
   poisson_damping = 0.5,
   verbose = TRUE,
-  datasources = NULL,
-  cor_analysis_id = NULL,
-  dp_analysis_id = NULL,
-  analysis_id = NULL,
-  cross_contract = NULL,
-  base_contract = NULL
+  datasources = NULL
 )
 }
 \arguments{
-\item{cross_contract, base_contract}{For a cross-owner binomial/Poisson path,
-the separately signed LASSO extension and base loss contract. Both are required.
-The qualified formula, family, dataset and exact signed penalty subset must
-match; policy and schema come from authenticated Synopsis discovery.}
+\item{formula}{Model formula.}
 
-\item{formula, data, family, lambda, max_outer, tol, alpha, inner_iter, exact_non_gaussian, ring, lipschitz, fista_restart, binomial_sigmoid_intervals, poisson_damping, verbose, datasources, cor_analysis_id}{Historical compatibility arguments. The Gaussian route first uses
-\code{max_outer} as its coordinate-descent budget. For legacy requests below
-500 sweeps, one KKT-only retry at 500 sweeps preserves historical compatibility
-when the short certified attempt is insufficient; controls specific to the
-retired score-MPC routes do not alter its certified DP Synopsis estimand.}
+\item{data}{Aligned data-frame name.}
 
-\item{dp_analysis_id}{Required signed Gaussian Synopsis artifact identifier
-for \code{family = "gaussian"}.}
+\item{family}{GLM family.}
 
-\item{analysis_id}{Required signed finite L1 path identifier for
-\code{family = "binomial"} or \code{"poisson"}. The optional
-\code{lambda} argument may only select exact penalty levels already in that
-path.}
+\item{lambda}{L1 penalty scalar or vector (path).}
+
+\item{max_outer}{Retained for backward compatibility; used as a lower
+bound on the Gaussian coordinate-descent iteration limit.}
+
+\item{tol}{Tolerance passed to the LASSO path solver.}
+
+\item{alpha}{Retained for backward compatibility; no longer used.}
+
+\item{inner_iter}{Inner \code{ds.vertGLM} limit for the initial
+unpenalised fit.}
+
+\item{exact_non_gaussian}{Logical. For binomial models, use repeated
+secure aggregate-score evaluations and proximal-gradient updates on
+the standardized L1 objective instead of the one-step surrogate. For
+Poisson models, use repeated aggregate score/Hessian probes and a
+damped proximal-Newton update.}
+
+\item{ring}{Integer (63 or 127). MPC ring for the GLM score evaluations.
+Defaults to Ring63. Ring127 can be requested explicitly after fixture
+validation for the target deployment.}
+
+\item{lipschitz}{Character. Step-size rule for binomial proximal-gradient:
+\code{"auto"} (default) tries a guarded aggregate Gram/correlation
+bound and falls back to the conservative \code{0.25 * (p + 1)} bound;
+\code{"gram"} requires the aggregate Gram bound; \code{"safe"} always
+uses the conservative bound.}
+
+\item{fista_restart}{Logical. For binomial proximal-gradient, reset FISTA
+momentum when the client-side gradient-restart criterion triggers. This
+uses only p-dimensional coefficient vectors already held by the client
+and does not require opening objectives or row-level quantities.}
+
+\item{binomial_sigmoid_intervals}{Integer or NULL. Number of secure
+sigmoid spline intervals used by binomial aggregate-score evaluations.
+The default, \code{getOption("dsvert.lasso_binomial_sigmoid_intervals",
+200L)}, is intentionally finer than the generic GLM default because
+L1 optimisation repeatedly reuses the score oracle and amplifies the
+spline floor. Set NULL to inherit the ambient
+\code{dsvert.glm_num_intervals_binomial} option.}
+
+\item{poisson_damping}{Numeric in (0, 1]. Fixed damping applied to Poisson
+proximal-Newton proposals. The default 0.5 is intentionally conservative
+and avoids an extra objective/deviance pass.}
+
+\item{verbose}{Print progress.}
+
+\item{datasources}{DataSHIELD connections.}
 }
 \value{
-A \code{ds.vertLASSOIter} / \code{ds.vertDPLASSOPath} object for
-one authenticated Gaussian or finite binomial/Poisson L1 path. Other
-non-Gaussian requests raise \code{dsvert_route_unavailable} before DSI.
+A \code{ds.vertLASSOIter} object with components
+\code{lambda}, \code{paths} (per-lambda coefficient vectors),
+\code{n_outer} (solver iterations used per lambda),
+\code{final_fit} (the unpenalised \code{ds.glm} fit), and
+\code{method} describing the estimator target.
 }
 \description{
-For \code{family = "gaussian"}, this compatibility frontdoor
-validates one signed bounded Gaussian DP Synopsis through
-\code{ds.vertGLM(..., dp_analysis_id = ...)} and computes a deterministic
-KKT-certified L1 path. With \code{family = "binomial"} or
-\code{"poisson"}, \code{analysis_id} selects a separate signed finite L1
-candidate path; only its signed penalty levels can be requested. Neither route
-creates a second private release or restarts the retired score-MPC optimiser.
-}
-\details{
-Every path uses exactly one sticky release; selecting multiple signed
-penalty levels is deterministic post-processing and creates no second release.
-The release certificate states its per-artifact privacy parameters. There is
-no sampling inference or coefficient confidence region.
-}
-\seealso{
-\code{\link{ds.vertMethodStatus}}
+Fit an L1-regularised path without revealing row-level
+gradients or residuals. For Gaussian models this is the proper LASSO
+objective solved from the normal equations already exposed by
+\code{\link{ds.vertGLM}}:
+
+\if{html}{\out{<div class="sourceCode">}}\preformatted{\deqn{\arg\min_\beta \tfrac{1}{2n}\|y-X\beta\|^2 +
+           \lambda\|\beta_{-0}\|_1.}
+}\if{html}{\out{</div>}}
+
+The solver delegates to \code{\link{ds.vertLASSOProximal}}, which
+reconstructs \eqn{X^T X/n} from aggregate covariance/Hessian output
+and runs coordinate descent client-side. Binomial models use the internal
+aggregate score path to run proximal-gradient on the standardized L1
+objective. Poisson models use fixed-start aggregate score/Hessian probes
+and a damped proximal-Newton update on the same standardized L1 objective.
+
+Non-disclosure: the inner ds.vertGLM call already hides everything
+at the p-aggregate level; this wrapper only manipulates returned
+aggregate coefficients, covariance/Hessian matrices, or p-dimensional
+aggregate scores.
 }

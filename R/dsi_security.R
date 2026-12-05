@@ -1,6 +1,6 @@
 # Fail-closed validation of the outer DataSHIELD transport.  Peer encryption
 # protects purpose-bound MPC payloads, but it does not protect DataSHIELD
-# credentials or ordinary DP releases from a downgraded connector.
+# credentials or aggregate results from a downgraded connector.
 
 .dsvert_dsi_member <- function(value, name) {
   if (isS4(value) && name %in% methods::slotNames(value)) {

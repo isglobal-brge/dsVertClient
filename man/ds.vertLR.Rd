@@ -2,64 +2,16 @@
 % Please edit documentation in R/ds.vertInference.R
 \name{ds.vertLR}
 \alias{ds.vertLR}
-\title{Likelihood-ratio test or signed Gaussian RSS-reduction region}
+\title{Likelihood ratio test for nested canonical GLMs}
 \usage{
-ds.vertLR(reduced, full, type = c("sampling", "mechanism"), level = 0.95)
+ds.vertLR(reduced, full)
 }
 \arguments{
-\item{reduced}{A ds.glm object with fewer coefficients for \code{type =
-"sampling"}, or a character vector of retained reduced-model terms for
-\code{type = "mechanism"}.}
-
-\item{full}{A ds.glm object with more coefficients for \code{type = "sampling"},
-or an unpenalized signed ds.vertDPGaussian result for \code{type =
-"mechanism"}.}
-
-\item{type}{Either \code{"sampling"} (default) or \code{"mechanism"}.}
-
-\item{level}{Simultaneous mechanism confidence. The current signed Gaussian
-Synopsis supports its certified level only (0.95).}
+\item{reduced, full}{Converged, unpenalised binomial or Poisson fits on the same attested cohort.}
 }
 \value{
-For \code{type = "sampling"}, a list with:
-\itemize{
-\item \code{statistic}: reduced$deviance - full$deviance
-\item \code{df}: full$n_vars - reduced$n_vars
-\item \code{p_value}: upper-tail chi-square p-value
-\item \code{deviance_reduced}, \code{deviance_full}
-}
-For \code{type = "mechanism"}, a list with the bounded normalized RSS
-reduction and its simultaneous outer interval, but no p-value or
-likelihood-ratio reference distribution.
+A statistic, degrees of freedom and a chi-square p-value.
 }
 \description{
-\code{type = "sampling"} computes the standard LR chi-square statistic
-between a reduced and a full ds.vertGLM fit. \code{type = "mechanism"}
-computes a bounded Gaussian residual-sum-of-squares reduction for a declared
-submodel from one signed Gaussian Synopsis. It is a simultaneous DP-mechanism
-region, not a likelihood-ratio statistic, p-value, or population-sampling
-test.
-}
-\details{
-The sampling route is a pure client-side computation over the scalar
-deviances already returned by ds.vertGLM; no additional MPC round
-is performed and no observation-level information is exposed. It is
-available only for converged, unpenalized binomial or Poisson fits on the
-same analysis cohort. Gaussian nested-model inference requires an F test
-with a valid dispersion estimate and is therefore not represented as an
-LR chi-square test here. The currently promoted public DP GLM releases
-deliberately contain neither a sampling covariance nor an attested
-deviance, so they fail closed here until a joint inference artifact is
-available. The mechanism route instead resolves both nested Gaussian
-least-squares reductions from exactly one signed sufficient-statistic vector.
-It proves an outer region for that bounded, normalized RSS reduction only;
-it deliberately returns no chi-square reference or p-value.
-}
-\section{Cross-owner Gaussian post-processing}{
-The mechanism route accepts same-owner and current authenticated cross-owner
-Gaussian Synopsis fits. It revalidates the signed certificate and uses the
-signed cross-owner quantisation allowance, with no extra server call or
-privacy cost. It returns DP-mechanism regions, never sampling inference.
-A finite region can be unavailable when the released system is insufficiently
-identified.
+Likelihood ratio test for nested canonical GLMs
 }

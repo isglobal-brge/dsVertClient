@@ -2,14 +2,12 @@
 % Please edit documentation in R/ds.vertGLMM.R
 \name{ds.vertGLMM}
 \alias{ds.vertGLMM}
-\title{Signed binary or Poisson random-effect GLMM}
+\title{Federated binomial GLMM-PQL}
 \usage{
 ds.vertGLMM(
   formula,
   data = NULL,
   cluster_col,
-  analysis_id = NULL,
-  random_slopes = NULL,
   max_outer = 30L,
   inner_iter = 50L,
   tol = 1e-04,
@@ -17,61 +15,51 @@ ds.vertGLMM(
   compute_se = FALSE,
   ring = NULL,
   verbose = TRUE,
-  datasources = NULL,
-  family = c("binomial", "poisson")
+  datasources = NULL
 )
 }
 \arguments{
-\item{formula}{A binary intercept-only formula or additive bare column
-names. Poisson requires at least one additive bare column name.}
+\item{formula}{Fixed-effects formula (binomial outcome on LHS).}
 
-\item{data}{Signed protected dataset name or federation.}
+\item{data}{Aligned data-frame name.}
 
-\item{cluster_col}{Cluster column required to match the signed artifact.}
+\item{cluster_col}{Cluster id column on the outcome server.}
 
-\item{analysis_id}{Custodian-configured signed random-intercept artifact id.}
+\item{max_outer}{Outer (beta, sigma_b^2) iterations.}
 
-\item{random_slopes}{Optional signed bare predictor names for a finite-grid
-random-slope artifact; they must match the artifact exactly. Binomial
-accepts one to three; Poisson also accepts one to three.}
+\item{inner_iter}{Inner PIRLS iterations per cluster per outer step.}
 
-\item{max_outer, inner_iter, tol, ring, verbose}{Retained compatibility controls;
-they do not alter the signed estimand.}
+\item{tol}{Outer convergence tolerance.}
 
-\item{lambda}{Must be zero.}
+\item{lambda}{L2 penalty passed to the inner binomial GLM fits.}
 
-\item{compute_se}{Must be \code{FALSE}.}
+\item{compute_se}{Logical. Compute fixed-effect standard errors from the
+final weighted mixed-model information matrix. These are PQL standard
+errors conditional on the fitted working variance components.}
+
+\item{ring}{Integer 63 or 127. The PQL aggregate route requires Ring127.}
+
+\item{verbose}{Print progress.}
 
 \item{datasources}{DataSHIELD connections.}
-
-\item{family}{Either \code{"binomial"} (the default) or \code{"poisson"}.
-Poisson supports a signed finite random-intercept or one-to-three-random-slope grid
-with a bounded integer outcome.}
 }
 \value{
-A \code{ds.vertGLMM} object containing the certified public DP
-moment or finite-grid projection and no cluster-level statistics.
+\code{ds.vertGLMM} object: fixed-effect coefficients,
+random-effect variance \eqn{\hat\sigma_b^2}, scalar fit diagnostics, and
+the converged binomial \code{fit}. Per-cluster BLUP vectors are internal
+working quantities and are not returned.
 }
 \description{
-Fits a binary or Poisson random-effect model from one signed,
-sticky Synopsis. The binary intercept-only call retains its historical
-moment projection. Additive covariate calls select the minimum from the
-signed finite marginal-likelihood grid; they never call PQL or expose
-cluster-level statistics.
-}
-\details{
-The signed binary outcome bounds must be exactly \code{[0, 1]}.
-The Poisson grid requires an additive formula and a signed bounded
-integer outcome domain \code{[0, max_outcome]}. For a binary
-intercept-only formula, \code{sigma_b2} is the conventional logistic
-latent-scale approximation to the released observed ICC. For additive
-covariates, it is the selected value from a custodian-signed finite random
-intercept variance grid or a signed covariance grid with one to three
-random slopes. A Poisson call selects from a signed bounded-count,
-random-intercept grid or one to three signed random slopes. Neither route supplies
-standard errors, p-values or sampling inference. Interactions and
-unconstrained likelihood optimisation remain unavailable.
-}
-\seealso{
-\code{\link{ds.vertMethodStatus}}
+Fit a binomial generalised linear mixed model with a
+single random intercept on vertically partitioned DataSHIELD data.
+Penalised quasi-likelihood alternates a binomial working model and a
+weighted random-intercept likelihood. Working responses, weights and
+conditional random effects stay in Ring127 shares. The client optimizes
+fixed effects and variance components from guarded grouped statistics.
+
+Cluster indicators are secret-shared; group labels and individual
+membership are not sent to another custodian. Every positive group size
+must satisfy both the custodian's \code{nfilter.tab} and
+\code{nfilter.subset} settings. PQL is an approximation to the marginal
+binomial mixed-model likelihood, especially for small clusters.
 }

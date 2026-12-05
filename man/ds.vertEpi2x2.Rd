@@ -23,8 +23,7 @@ Defaults to the second row.}
 the second column.}
 
 \item{level}{Confidence level for Wald intervals on an ordinary aggregate,
-or simultaneous DP-mechanism coverage when \code{x} is a DP-aware
-\code{ds.vertChisq} result.}
+for Wald intervals.}
 
 \item{zero_correction}{One of \code{"none"} (default), \code{"if_zero"},
 or \code{"always"}. The latter two explicitly request a 0.5
@@ -33,9 +32,7 @@ in the result.}
 }
 \value{
 For an ordinary aggregate, a \code{ds.vertEpi2x2} object with standard
-epidemiological estimates and Wald intervals. For a DP-aware
-\code{ds.vertChisq} result, a \code{ds.vertDPEpi2x2} object with simultaneous
-mechanism-noise regions and no ordinary sampling interval.
+epidemiological estimates and Wald intervals.
 }
 \description{
 Computes risks, risk difference, risk ratio, odds ratio, attributable
@@ -44,9 +41,4 @@ benefit/harm from an existing aggregate 2-by-2 table. This function is
 entirely client-side: it performs
 no additional DataSHIELD query and therefore does not enlarge the disclosure
 surface of the table-producing method.
-}
-\details{
-A DP-aware \code{ds.vertChisq} object is routed through its validated
-source capsule. Ordinary Wald formulae and continuity corrections are not
-applied to DP-noised cells, and no additional server call is made.
 }

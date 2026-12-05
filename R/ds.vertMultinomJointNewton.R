@@ -1,11 +1,7 @@
-#' Require a signed raw-design Gram for multinomial Bohning Newton
+#' Build raw design Gram for multinomial Bohning Newton
 #'
-#' The existing multinomial score MPC consumes the raw design. A Gaussian
-#' correlation capsule is computed over a clipped, normalised complete-case
-#' design and therefore cannot certify the Bohning majorant for that score
-#' workload. Until the server emits a purpose-bound signed design Gram, this
-#' helper only supports an intercept-only design and otherwise fails before
-#' any DSI operation.
+#' Internal helper that reconstructs X'X/n in formula order from scalar
+#' local moments and a low-dimensional correlation matrix.
 #'
 #' @param data_name Aligned data frame name.
 #' @param x_vars_per_server Named list of predictor variables per server.
@@ -13,12 +9,10 @@
 #' @param datasources DataSHIELD connections.
 #' @param cnames Coefficient names in formula order.
 #' @param n_obs Number of aligned observations.
-#' @param design_analysis_id Explicit signed multinomial design analysis id.
 #' @keywords internal
 #' @noRd
 .mnl_joint_xtx_over_n <- function(data_name, x_vars_per_server, server_list,
-                                  datasources, cnames, n_obs,
-                                  design_analysis_id = NULL) {
+                                  datasources, cnames, n_obs) {
   slope_names <- setdiff(cnames, "(Intercept)")
   p <- length(cnames)
   G <- matrix(0, p, p, dimnames = list(cnames, cnames))
@@ -26,98 +20,133 @@
   if (!is.na(int_idx)) G[int_idx, int_idx] <- 1
   if (length(slope_names) == 0L) return(G)
 
-  design_analysis_id <- .dsvert_require_signed_analysis_id(
-    design_analysis_id,
-    method = "ds.vertMultinomJointNewton",
-    argument = "design_analysis_id",
-    required_artifact_family = "multinomial_design_grams")
-  .dsvert_stop_signed_workload_unavailable(
-    method = "ds.vertMultinomJointNewton",
-    argument = "design_analysis_id",
-    required_artifact_family = "multinomial_design_grams",
-    analysis_id = design_analysis_id,
-    reason = "raw_multinomial_score_design_has_no_signed_gram_binding",
-    detail = paste(
-      "the raw design used by the score MPC is not bound to a signed Gram",
-      "with the same clipping, normalization, complete-case mask, snapshot,",
-      "and design order. A gaussian_models correlation artifact is not",
-      "sufficient."))
+  vars_by_server <- lapply(x_vars_per_server[server_list], function(v) {
+    intersect(v, slope_names)
+  })
+  vars_by_server <- vars_by_server[vapply(vars_by_server, length, integer(1L)) > 0L]
+  if (length(vars_by_server) == 0L) {
+    stop("no slope variables available for multinomial Gram", call. = FALSE)
+  }
+  available <- unlist(vars_by_server, use.names = FALSE)
+  missing <- setdiff(slope_names, available)
+  if (length(missing) > 0L) {
+    stop("missing slope variables for multinomial Gram: ",
+         paste(missing, collapse = ", "), call. = FALSE)
+  }
+
+  server_names <- names(datasources)
+  moments <- list()
+  for (srv in names(vars_by_server)) {
+    ci <- which(server_names == srv)
+    for (v in vars_by_server[[srv]]) {
+      r <- .dsvert_aggregate_strict(
+        datasources[ci],
+        call(name = "dsvertLocalMomentsDS", data_name = data_name,
+             variable = v))
+      if (is.list(r) && length(r) == 1L) r <- r[[1L]]
+      if (!is.list(r) || !is.finite(r$mean) || !is.finite(r$sd)) {
+        stop("non-finite moments for variable '", v, "'", call. = FALSE)
+      }
+      if (!is.null(r$n_total) && as.integer(r$n_total) != as.integer(n_obs)) {
+        stop("moment count for variable '", v, "' does not match aligned n",
+             call. = FALSE)
+      }
+      moments[[v]] <- list(mean = as.numeric(r$mean),
+                           sd = as.numeric(r$sd))
+    }
+  }
+  means <- vapply(slope_names, function(v) moments[[v]]$mean, numeric(1L))
+  sds <- vapply(slope_names, function(v) {
+    sd_v <- moments[[v]]$sd
+    if (!is.finite(sd_v) || sd_v < 1e-12) 0 else sd_v
+  }, numeric(1L))
+
+  cor_mat <- diag(length(slope_names))
+  rownames(cor_mat) <- colnames(cor_mat) <- slope_names
+  if (length(slope_names) > 1L) {
+    if (length(vars_by_server) >= 2L) {
+      cor_res <- ds.vertCor(data_name, variables = vars_by_server,
+                            verbose = FALSE, datasources = datasources)
+      cor_mat <- as.matrix(cor_res$correlation[slope_names, slope_names,
+                                                drop = FALSE])
+    } else {
+      srv <- names(vars_by_server)[1L]
+      r <- .dsvert_aggregate_strict(
+        datasources[which(server_names == srv)],
+        call(name = "localCorDS", data_name = data_name,
+             variables = vars_by_server[[srv]]))
+      if (is.list(r) && length(r) == 1L) r <- r[[1L]]
+      cor_mat <- as.matrix(r$correlation[slope_names, slope_names,
+                                          drop = FALSE])
+    }
+  }
+  if (any(!is.finite(cor_mat))) {
+    stop("non-finite correlation entries while building multinomial Gram",
+         call. = FALSE)
+  }
+
+  if (!is.na(int_idx)) {
+    G[int_idx, slope_names] <- means
+    G[slope_names, int_idx] <- means
+  }
+  n <- as.numeric(n_obs)
+  for (j in slope_names) {
+    for (k in slope_names) {
+      sample_cov <- cor_mat[j, k] * sds[[j]] * sds[[k]]
+      G[j, k] <- ((n - 1) / n) * sample_cov + means[[j]] * means[[k]]
+    }
+  }
+  G <- (G + t(G)) / 2
+  if (any(!is.finite(G))) {
+    stop("non-finite multinomial Gram entries", call. = FALSE)
+  }
+  G
 }
 
-#' @title Sticky-DP multinomial Newton compatibility frontdoor
-#' @description The historical Newton name delegates either to intercept-only
-#'   \code{ds.vertDPFrequency} post-processing or to the signed finite softmax
-#'   grid accepted by \code{ds.vertMultinom()}.
-#' @details This is a compatibility route, not a joint-softmax Newton fit.
-#'   With \code{analysis_id}, an additive formula selects only from the
-#'   custodian-signed finite grid. Covariance, standard errors and sampling
-#'   inference remain unavailable.
-#' @param formula,data,levels,indicator_template,max_outer,tol,warm_max_iter,warm_tol,binomial_sigmoid_intervals,verbose,datasources,design_analysis_id
-#'   With \code{frequency}, only \code{formula}, \code{data}, \code{levels}
-#'   and \code{verbose} are accepted. The optional levels must equal the signed
-#'   category order; its first entry is the reference.
-#' @param frequency A released, validated \code{ds.vertDPFrequency} object for
-#'   the outcome. It enables only intercept-only post-processing.
-#' @param analysis_id Custodian-configured signed multinomial likelihood-grid
-#'   id for an additive covariate formula.
-#' @return A coefficient-only \code{ds.vertMultinom} result without sampling
-#'   inference.
-#' @seealso \code{\link{ds.vertMethodStatus}}
+#' @title Federated joint-softmax multinomial logistic regression via
+#'   Ring127 MPC-orchestrated Newton iteration
+#' @description Full softmax Newton path for vertical splits: orchestrates
+#'   class-specific exp(eta) shares, shared softmax denominators, shared
+#'   residuals, and Beaver matvec score aggregation. K=2 uses both servers as
+#'   DCF parties; K>=3 selects the outcome server plus one fusion DCF party
+#'   and has the other servers contribute encrypted additive shares. The client
+#'   performs a Bohning-Hessian-bounded Newton step on stacked coefficients
+#'   using only aggregate gradients and low-dimensional Gram/Hessian objects.
+#'
+#'   All per-patient probabilities and residuals remain Ring127 additive
+#'   shares. The raw design Gram is built from scalar local moments and the
+#'   federated correlation matrix, which is the same aggregate-disclosure tier
+#'   as \code{ds.vertCor}.
+#' @param formula R formula with categorical outcome on LHS.
+#' @param data Aligned data frame name.
+#' @param levels Character vector of outcome levels (first = reference).
+#' @param indicator_template sprintf template for class-indicator columns
+#'   on the outcome server, e.g. \code{"\%s_ind"}. Must exist server-side.
+#' @param max_outer Outer Newton iterations (default 20).
+#' @param tol Convergence tolerance on max |Incrementbeta| (default 1e-5).
+#' @param warm_max_iter Optional maximum iterations for each internal
+#'   binomial warm-start GLM.
+#' @param warm_tol Optional tolerance for each internal binomial warm-start
+#'   GLM.
+#' @param binomial_sigmoid_intervals Optional DCF spline interval count for
+#'   internal binomial warm-start GLMs.
+#' @param verbose Logical.
+#' @param datasources DataSHIELD connections.
+#' @return \code{ds.vertMultinomJointNewton} object.
 #' @export
-ds.vertMultinomJointNewton <- function(formula, data = NULL, levels = NULL,
+ds.vertMultinomJointNewton <- function(formula, data = NULL, levels,
                                         indicator_template = "%s_ind",
                                         max_outer = 20L, tol = 1e-5,
                                         warm_max_iter = NULL,
                                         warm_tol = NULL,
                                         binomial_sigmoid_intervals = NULL,
-                                        verbose = TRUE, datasources = NULL,
-                                        design_analysis_id = NULL,
-                                        frequency = NULL, analysis_id = NULL) {
-  if (!is.null(analysis_id)) {
-    if (!is.null(frequency) || !is.null(levels) ||
-        !identical(indicator_template, "%s_ind") ||
-        !identical(max_outer, 20L) || !identical(tol, 1e-5) ||
-        !is.null(warm_max_iter) || !is.null(warm_tol) ||
-        !is.null(binomial_sigmoid_intervals) || !is.null(design_analysis_id)) {
-      stop("The signed multinomial grid does not accept legacy Newton controls",
-           call. = FALSE)
-    }
-    return(ds.vertMultinom(
-      formula, data = data, datasources = datasources, analysis_id = analysis_id))
-  }
-  if (!is.null(frequency)) {
-    return(.dsvert_formal_multinom_joint_frequency_adapter(
-      method = "ds.vertMultinomJointNewton",
-      explicit_arguments = names(match.call())[-1L],
-      formula = if (missing(formula)) NULL else formula,
-      data = data, levels = levels, frequency = frequency))
-  }
-  .dsvert_block_retired_remote_route("multinomial")
+                                        verbose = TRUE, datasources = NULL) {
   if (is.null(datasources)) datasources <- DSI::datashield.connections_find()
   if (!inherits(formula, "formula"))
     stop("formula required", call. = FALSE)
   if (!is.character(levels) || length(levels) < 3L)
     stop("levels must have >= 3 ordered levels (first = reference)",
          call. = FALSE)
-  formula_slopes <- attr(stats::terms(formula), "term.labels")
-  if (length(formula_slopes) > 0L) {
-    design_analysis_id <- .dsvert_require_signed_analysis_id(
-      design_analysis_id,
-      method = "ds.vertMultinomJointNewton",
-      argument = "design_analysis_id",
-      required_artifact_family = "multinomial_design_grams")
-    .dsvert_stop_signed_workload_unavailable(
-      method = "ds.vertMultinomJointNewton",
-      argument = "design_analysis_id",
-      required_artifact_family = "multinomial_design_grams",
-      analysis_id = design_analysis_id,
-      reason = "raw_multinomial_score_design_has_no_signed_gram_binding",
-      detail = paste(
-        "the raw design used by the score MPC is not bound to a signed Gram",
-        "with the same clipping, normalization, complete-case mask, snapshot,",
-        "and design order. A gaussian_models correlation artifact is not",
-        "sufficient."))
-  }
   ref <- levels[1L]
   non_ref <- levels[-1L]
   K_minus_1 <- length(non_ref)
@@ -154,12 +183,12 @@ ds.vertMultinomJointNewton <- function(formula, data = NULL, levels = NULL,
   rhs <- attr(terms(formula), "term.labels")
   # Partition predictors by home server across the full vertical pool.
   x_vars_by_server <- list()
-  column_results <- .dsvert_aggregate_strict(
-    conns = datasources,
-    expr = call(name = "dsvertColNamesDS", data_name = data),
-    operation = "multinomial column discovery")
   for (srv in server_names) {
-    r <- column_results[[srv]]
+    ci <- which(server_names == srv)
+    r <- tryCatch(.dsvert_aggregate_strict(datasources[ci],
+      call(name = "dsvertColNamesDS", data_name = data)),
+      error = function(e) NULL)
+    if (is.list(r) && length(r) == 1L) r <- r[[1L]]
     cols_here <- if (is.list(r) && !is.null(r$columns)) r$columns
                  else if (is.character(r)) r else character(0)
     x_vars_by_server[[srv]] <- intersect(rhs, cols_here)
@@ -192,20 +221,13 @@ ds.vertMultinomJointNewton <- function(formula, data = NULL, levels = NULL,
   dealer_ci <- which(server_names == dealer_srv)
 
   session_id <- .dsvert_uuid4()
-  cleanup_session <- function() {
-    .dsvert_cleanup_best_effort(
-      datasources, call(name = "mpcCleanupDS", session_id = session_id))
-    .dsvert_reset_chunk_size()
-  }
-  on.exit(cleanup_session(), add = TRUE)
   transport_pks <- list()
   identity_info <- list()
-  transport_results <- .dsvert_aggregate_strict(
-    conns = datasources,
-    expr = call(name = "glmRing63TransportInitDS", session_id = session_id),
-    operation = "multinomial transport initialisation")
   for (srv in server_names) {
-    r <- transport_results[[srv]]
+    ci <- which(server_names == srv)
+    r <- .dsvert_aggregate_strict(datasources[ci],
+      call(name = "glmRing63TransportInitDS", session_id = session_id))
+    if (is.list(r) && length(r) == 1L) r <- r[[1L]]
     transport_pks[[srv]] <- r$transport_pk
     if (!is.null(r$identity_pk)) {
       identity_info[[srv]] <- list(
@@ -225,30 +247,22 @@ ds.vertMultinomJointNewton <- function(formula, data = NULL, levels = NULL,
   id_b64 <- if (length(identity_info) > 0L) {
     .json_to_b64url(identity_info[sort(names(identity_info))])
   } else ""
-  .dsvert_aggregate_strict(
-    conns = datasources,
-    expr = call(name = "mpcStoreTransportKeysDS",
-                transport_keys_b64 = pk_b64,
-                identity_info_b64 = id_b64,
-                session_id = session_id),
-    operation = "multinomial pinned-key binding",
-    result_contract = "logical_true")
-
-  .dsAgg <- function(conns, expr, ...) {
-    if (length(list(...)))
-      stop("Additional aggregate controls are unavailable in a multinomial MPC phase",
-           call. = FALSE)
-    .dsvert_aggregate_strict(
-      conns = conns, expr = expr,
-      operation = "multinomial MPC protocol phase")
+  for (srv in server_names) {
+    ci <- which(server_names == srv)
+    .dsvert_aggregate_strict(datasources[ci],
+      call(name = "mpcStoreTransportKeysDS",
+           transport_keys_b64 = pk_b64,
+           identity_info_b64 = id_b64,
+           session_id = session_id))
   }
+
+  .dsAgg <- function(conns, expr, ...)
+    .dsvert_aggregate_strict(conns, expr, ...)
   # Adaptive chunking (same pattern as ds.psiAlign). Canonical server
   # signature: mpcStoreBlobDS(key, chunk, chunk_index, n_chunks, session_id).
   .sendBlob <- function(blob, contract, conn_idx) {
-    if (is.null(blob) || !nzchar(blob)) return(invisible())
-    .dsvert_store_transfer_or_legacy(
-      blob, contract, datasources[conn_idx], session_id,
-      producer_conns = datasources)
+    .dsvert_store_transfer_or_legacy(blob, contract, datasources[conn_idx],
+      session_id, producer_conns = datasources)
   }
 
   # Share input at Ring127. All original columns are split into additive
@@ -273,35 +287,34 @@ ds.vertMultinomJointNewton <- function(formula, data = NULL, levels = NULL,
   for (srv in server_list) {
     peer <- setdiff(server_list, srv)
     peer_ci <- which(server_names == peer)
-    .sendBlob(share_results[[srv]]$encrypted_x_share,
-              share_results[[srv]]$encrypted_x_transfer, peer_ci)
+    .sendBlob(share_results[[srv]]$encrypted_x_share, share_results[[srv]]$encrypted_x_transfer, peer_ci)
     if (!is.null(share_results[[srv]]$encrypted_y_share))
-      .sendBlob(share_results[[srv]]$encrypted_y_share,
-                share_results[[srv]]$encrypted_y_transfer, peer_ci)
+      .sendBlob(share_results[[srv]]$encrypted_y_share, share_results[[srv]]$encrypted_y_transfer, peer_ci)
   }
   for (srv in server_list) {
     ci <- which(server_names == srv)
     peer <- setdiff(server_list, srv)
-    .dsAgg(datasources[ci], call(name = "k2ReceiveShareDS",
+    .dsAgg(datasources[ci], call(name = "k2ReceiveShareDS", peer_name = peer,
       peer_p = as.integer(length(x_vars_per_server[[peer]])),
-      peer_name = peer,
       session_id = session_id))
   }
   for (srv in non_dcf_servers) {
     if (length(x_vars_per_server[[srv]]) == 0L) next
     ci <- which(server_names == srv)
-    r <- .dsAgg(datasources[ci], call(name = "glmRing63ShareExtraInputDS",
+    r <- .dsAgg(datasources[ci], call(name = "k2ShareInputDS",
       data_name = data, x_vars = x_vars_per_server[[srv]],
+      y_var = NULL,
       peer_pk = .to_b64url(transport_pks[[nl]]),
       ring = 127L, session_id = session_id))
     if (is.list(r) && length(r) == 1L) r <- r[[1L]]
-    .sendBlob(r$encrypted_x_share, r$encrypted_x_transfer, nl_ci)
+    .sendBlob(r$encrypted_x_share, paste0("k2_extra_x_share_", srv), nl_ci)
 
     r2 <- .dsAgg(datasources[ci], call(name = "glmRing63ExportOwnShareDS",
       peer_pk = .to_b64url(transport_pks[[y_server]]),
       session_id = session_id))
     if (is.list(r2) && length(r2) == 1L) r2 <- r2[[1L]]
-    .sendBlob(r2$encrypted_own_share, r2$encrypted_own_transfer, y_server_ci)
+    .sendBlob(r2$encrypted_own_share, paste0("k2_extra_x_share_", srv),
+              y_server_ci)
   }
   for (srv in non_dcf_servers) {
     extra_p <- length(x_vars_per_server[[srv]])
@@ -309,7 +322,7 @@ ds.vertMultinomJointNewton <- function(formula, data = NULL, levels = NULL,
     for (dcf_srv in server_list) {
       .dsAgg(datasources[which(server_names == dcf_srv)],
         call(name = "glmRing63ReceiveExtraShareDS",
-             source_name = srv,
+             extra_key = paste0("k2_extra_x_share_", srv),
              extra_p = as.integer(extra_p),
              session_id = session_id))
     }
@@ -332,9 +345,9 @@ ds.vertMultinomJointNewton <- function(formula, data = NULL, levels = NULL,
   best_g_norm <- Inf
   best_iter <- 0L
   best_step_beta <- NULL
+  best_step_information <- NULL
   best_step_norm <- Inf
   best_step_iter <- 0L
-  step_solver_history <- character(0)
   convergence_reason <- "max_outer"
   # Ring127 softmax/reciprocal products have a practical approximation
   # floor. Past this point additional Newton steps mostly oscillate around
@@ -351,23 +364,19 @@ ds.vertMultinomJointNewton <- function(formula, data = NULL, levels = NULL,
   # descent (Bohning 1992 Ann Inst Stat Math 44:197-200, Theorem 2;
   # Krishnapuram et al 2005 IEEE PAMI 27(6)).
   #
-  # XtX_over_n must be the raw design Gram in FORMULA order. A binomial GLM
-  # Hessian is X'WX/n, not X'X/n, and a Gaussian capsule is bound to a
-  # different clipped/normalised workload. The helper therefore admits only
-  # intercept-only designs until a signed raw-design Gram is materialized.
+  # XtX_over_n must be the raw design Gram in FORMULA order. Do not
+  # reconstruct it from a binomial GLM Hessian: that Hessian is X'WX/n,
+  # not X'X/n, and it under-scales the Bohning majorant enough to create
+  # oversized Newton steps. The aggregate Gram below uses only scalar
+  # moments and a federated correlation matrix, the same disclosure tier
+  # as ds.vertCor/PCA.
   XtX_over_n <- .mnl_joint_xtx_over_n(
     data_name = data,
     x_vars_per_server = x_vars_per_server,
     server_list = feature_server_order,
     datasources = datasources,
     cnames = cnames,
-    n_obs = n_obs,
-    design_analysis_id = design_analysis_id)
-  invisible(.dsvert_solve_identifiable(
-    XtX_over_n, rep(0, nrow(XtX_over_n)),
-    context = "The protected multinomial design Gram matrix",
-    reason = "rank_deficient_multinomial_design",
-    symmetric = TRUE))
+    n_obs = n_obs)
   B <- matrix(0, p * K_minus_1, p * K_minus_1)
   for (i in seq_len(K_minus_1))
     for (j in seq_len(K_minus_1)) {
@@ -377,14 +386,9 @@ ds.vertMultinomJointNewton <- function(formula, data = NULL, levels = NULL,
                  else -0.5 / (K_minus_1 + 1L)
       B[row_i, col_j] <- coef_ij * XtX_over_n
     }
-  # The protected design Gram has already been certified full rank, so the
-  # Bohning majorant is solved as-is. A diagonal ridge here would conceal a
-  # broken identifiability or numerical contract.
 
   coord <- y_server   # label server
-  # Leak-free fixed outer-iteration count (public); best-iterate tracking below
-  # makes post-convergence iterations harmless.
-  mnl_loop_n <- .dsvert_loop_n("multinom", 20L, max_outer, tol)
+  mnl_loop_n <- .dsvert_iteration_limit(max_outer)
   for (outer in seq_len(mnl_loop_n)) {
     t_iter <- proc.time()[[3L]]
     # Step 1-2: for each class, compute eta_k share + exp(eta_k) share
@@ -537,22 +541,20 @@ ds.vertMultinomJointNewton <- function(formula, data = NULL, levels = NULL,
       for (srv in server_list) {
         ci <- which(server_names == srv)
         peer <- setdiff(server_list, srv)
+
         rr <- .dsAgg(datasources[ci], call(name = "k2GradientR1DS",
           peer_pk = .to_b64url(transport_pks[[peer]]), session_id = session_id))
         if (is.list(rr) && length(rr) == 1L) rr <- rr[[1L]]
         r1[[srv]] <- rr
       }
-      .sendBlob(r1[[coord]]$encrypted_r1,
-                r1[[coord]]$encrypted_r1_transfer, nl_ci)
-      .sendBlob(r1[[nl]]$encrypted_r1,
-                r1[[nl]]$encrypted_r1_transfer, y_server_ci)
+      .sendBlob(r1[[coord]]$encrypted_r1, r1[[coord]]$encrypted_r1_transfer, nl_ci)
+      .sendBlob(r1[[nl]]$encrypted_r1, r1[[nl]]$encrypted_r1_transfer, y_server_ci)
       r2 <- list()
       for (srv in server_list) {
         ci <- which(server_names == srv)
         is_c <- (srv == coord)
-        rr <- .dsAgg(datasources[ci], call(name = "k2GradientR2DS",
-          party_id = if (is_c) 0L else 1L,
-          peer_name = setdiff(server_list, srv), session_id = session_id))
+        rr <- .dsAgg(datasources[ci], call(name = "k2GradientR2DS", peer_name = setdiff(server_list, srv),
+          party_id = if (is_c) 0L else 1L, session_id = session_id))
         if (is.list(rr) && length(rr) == 1L) rr <- rr[[1L]]
         r2[[srv]] <- rr
       }
@@ -611,65 +613,21 @@ ds.vertMultinomJointNewton <- function(formula, data = NULL, levels = NULL,
       gradients[slope_rows, ki] <- slope_vals[perm_grad] / n_obs
     }
 
-    # H_emp activation gate. Default FALSE per reviewer architectural
-    # call 2026-04-29: the Bohning majorant ships as the production Hessian.
-    #
-    # Diagnostic history. The first L3 sweep of the H_emp pipeline at
-    # SHA fe03cf1 produced max|Deltapi| = 1.19e-1 (regression vs the prior
-    # Bohning baseline 4.86e-2) with iter-4 H_emp_full containing a
-    # single sign-flipped diagonal entry of magnitude approx10^6 -- non-
-    # physical for X^T diag(p(1-p)) X which is PSD by construction.
-    # Root cause was localised to base64 padding in the
-    # `public_const_fp = one_fp_b64_127` argument passed into the
-    # `k2Ring127AffineCombineDS` call expression: the Opal DSL parser
-    # rejects '=' / '+' / '/' inside expression strings under certain
-    # column-position layouts, silently corrupting the (1-p_k) share
-    # for the iteration where the layout boundary triggered. Patch
-    # at commit 8302028 wraps the constant via .to_b64url before
-    # passing it into the call; server-side `.b64_pad`
-    # (ring127SplinelessDS.R:51) restores the padding before decode,
-    # preserving the round-trip. The path was NOT a Ring127 sign-
-    # extension primitive bug (H1) nor a cross-server aggregation
-    # sign-bit issue (H2) nor an R-side buffer reuse (H3) -- it was a
-    # plain base64-encoding mismatch at the orchestrator boundary.
-    #
-    # Post-fix L3 validation (10 iter, K=2, n=132, NHANES bp tertile,
-    # 8302028): all four (k,l) blocks reported count_neg=0 across all
-    # iterations; final max|Deltapi| = 4.99e-2 PRACTICAL, matching the
-    # Bohning baseline (4.70e-2) within sampling-noise of the dataset
-    # draw. The ~16x accuracy improvement promised by the L2 mock
-    # (rel = 5.4e-4) does not transfer to L3: the noise floor at
-    # fracBits=50 ring127 with the present Beaver matvec chain depth
-    # is dominated by the gradient-side share-space arithmetic, which
-    # both Bohning and H_emp share equally. Improving the Hessian
-    # alone cannot push below this floor at L3.
-    #
-    # Architectural decision (reviewer 2026-04-29 option 2): ship
-    # Bohning majorant as default for production runs (~3x fewer MPC
-    # rounds per iter for identical L3 numerical quality). The H_emp
-    # scaffolding remains in source as opt-in via
-    # `options(dsvert.mnl_joint_h_emp = TRUE)` for any future
-    # deployment with a lower gradient-chain noise floor (e.g., longer
-    # Beaver chains, deeper rings, mixed-precision splines) where the
-    # Hessian quality becomes the binding constraint again.
-    #
-    # Non-disclosure invariants (D-INV-1/2/3) preserved by the
-    # parser-fix patch: .to_b64url operates on a base64-encoded public
-    # constant, never on per-patient values; no new emission category.
-    use_h_emp <- isTRUE(getOption("dsvert.mnl_joint_h_emp", FALSE)) &&
-      length(non_dcf_servers) == 0L
+    # Tutz 1990 / Krishnapuram: analytic softmax information is needed for
+    # standard errors. The majorant remains an optimizer fallback only.
+    use_h_emp <- length(non_dcf_servers) == 0L
     H_emp_ok <- FALSE
     H_emp_full <- NULL
     if (use_h_emp) {
     # === Empirical Hessian H_emp_k per class via MPC X^T diag(W_k) X ===
-    # Replaces the Bohning majorant's per-class diagonal blocks with the
+    # Replaces Bohning B's per-class diagonal blocks with the
     # empirical second-derivative form (Tutz 1990 Sec.3.2 closed-form
     # multinomial Hessian; Krishnapuram et al 2005 IEEE PAMI 27(6) Sec.3.2;
     # Friedman-Hastie-Tibshirani 2010 Sec.3.2; Hosmer-Lemeshow 2013 Sec.3.5).
     # Quadratic local convergence (Pratt 1981 + Burridge 1981 strict
-    # concavity -> multinomial analog) replaces Bohning's O(1/epsilon)
+    # concavity -> multinomial analog) replaces Bohning's O(1/residual_draw)
     # Loewner-majorant rate (Bohning 1992 Thm 2 superseded as historical
-    # context per project_h10_msle_noise_floor 2026-04-27).
+    # context per project_h10_msle_rounding_error_floor 2026-04-27).
     #
     # Block structure: H_emp in R^{(K-1)p x (K-1)p} stacked block matrix
     # where H_emp[k, l] is the pxp sub-block.
@@ -809,22 +767,20 @@ ds.vertMultinomJointNewton <- function(formula, data = NULL, levels = NULL,
         for (srv in server_list) {
           ci <- which(server_names == srv)
           peer <- setdiff(server_list, srv)
+
           rr <- .dsAgg(datasources[ci], call(name = "k2GradientR1DS",
             peer_pk = .to_b64url(transport_pks[[peer]]), session_id = session_id))
           if (is.list(rr) && length(rr) == 1L) rr <- rr[[1L]]
           r1xw[[srv]] <- rr
         }
-        .sendBlob(r1xw[[coord]]$encrypted_r1,
-                  r1xw[[coord]]$encrypted_r1_transfer, nl_ci)
-        .sendBlob(r1xw[[nl]]$encrypted_r1,
-                  r1xw[[nl]]$encrypted_r1_transfer, y_server_ci)
+        .sendBlob(r1xw[[coord]]$encrypted_r1, r1xw[[coord]]$encrypted_r1_transfer, nl_ci)
+        .sendBlob(r1xw[[nl]]$encrypted_r1, r1xw[[nl]]$encrypted_r1_transfer, y_server_ci)
         r2xw <- list()
         for (srv in server_list) {
           ci <- which(server_names == srv)
           is_c <- (srv == coord)
-          rr <- .dsAgg(datasources[ci], call(name = "k2GradientR2DS",
-            party_id = if (is_c) 0L else 1L,
-            peer_name = setdiff(server_list, srv), session_id = session_id))
+          rr <- .dsAgg(datasources[ci], call(name = "k2GradientR2DS", peer_name = setdiff(server_list, srv),
+            party_id = if (is_c) 0L else 1L, session_id = session_id))
           if (is.list(rr) && length(rr) == 1L) rr <- rr[[1L]]
           r2xw[[srv]] <- rr
         }
@@ -894,22 +850,20 @@ ds.vertMultinomJointNewton <- function(formula, data = NULL, levels = NULL,
           for (srv in server_list) {
             ci <- which(server_names == srv)
             peer <- setdiff(server_list, srv)
+
             rr <- .dsAgg(datasources[ci], call(name = "k2GradientR1DS",
               peer_pk = .to_b64url(transport_pks[[peer]]), session_id = session_id))
             if (is.list(rr) && length(rr) == 1L) rr <- rr[[1L]]
             r1H[[srv]] <- rr
           }
-          .sendBlob(r1H[[coord]]$encrypted_r1,
-                    r1H[[coord]]$encrypted_r1_transfer, nl_ci)
-          .sendBlob(r1H[[nl]]$encrypted_r1,
-                    r1H[[nl]]$encrypted_r1_transfer, y_server_ci)
+          .sendBlob(r1H[[coord]]$encrypted_r1, r1H[[coord]]$encrypted_r1_transfer, nl_ci)
+          .sendBlob(r1H[[nl]]$encrypted_r1, r1H[[nl]]$encrypted_r1_transfer, y_server_ci)
           r2H <- list()
           for (srv in server_list) {
             ci <- which(server_names == srv)
             is_c <- (srv == coord)
-            rr <- .dsAgg(datasources[ci], call(name = "k2GradientR2DS",
-              party_id = if (is_c) 0L else 1L,
-              peer_name = setdiff(server_list, srv), session_id = session_id))
+            rr <- .dsAgg(datasources[ci], call(name = "k2GradientR2DS", peer_name = setdiff(server_list, srv),
+              party_id = if (is_c) 0L else 1L, session_id = session_id))
             if (is.list(rr) && length(rr) == 1L) rr <- rr[[1L]]
             r2H[[srv]] <- rr
           }
@@ -927,7 +881,7 @@ ds.vertMultinomJointNewton <- function(formula, data = NULL, levels = NULL,
         if (!block_ok) { H_emp_ok <- FALSE; next }
         # Permute rows AND cols to formula slope order.
         H_slope_formula <- H_slope_part[perm_grad_p, perm_grad_p, drop = FALSE]
-        # Symmetrise per-block diagonal noise.
+        # Symmetrise per-block diagonal rounding error.
         H_slope_formula <- (H_slope_formula + t(H_slope_formula)) / 2
 
         # Assemble p x p block with intercept row/col + slope-slope.
@@ -965,7 +919,7 @@ ds.vertMultinomJointNewton <- function(formula, data = NULL, levels = NULL,
         }
       }
     }
-    # Symmetrise the full assembled H_emp (numerical noise across blocks).
+    # Symmetrise the full assembled H_emp (numerical rounding error across blocks).
     if (H_emp_ok) {
       H_emp_full <- (H_emp_full + t(H_emp_full)) / 2
       if (verbose) {
@@ -974,11 +928,11 @@ ds.vertMultinomJointNewton <- function(formula, data = NULL, levels = NULL,
                         paste(sprintf("%.3e", diag(H_emp_full)), collapse=",")))
       }
     }
-    } # end if (use_h_emp) -- empirical information pipeline
+    } # end if (use_h_emp) -- H_emp pipeline gated FALSE; B used below
 
-    # Client-side empirical-information Newton step when the opt-in path is
-    # available; otherwise use the declared Bohning majorant for the same
-    # multinomial likelihood.
+    # Client-side empirical-Hessian Newton step (replaces Bohning B
+    # when H_emp is available; falls back to Bohning for stability when
+    # H_emp construction fails).
     g_stacked <- as.numeric(gradients)
     g_norm <- sqrt(sum(g_stacked^2))
     g_max  <- max(abs(g_stacked))
@@ -991,34 +945,9 @@ ds.vertMultinomJointNewton <- function(formula, data = NULL, levels = NULL,
       best_beta <- beta_mat
       best_iter <- outer - 1L  # beta_mat is current iterate PRE step
     }
-    # The empirical approximation may cease to be positive definite at the
-    # MPC error floor. Reject it explicitly in that case and use Bohning's
-    # positive-definite majorant; never invent ridge or a gradient step after
-    # a failed solve. Both routes optimize the same unpenalized objective.
-    step_stacked <- NULL
-    step_solver <- "bohning_majorant"
-    if (H_emp_ok) {
-      step_stacked <- tryCatch(
-        .dsvert_solve_identifiable(
-          H_emp_full, g_stacked,
-          context = "The protected empirical multinomial information",
-          reason = "unstable_empirical_multinomial_information",
-          symmetric = TRUE),
-        non_identifiable = function(e) NULL)
-      step_solver <- if (is.null(step_stacked)) {
-        "bohning_majorant_after_empirical_information_rejected"
-      } else {
-        "empirical_information"
-      }
-    }
-    if (is.null(step_stacked)) {
-      step_stacked <- .dsvert_solve_identifiable(
-        B, g_stacked,
-        context = "The protected Bohning multinomial majorant",
-        reason = "singular_multinomial_majorant",
-        symmetric = TRUE)
-    }
-    step_solver_history <- c(step_solver_history, step_solver)
+    direction <- .dsvert_multinomial_step(
+      if (H_emp_ok) H_emp_full else NULL, B, g_stacked)
+    step_stacked <- direction$step
     step_mat <- matrix(step_stacked, p, K_minus_1,
                        dimnames = dimnames(gradients))
     step_norm_pre <- max(abs(step_mat))
@@ -1030,6 +959,7 @@ ds.vertMultinomJointNewton <- function(formula, data = NULL, levels = NULL,
     if (is.finite(step_norm_pre) && step_norm_pre < best_step_norm) {
       best_step_norm <- step_norm_pre
       best_step_beta <- beta_mat
+      best_step_information <- if (H_emp_ok) H_emp_full else NULL
       best_step_iter <- outer - 1L
     }
     # Decreasing step-cap schedule: 0.5 for first 5 iters (broad
@@ -1055,15 +985,23 @@ ds.vertMultinomJointNewton <- function(formula, data = NULL, levels = NULL,
       converged <- TRUE
       convergence_reason <- "strict"
       final_iter <- outer
-      if (.dsvert_early_stop()) break
+      break
     }
     if (outer >= protected_floor_min_iter &&
         is.finite(max_step) && max_step < protected_step_floor) {
       converged <- TRUE
       convergence_reason <- "protected_floor"
       final_iter <- outer
-      if (.dsvert_early_stop()) break
+      break
     }
+  }
+
+  # Cleanup MPC session
+  for (srv in server_names) {
+    ci <- which(server_names == srv)
+    try(.dsAgg(datasources[ci],
+               call(name = "mpcCleanupDS", session_id = session_id)),
+        silent = TRUE)
   }
 
   # Return the best stationarity iterate, not necessarily the final iterate.
@@ -1073,8 +1011,15 @@ ds.vertMultinomJointNewton <- function(formula, data = NULL, levels = NULL,
   # retained for diagnostics.
   gradient_beta <- if (!is.null(best_beta)) best_beta else beta_mat
   final_beta <- if (!is.null(best_step_beta)) best_step_beta else gradient_beta
-  out <- .dsvert_label_joint_warm_start(warm, "multinomial")
+  out <- warm
+  out$coefficients_anchored <- warm$coefficients
   out$coefficients <- final_beta
+  out$covariance <- if (is.null(best_step_information)) NULL else
+    tryCatch(chol2inv(chol(best_step_information)) / n_obs, error = function(e) NULL)
+  out$std_errors <- if (is.null(out$covariance)) {
+    matrix(NA_real_, nrow(final_beta), ncol(final_beta), dimnames = dimnames(final_beta))
+  } else matrix(sqrt(diag(out$covariance)), nrow(final_beta), ncol(final_beta),
+    dimnames = dimnames(final_beta))
   out$coefficients_best_gradient <- gradient_beta
   out$coefficients_final_iter <- beta_mat  # last iterate for diagnostics
   out$best_g_norm <- best_g_norm
@@ -1098,15 +1043,6 @@ ds.vertMultinomJointNewton <- function(formula, data = NULL, levels = NULL,
   out$quality$metrics$convergence_reason <- convergence_reason
   out$quality$metrics$returned_selection <- out$returned_selection
   out$family <- "multinomial_joint_softmax_ring127"
-  out$method_status <- "provisional_point_estimates_only"
-  out$optimizer_stabilization <- list(
-    method = "Bohning_majorized_or_empirical_Newton_step",
-    step_solvers = unique(step_solver_history),
-    empirical_information_rejections = sum(
-      step_solver_history ==
-        "bohning_majorant_after_empirical_information_rejected"),
-    changes_estimand = FALSE,
-    design_rank_certified = TRUE)
   out$session_id <- session_id
   class(out) <- c("ds.vertMultinomJointNewton", class(out))
   out

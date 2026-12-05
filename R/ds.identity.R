@@ -36,7 +36,7 @@ ds.getIdentityPks <- function(datasources = NULL) {
       stop("Server '", server, "' returned an invalid public identity",
            call. = FALSE)
     }
-    normalized <- .dsvert_dp_normalize_identity_pk(value$identity_pk)
+    normalized <- .dsvert_normalize_identity_pk(value$identity_pk)
     if (is.null(normalized)) {
       stop("Server '", server, "' returned an invalid public identity",
            call. = FALSE)

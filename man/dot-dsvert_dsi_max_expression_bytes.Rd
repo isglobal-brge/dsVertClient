@@ -7,11 +7,10 @@
 .dsvert_dsi_max_expression_bytes()
 }
 \description{
-DSI 1.8 with DSLite 1.4.1 accepts a 640 KiB Base64url text payload inside a
-complete expression measured below the portable 768 KiB ceiling, but rejects
-the larger candidates in the recorded data-free sweep. The default stays
-strictly below that observed boundary. A deployment raises it only after
-every target accepts the stateless transport probe; the complete expression
-geometry is then frozen before its first payload transmission.
+DSI 1.8 with DSLite 1.4.1 accepts a 512 KiB raw frame as about 683 KiB of
+Base64url expression text. Production therefore probes 688 KiB of request
+text while retaining a complete-expression bound below 768 KiB. No payload
+uses that geometry until every target accepts the stateless probe, and the
+resulting common geometry is frozen before its first payload transmission.
 }
 \keyword{internal}

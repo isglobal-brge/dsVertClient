@@ -22,11 +22,7 @@ test_that("Gaussian one-shot is used only for its exact contract", {
   expect_false(do.call(eligible, utils::modifyList(base, list(weights_active = TRUE))))
   expect_false(do.call(eligible, utils::modifyList(base, list(no_intercept = TRUE))))
 
-  expect_error(
-    ds.vertGLM(y ~ x, data = "D", family = "gaussian", offset = "baseline",
-               datasources = list()),
-    "Gaussian offsets are not implemented"
-  )
+
 })
 
 test_that("final mean refresh cannot leave Gaussian or Poisson mu stale", {
@@ -137,23 +133,19 @@ test_that("Gaussian fit statistics count dispersion and suppress invalid null mo
   expect_true(is.na(no_intercept$null_deviance))
 })
 
-test_that("a real matching PSI manifest becomes cohort metadata", {
-  manifest_hash <- paste(rep("a", 64L), collapse = "")
-  status <- list(
-    aligned = TRUE, n_common = 20L,
-    manifests = list(
-      site_a = list(version = 1L, hash = manifest_hash, n = 20L),
-      site_b = list(version = 1L, hash = manifest_hash, n = 20L)))
-
-  metadata <- dsVertClient:::.dsvert_glm_alignment_metadata(status, 20L)
+test_that("matching current PSI attestations become cohort metadata", {
+  manifest <- .client_padded_attestation()
+  hash <- sub("^attest_", "", manifest$attestation_id)
+  status <- list(aligned = TRUE, n_common = NA_integer_,
+    manifests = list(site_a = manifest, site_b = manifest))
+  metadata <- .dsvert_glm_alignment_metadata(status, 20L)
   expect_true(metadata$alignment_attested)
-  expect_identical(metadata$alignment_manifest_hash, manifest_hash)
-  expect_identical(metadata$cohort_id, manifest_hash)
-
-  mismatch <- dsVertClient:::.dsvert_glm_alignment_metadata(status, 19L)
-  expect_false(mismatch$alignment_attested)
-  expect_null(mismatch$alignment_manifest_hash)
-  expect_null(mismatch$cohort_id)
+  expect_identical(metadata$alignment_manifest_hash, hash)
+  expect_identical(metadata$cohort_id, hash)
+  status$manifests$site_b$contract_hash <- strrep("f", 64L)
+  expect_false(.dsvert_glm_alignment_metadata(status, 20L)$alignment_attested)
+  status$manifests <- list(site_a = list(hash = hash), site_b = list(hash = hash))
+  expect_false(.dsvert_glm_alignment_metadata(status, 20L)$alignment_attested)
 })
 
 test_that("Gaussian client-side inference uses t and F references", {

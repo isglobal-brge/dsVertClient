@@ -302,33 +302,6 @@ test_that("response acknowledgements reject a trailing newline", {
     response_padding_chars))
 })
 
-test_that("old response probes fall back to scalar without poisoning", {
-  .dsvert_clear_transport_probe_cache()
-  .dsvert_dsi_clear_poisoned_sessions()
-  on.exit({
-    .dsvert_clear_transport_probe_cache()
-    .dsvert_dsi_clear_poisoned_sessions()
-  }, add = TRUE)
-  conns <- list(site = probe_connection("old-response-probe"))
-  aggregate <- function(conns, expr, async, error, errors.print) {
-    fields <- as.list(expr[[1L]])[-1L]
-    if (is.null(fields$response_padding_chars)) return(lapply(expr, probe_ack))
-    error("site", "unused argument (response_padding_chars = 65536)")
-    list(site = NULL)
-  }
-  selected <- .dsvert_negotiate_dsi_chunk_size(
-    conns, aggregate, .candidates = c(64, 32, 16) * 1024L)
-  expect_false(selected$response_probe_supported[["site"]])
-  expect_true(is.na(selected$response_padding_chars[["site"]]))
-  expect_identical(.dsvert_dp_capsule_source_effective_window(
-    "site", "site", .dsvert_dp_capsule_source_window_capability(),
-    list(
-      request_payload_bytes = selected$site_request_padding_chars,
-      response_bytes = selected$response_usable_bytes,
-      response_probe_supported = selected$response_probe_supported)), 1L)
-  expect_false(.dsvert_dsi_session_is_poisoned(
-    .dsvert_dsi_job_session_key(conns[[1L]])))
-})
 
 test_that("ambiguous response-probe failure poisons the exact handle", {
   .dsvert_dsi_clear_poisoned_sessions()

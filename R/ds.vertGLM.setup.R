@@ -43,30 +43,8 @@
     if (verbose) message("\n[Phase 0] Transport key setup (", length(server_list), " servers)...")
     t0_key <- proc.time()[[3]]
 
-    tk_results <- .dsAgg(
-      conns = datasources[server_list],
-      expr = call(name = "glmRing63TransportInitDS", session_id = session_id))
-    for (server in server_list) {
-      tk_result <- tk_results[[server]]
-      transport_pks[[server]] <- tk_result$transport_pk
-      if (!is.null(tk_result$identity_pk))
-        identity_info[[server]] <- list(
-          identity_pk = tk_result$identity_pk, signature = tk_result$signature)
-    }
-
-    pk_sorted <- transport_pks[sort(names(transport_pks))]
-    id_sorted <- if (length(identity_info) > 0) identity_info[sort(names(identity_info))] else NULL
-    .to_b64url <- function(x) gsub("\\+","-",gsub("/","_",gsub("=+$","",x,perl=TRUE),fixed=TRUE),fixed=TRUE)
-    .json_to_b64url <- function(x) .to_b64url(gsub("\n","",jsonlite::base64_enc(charToRaw(jsonlite::toJSON(x, auto_unbox = TRUE))),fixed=TRUE))
-    pk_b64 <- .json_to_b64url(pk_sorted)
-    id_b64 <- if (!is.null(id_sorted)) .json_to_b64url(id_sorted) else ""
-    .dsvert_aggregate_strict(
-      conns = datasources[server_list],
-      expr = call(name = "mpcStoreTransportKeysDS",
-                  transport_keys_b64 = pk_b64, identity_info_b64 = id_b64,
-                  session_id = session_id),
-      operation = "GLM pinned-key binding",
-      result_contract = "logical_true", .aggregate = .aggregate)
+    transport_pks <- .dsvert_setup_peer_transport(datasources, server_names,
+      server_list, session_id, .aggregate = .aggregate)
 
     if (verbose) message(sprintf("  [Key Setup] Transport keys exchanged (%d servers, %.1fs)",
                                    length(server_list), proc.time()[[3]] - t0_key))

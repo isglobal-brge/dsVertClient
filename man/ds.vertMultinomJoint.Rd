@@ -2,7 +2,7 @@
 % Please edit documentation in R/ds.vertMultinomJoint.R
 \name{ds.vertMultinomJoint}
 \alias{ds.vertMultinomJoint}
-\title{Sticky-DP multinomial compatibility frontdoor}
+\title{Federated joint-softmax multinomial logistic regression}
 \usage{
 ds.vertMultinomJoint(
   formula,
@@ -11,38 +11,33 @@ ds.vertMultinomJoint(
   max_iter = 30L,
   tol = 1e-04,
   verbose = TRUE,
-  datasources = NULL,
-  design_analysis_id = NULL,
-  frequency = NULL,
-  analysis_id = NULL
+  datasources = NULL
 )
 }
 \arguments{
-\item{formula, data, levels, max_iter, tol, verbose, datasources, design_analysis_id}{With \code{frequency}, only \code{formula}, \code{data}, \code{levels}
-and \code{verbose} are accepted. The optional levels must be exactly the
-signed category order; its first category is the reference.}
+\item{formula}{R formula with the categorical outcome on the LHS.}
 
-\item{frequency}{A released, validated \code{ds.vertDPFrequency} object for
-the outcome. It enables only the intercept-only post-processing route.}
+\item{data}{Aligned data-frame name.}
 
-\item{analysis_id}{Custodian-configured signed multinomial likelihood-grid
-id for an additive covariate formula.}
+\item{levels}{Optional character vector of outcome levels (first is
+reference). If NULL, inferred from the outcome server.}
+
+\item{max_iter}{Outer Newton iterations.}
+
+\item{tol}{Convergence tolerance on max |increment beta|.}
+
+\item{verbose}{Print progress.}
+
+\item{datasources}{DataSHIELD connections.}
 }
 \value{
-A coefficient-only \code{ds.vertMultinom} result without sampling
-inference.
+A \code{ds.vertMultinomJointNewton} object.
 }
 \description{
-The historical joint-multinomial name delegates either to
-intercept-only \code{ds.vertDPFrequency} post-processing or to the
-signed finite softmax grid accepted by \code{ds.vertMultinom()}.
-}
-\details{
-This does not re-enable the joint-softmax Newton estimator.
-With \code{analysis_id}, an additive formula selects only from the
-custodian-signed finite grid. Covariance, standard errors and sampling
-inference remain unavailable.
-}
-\seealso{
-\code{\link{ds.vertMethodStatus}}
+Compatibility wrapper for
+\code{\link{ds.vertMultinomJointNewton}}. The historical
+one-vs-rest/covariance-rescale implementation was removed from the
+product package because it did not close the softmax MLE accuracy gap.
+Calls now always dispatch to the non-disclosive joint Newton route for
+K >= 3 classes.
 }

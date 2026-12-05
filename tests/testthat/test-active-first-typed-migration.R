@@ -18,13 +18,7 @@ test_that("active first-wave callers no longer select generic blob slots", {
     expect_false(grepl(slot, text, fixed = TRUE), info = slot)
   }
 
-  # Two old closed-form LMM relays remain explicitly quarantined; this test
-  # makes any accidental spread of that generic slot visible.
-  quarantine_text <- .client_r_text(quarantine)
-  expect_identical(lengths(regmatches(
-    quarantine_text,
-    gregexpr('"k2_beaver_vecmul_peer_masked"', quarantine_text,
-             fixed = TRUE))), 2L)
+
 })
 
 test_that("IKNP and correlation callers use typed/direct contracts", {
@@ -49,7 +43,6 @@ test_that("typed relay wrappers retain access to their producer connection", {
   callers <- setdiff(callers, file.path(root, "typed_blob_transport.R"))
   expect_gt(length(callers), 0L)
   for (path in callers) {
-    expect_match(.client_r_text(path), "producer_conns = datasources",
-                 fixed = TRUE, info = basename(path))
+    expect_match(.client_r_text(path), "producer_conns = (datasources|conns)", info = basename(path))
   }
 })

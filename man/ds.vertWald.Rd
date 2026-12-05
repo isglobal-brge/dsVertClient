@@ -2,41 +2,20 @@
 % Please edit documentation in R/ds.vertInference.R
 \name{ds.vertWald}
 \alias{ds.vertWald}
-\title{Univariate Wald test or signed DP-mechanism null region}
+\title{Test a single coefficient}
 \usage{
-ds.vertWald(fit, parm, null = 0, type = c("sampling", "mechanism"), level = 0.95)
+ds.vertWald(fit, parm, null = 0)
 }
 \arguments{
-\item{fit}{A ds.glm object for sampling inference, or a signed
-ds.vertDPGaussian result for a mechanism region.}
+\item{fit}{A fitted model with a valid covariance.}
 
-\item{parm}{Single coefficient name.}
+\item{parm}{Coefficient name.}
 
-\item{null}{Null value (default 0).}
-
-\item{type}{Either \code{"sampling"} (default) or \code{"mechanism"}.}
-
-\item{level}{Simultaneous mechanism confidence. The current signed
-Gaussian Synopsis supports its certified level only (0.95).}
+\item{null}{Null coefficient value.}
 }
 \value{
-For \code{type = "sampling"}, a list with estimate, SE, statistic,
-distribution, p_value and null. For \code{type = "mechanism"}, a list with
-the certified outer interval and whether it excludes the null; it has no
-sampling standard error, statistic or p-value.
+Test statistic, reference distribution and p-value.
 }
 \description{
-\code{type = "sampling"} tests H0: beta_j = null from an attested sampling
-standard error. \code{type = "mechanism"} instead uses the current signed
-Gaussian Synopsis to determine whether its simultaneous DP mechanism region
-excludes the null. It is deterministic post-processing, not a Wald statistic,
-p-value, or population-sampling test.
-}
-\section{Cross-owner Gaussian post-processing}{
-The mechanism route accepts same-owner and current authenticated cross-owner
-Gaussian Synopsis fits. It revalidates the signed certificate and uses the
-signed cross-owner quantisation allowance, with no extra server call or
-privacy cost. It returns DP-mechanism regions, never sampling inference.
-A finite region can be unavailable when the released system is insufficiently
-identified.
+Test a single coefficient
 }

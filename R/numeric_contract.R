@@ -21,7 +21,7 @@
     "dsvert_numeric_backend_unrepresentable", class(condition))
   condition$required_ring_bits <- certificate$required_ring_bits
   condition$required_frac_bits <- certificate$required_frac_bits
-  condition$numeric_error_budget <- certificate$numeric_error_budget
+  condition$numeric_error_limit <- certificate$numeric_error_limit
   stop(condition)
 }
 
@@ -583,7 +583,7 @@
     approximation_error = max(vapply(policies, function(policy) {
       policy$approximation[[family]]$max_abs_error
     }, numeric(1L))),
-    numeric_error_budget = min(vapply(policies, function(policy) {
+    numeric_error_limit = min(vapply(policies, function(policy) {
       policy$bounds$max_numeric_error
     }, numeric(1L))),
     limits = limits
@@ -773,22 +773,22 @@
 
   minimum_ring <- if (!identical(workload$family, "gaussian") ||
                       requested_ring == 127L) 127L else 63L
-  residual_budget <- bounds$numeric_error_budget -
+  residual_limit <- bounds$numeric_error_limit -
     bounds$approximation_error
   path_terms <- workload$quantized_terms_per_path +
     workload$max_sequential_truncations
-  required_frac_bits <- if (is.finite(residual_budget) &&
-                            residual_budget > 0 &&
+  required_frac_bits <- if (is.finite(residual_limit) &&
+                            residual_limit > 0 &&
                             is.finite(path_terms) && path_terms > 0) {
-    log2_requirement <- log2(path_terms) - log2(residual_budget)
+    log2_requirement <- log2(path_terms) - log2(residual_limit)
     precision <- max(0, ceiling(log2_requirement))
     while (.dsvert_numeric_quantization_error(path_terms, precision) >
-           residual_budget) {
+           residual_limit) {
       precision <- precision + 1
     }
     while (precision > 0 &&
            .dsvert_numeric_quantization_error(path_terms, precision - 1) <=
-           residual_budget) {
+           residual_limit) {
       precision <- precision - 1
     }
     precision
@@ -806,7 +806,7 @@
       capability$supported_ring_bits <= capability$max_ring_bits])
     max_frac_bits <- min(capability$max_frac_bits, 4095L)
     if (!is.finite(required_frac_bits)) {
-      reasons <- c(reasons, "numeric_error_budget")
+      reasons <- c(reasons, "numeric_error_limit")
     } else if (required_frac_bits > max_frac_bits) {
       reasons <- c(reasons, "fractional_precision")
     }
@@ -830,7 +830,7 @@
         choice_frac < choice &&
           choice_frac <= max_frac_bits &&
           choice_required <= choice &&
-          choice_error <= bounds$numeric_error_budget
+          choice_error <= bounds$numeric_error_limit
       }, logical(1L))
       selected_index <- if (any(choice_ok)) {
         which(choice_ok)[[1L]]
@@ -843,7 +843,7 @@
     }
   } else {
     if (!is.finite(required_frac_bits)) {
-      reasons <- c(reasons, "numeric_error_budget")
+      reasons <- c(reasons, "numeric_error_limit")
     } else {
       frac_bits <- max(50, required_frac_bits)
       if (frac_bits > capability$max_frac_bits) {
@@ -906,8 +906,8 @@
   quantization_error <- .dsvert_numeric_quantization_error(
     path_terms, frac_bits)
   total_error <- quantization_error + bounds$approximation_error
-  if (!is.finite(total_error) || total_error > bounds$numeric_error_budget) {
-    reasons <- c(reasons, "numeric_error_budget")
+  if (!is.finite(total_error) || total_error > bounds$numeric_error_limit) {
+    reasons <- c(reasons, "numeric_error_limit")
   }
 
   list(
@@ -1096,7 +1096,7 @@
     error_bound_scope = "one_element_nonlinear_arithmetic_path",
     aggregate_output_error_bound = NA_real_,
     estimator_error_bound = NA_real_,
-    numeric_error_budget = if (is.null(bounds)) NA_real_ else bounds$numeric_error_budget,
+    numeric_error_limit = if (is.null(bounds)) NA_real_ else bounds$numeric_error_limit,
     approximation_domain = if (is.null(bounds)) NULL else bounds$approximation_domain,
     public_linear_predictor_bound = if (is.null(bounds)) NA_real_ else bounds$public_linear_predictor_bound,
     public_approximation_intermediate_bound = if (is.null(bounds)) {
@@ -1311,14 +1311,14 @@
     finite_nonnegative_scalar(certificate$planned_quantization_error) &&
     finite_nonnegative_scalar(certificate$planned_approximation_error) &&
     finite_nonnegative_scalar(certificate$planned_total_numeric_error) &&
-    finite_nonnegative_scalar(certificate$numeric_error_budget) &&
+    finite_nonnegative_scalar(certificate$numeric_error_limit) &&
     certificate$planned_total_numeric_error <=
-      certificate$numeric_error_budget &&
+      certificate$numeric_error_limit &&
     finite_nonnegative_scalar(certificate$aggregate_output_error_bound) &&
     finite_nonnegative_scalar(certificate$estimator_error_bound) &&
     certificate$aggregate_output_error_bound <=
-      certificate$numeric_error_budget &&
-    certificate$estimator_error_bound <= certificate$numeric_error_budget
+      certificate$numeric_error_limit &&
+    certificate$estimator_error_bound <= certificate$numeric_error_limit
   if (isTRUE(certificate$numerically_certified)) {
     certificate$status <- "certified"
     certificate$capabilities_attested <- TRUE
@@ -1354,7 +1354,7 @@
   if (!length(eligible)) {
     representability_reasons <- c(
       "fractional_precision", "ring_width", "raw_product_capacity",
-      "numeric_error_budget")
+      "numeric_error_limit")
     unrepresentable <- which(vapply(attempts, function(attempt) {
       attempt$backend %in% c("exact_gc", "multiprecision") &&
         length(attempt$reasons) > 0L &&

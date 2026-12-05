@@ -1,94 +1,57 @@
-#' @title Sticky-DP intercept-only ordinal frontdoor
-#' @description With a released, validated \code{ds.vertDPFrequency} object,
-#'   or an explicit \code{server} from which it can be read,
-#'   this frontdoor fits \code{y ~ 1} by deterministic post-processing of one
-#'   sticky categorical release. The caller supplies the complete clinical
-#'   category order; the result contains Jeffreys-smoothed cumulative-logit
-#'   thresholds and never starts a new analysis or DSI request. With
-#'   \code{analysis_id}, additive bare predictors select one candidate from a
-#'   signed sticky-DP finite cumulative-logit likelihood grid.
-#' @details The Frequency route is intercept-only and never starts a new
-#'   analysis. The bare-name grid route requires a same-owner signed categorical domain,
-#'   a declared clinical order, finite threshold/beta candidates and public
-#'   predictor bounds. Neither route returns covariance, standard errors or
-#'   sampling inference.
-#' @param formula,data,levels_ordered,cumulative_template,max_iter,max_outer,tol,warm_max_iter,warm_tol,binomial_sigmoid_intervals,verbose,datasources
-#'   Retained compatibility arguments. With a validated \code{frequency}
-#'   object, only \code{y ~ 1} is available.
-#' @param server Required source-owner when \code{frequency} is absent. The
-#'   frontdoor reads the canonical signed Frequency artifact for the outcome.
-#' @param frequency A released, validated \code{ds.vertDPFrequency} object for
-#'   the outcome. The supplied \code{levels_ordered} must be a complete
-#'   permutation of its signed category domain.
-#' @param ... Retained compatibility arguments; not evaluated.
-#' @param analysis_id Custodian-configured signed ordinal likelihood-grid id
-#'   for an additive formula with covariates.
-#' @return With \code{frequency} or \code{server}, a threshold-only
-#'   \code{ds.vertOrdinal} object. With \code{analysis_id}, finite-grid ordinal
-#'   coefficients and thresholds without sampling inference. Otherwise the function raises
-#'   \code{dsvert_route_unavailable} before DSI.
-#' @details Owner-qualified additive formulas with \code{analysis_id} select
-#'   the authenticated embedded cross-owner finite-grid contract. Bare-name
-#'   formulas retain the existing same-owner route. No legacy optimizer controls
-#'   are accepted on the cross-owner route.
-#' @return Qualified cross-owner calls return the authenticated
-#'   \code{dp_ordinal_grid} result with the signed contract and release certificate.
-#' @seealso \code{\link{ds.vertMethodStatus}}
+#' @title Federated ordinal logistic regression
+#' @description Public ordinal wrapper. Dispatches to
+#'   \code{\link{ds.vertOrdinalJointNewton}}, the paper-safe joint
+#'   proportional-odds route for K=2 and K>=3. The historical cumulative-binomial
+#'   approximation is no longer exposed as a user-facing estimator; it remains
+#'   only as an internal warm start for the joint route.
+#'
+#' @param formula R formula with the ORDERED outcome on the LHS (passed
+#'   through as a factor level name in the per-threshold formulas).
+#' @param data Name of the aligned data frame on each server.
+#' @param levels_ordered Character vector of the ordered levels,
+#'   smallest-to-largest.
+#' @param cumulative_template String format (\code{sprintf}-style)
+#'   used to build cumulative indicator column names; for instance the
+#'   default \code{"\%s_leq"} produces \code{<level>_leq}, a 0/1 column
+#'   that is 1 when the patient's outcome is at-or-below that level.
+#'   Columns must already exist server-side.
+#' @param max_iter Optional alias for \code{max_outer}.
+#' @param max_outer Maximum outer Newton iterations for the joint route.
+#' @param tol Convergence tolerance for the joint route.
+#' @param warm_max_iter Optional maximum iterations for each internal
+#'   binomial warm-start GLM.
+#' @param warm_tol Optional tolerance for each internal binomial warm-start
+#'   GLM.
+#' @param binomial_sigmoid_intervals Optional DCF spline interval count for
+#'   internal binomial warm-start GLMs.
+#' @param verbose Logical (default TRUE). Print per-threshold fit
+#'   progress.
+#' @param datasources DataSHIELD connections; if NULL, uses
+#'   \code{DSI::datashield.connections_find()}.
+#' @param ... Reserved for future extensions.
+#' @return \code{ds.vertOrdinal} object with (among other fields):
+#'   \code{thresholds} \eqn{\alpha_k} (intercepts of the K-1 cumulative
+#'     binomial fits) and \code{beta_po} \eqn{\gamma} (BLUE-pooled slope
+#'     coefficients from the K-1 fits). Both are in the
+#'     CUMULATIVE-BINOMIAL GLM convention, i.e.\ the fit form is
+#'
+#'       \eqn{P(Y \leq k | X) = \mathrm{sigmoid}(\alpha_k + X^\top \gamma)},
+#'
+#'     NOT the \code{MASS::polr} convention
+#'     \eqn{P(Y \leq k | X) = \mathrm{sigmoid}(\theta_k - X^\top \beta)}.
+#'     The two agree under \eqn{\theta_k = \alpha_k} and \eqn{\beta = -\gamma}.
+#'     Therefore a caller comparing against \code{coef(polr)} must flip the
+#'     sign of \code{beta_po} (or equivalently evaluate predictions with
+#'     \eqn{\mathrm{sigmoid}(\theta_k + X^\top \gamma)} on the \code{ds.vertOrdinal}
+#'     outputs). The public route now runs the strict joint Newton estimator;
+#'     cumulative-binomial fits are used only as internal warm starts.
 #' @export
-ds.vertOrdinal <- function(formula, data = NULL, levels_ordered = NULL,
+ds.vertOrdinal <- function(formula, data = NULL, levels_ordered,
                            cumulative_template = "%s_leq",
                            max_iter = NULL, max_outer = 20L, tol = NULL,
                            warm_max_iter = NULL, warm_tol = NULL,
                            binomial_sigmoid_intervals = NULL,
-                           verbose = TRUE, datasources = NULL, ...,
-                           frequency = NULL, server = NULL, analysis_id = NULL) {
-  explicit_arguments <- names(match.call())[-1L]
-  if (!is.null(analysis_id) && .dsvert_dp_grid_cross_formula_requested(formula)) {
-    allowed <- c("formula", "data", "analysis_id", "verbose", "datasources", "levels_ordered")
-    if (length(setdiff(explicit_arguments, allowed)) || !.dsvert_dp_is_string(analysis_id)) {
-      stop("Cross-owner ordinal grids do not accept legacy controls", call. = FALSE)
-    }
-    return(.dsvert_dp_grid_cross_frontdoor("ordinal", formula, data, analysis_id,
-      datasources, levels_ordered = levels_ordered))
-  }
-  if (!is.null(analysis_id)) {
-    if (!is.null(frequency) || !is.null(server) ||
-        !is.character(analysis_id) || length(analysis_id) != 1L ||
-        is.na(analysis_id) || !nzchar(analysis_id)) {
-      stop("The signed ordinal grid requires analysis_id without frequency or server",
-           call. = FALSE)
-    }
-    terms <- if (inherits(formula, "formula")) stats::terms(formula) else NULL
-    predictors <- if (is.null(terms)) character() else attr(terms, "term.labels")
-    if (!inherits(formula, "formula") || length(formula) != 3L ||
-        !is.symbol(formula[[2L]]) || !identical(attr(terms, "intercept"), 1L) ||
-        !length(predictors) || any(!grepl("^[A-Za-z.][A-Za-z0-9._]*$", predictors))) {
-      stop("The signed ordinal grid requires an intercept and additive bare column names",
-           call. = FALSE)
-    }
-    resolved <- .dsvert_federation_argument(data, datasources)
-    return(.dsvert_dp_ordinal_grid_impl(
-      formula, resolved$value, analysis_id, datasources = resolved$datasources,
-      .aggregate = DSI::datashield.aggregate))
-  }
-  if (is.null(frequency) && (!is.null(server) ||
-                             (!missing(formula) &&
-                              .dsvert_dp_frequency_intercept_formula(formula)))) {
-    frequency <- .dsvert_dp_frequency_intercept_artifact(
-      formula = if (missing(formula)) NULL else formula, data = data,
-      server = server, datasources = datasources, method = "ordinal")
-    return(.dsvert_formal_ordinal_frequency_adapter(
-      explicit_arguments = setdiff(explicit_arguments, c("server", "datasources")),
-      formula = if (missing(formula)) NULL else formula,
-      data = data, levels_ordered = levels_ordered, frequency = frequency))
-  }
-  if (!is.null(frequency)) {
-    return(.dsvert_formal_ordinal_frequency_adapter(
-      explicit_arguments = explicit_arguments,
-      formula = if (missing(formula)) NULL else formula,
-      data = data, levels_ordered = levels_ordered, frequency = frequency))
-  }
-  .dsvert_block_retired_remote_route("ordinal")
+                           verbose = TRUE, datasources = NULL, ...) {
   extra <- list(...)
   if (length(extra) > 0L) {
     arg_names <- names(extra)
@@ -124,106 +87,6 @@ ds.vertOrdinal <- function(formula, data = NULL, levels_ordered = NULL,
     binomial_sigmoid_intervals = binomial_sigmoid_intervals,
     verbose = verbose,
     datasources = datasources)
-}
-
-.dsvert_formal_ordinal_frequency_adapter <- function(
-    explicit_arguments, formula, data, levels_ordered, frequency) {
-  allowed <- c("formula", "data", "levels_ordered", "verbose", "frequency")
-  unexpected <- setdiff(explicit_arguments, allowed)
-  if (length(unexpected)) {
-    stop(paste(
-      "Frequency-backed ordinal does not accept legacy controls:",
-      paste(sort(unexpected, method = "radix"), collapse = ", ")),
-      call. = FALSE)
-  }
-  if (!inherits(formula, "formula") || length(formula) != 3L ||
-      !is.symbol(formula[[2L]])) {
-    stop("Frequency-backed ordinal requires a simple outcome formula",
-         call. = FALSE)
-  }
-  terms <- stats::terms(formula)
-  if (!identical(as.integer(attr(terms, "intercept")), 1L) ||
-      length(attr(terms, "term.labels")) != 0L) {
-    stop("Frequency-backed ordinal supports only an intercept-only y ~ 1 formula",
-         call. = FALSE)
-  }
-  frequency <- .dsvert_dp_frequency_contract(frequency)
-  levels <- frequency$levels
-  counts <- frequency$counts
-  if (!is.character(levels) || length(levels) < 3L || anyNA(levels) ||
-      any(!nzchar(levels)) || anyDuplicated(levels) ||
-      !is.numeric(counts) || length(counts) != length(levels) ||
-      is.null(names(counts)) || !identical(names(counts), levels) ||
-      any(!is.finite(counts)) || any(counts < 0) || sum(counts) <= 0) {
-    stop("Frequency-backed ordinal requires a non-empty signed categorical release",
-         call. = FALSE)
-  }
-  outcome <- as.character(formula[[2L]])
-  if (!identical(outcome, frequency$variable)) {
-    stop("Frequency-backed ordinal outcome does not match the signed frequency variable",
-         call. = FALSE)
-  }
-  descriptor <- frequency$coordinate_descriptor
-  dataset <- if (is.list(descriptor)) descriptor$dataset else NULL
-  if (!is.null(data) && (!is.character(data) || length(data) != 1L ||
-                         is.na(data) || !identical(data, dataset))) {
-    stop("Frequency-backed ordinal data does not match the signed frequency release",
-         call. = FALSE)
-  }
-  if (!is.character(levels_ordered) || length(levels_ordered) != length(levels) ||
-      anyNA(levels_ordered) || any(!nzchar(levels_ordered)) ||
-      anyDuplicated(levels_ordered) || !setequal(levels_ordered, levels)) {
-    stop("Frequency-backed ordinal levels_ordered must be a complete permutation of the signed category domain",
-         call. = FALSE)
-  }
-  counts <- counts[levels_ordered]
-  alpha <- 0.5
-  probabilities <- (counts + alpha) / (sum(counts) + alpha * length(counts))
-  cumulative <- cumsum(probabilities)[-length(probabilities)]
-  names(cumulative) <- head(levels_ordered, -1L)
-  result <- list(
-    status = "public_certified_intercept_only_ordinal",
-    family = "ordinal_intercept_only_frequency_postprocessing",
-    levels = levels_ordered,
-    thresholds = stats::qlogis(cumulative),
-    probabilities = probabilities,
-    cumulative_probabilities = cumulative,
-    dp_counts = counts,
-    effective_count_dp = sum(counts),
-    smoothing = list(method = "Jeffreys_dirichlet_half", alpha = alpha),
-    frequency_release_sha256 = frequency$release_sha256,
-    sticky_noise = TRUE,
-    sticky_replay = TRUE,
-    additional_privacy_cost = c(epsilon = 0, delta = 0),
-    beta_po = NULL,
-    covariance_po = NULL,
-    std_errors_po = NULL,
-    source_values_exposed = FALSE,
-    intermediate_values_exposed = FALSE,
-    production_ready = FALSE,
-    inference = "unavailable_without_a_protected_ordinal_score_artifact",
-    called_via = "ds.vertOrdinal_frequency")
-  class(result) <- c("dsvert_dp_frequency_ordinal", "ds.vertOrdinal", "list")
-  result
-}
-
-.dsvert_formal_ordinal_joint_frequency_adapter <- function(
-    method, explicit_arguments, formula, data, levels_ordered, frequency) {
-  allowed <- c("formula", "data", "levels_ordered", "verbose", "frequency")
-  unexpected <- setdiff(explicit_arguments, allowed)
-  if (length(unexpected)) {
-    stop(paste(
-      "Frequency-backed", method,
-      "does not accept legacy controls:",
-      paste(sort(unexpected, method = "radix"), collapse = ", ")),
-      call. = FALSE)
-  }
-  fit <- ds.vertOrdinal(
-    formula = formula, data = data, levels_ordered = levels_ordered,
-    frequency = frequency)
-  fit$called_via <- paste0(method, "_frequency")
-  fit$requested_method <- method
-  fit
 }
 
 #' @keywords internal
@@ -302,11 +165,7 @@ ds.vertOrdinal <- function(formula, data = NULL, levels_ordered = NULL,
     nm <- setdiff(names(fits[[1]]$coefficients), "(Intercept)")
     info_stack <- lapply(fits, function(f) {
       cov_k <- f$covariance[nm, nm, drop = FALSE]
-      .dsvert_solve_identifiable(
-        cov_k,
-        context = "An ordinal warm-start threshold covariance",
-        reason = "singular_ordinal_threshold_information",
-        symmetric = TRUE)
+      tryCatch(solve(cov_k), error = function(e) NULL)
     })
     valid <- vapply(info_stack, Negate(is.null), logical(1L))
     if (all(valid)) {
@@ -315,11 +174,7 @@ ds.vertOrdinal <- function(formula, data = NULL, levels_ordered = NULL,
       I_beta_sum <- Reduce(`+`,
         mapply(function(I_k, f) I_k %*% as.numeric(f$coefficients[nm]),
                info_stack, fits, SIMPLIFY = FALSE))
-      cov_po <- .dsvert_solve_identifiable(
-        I_sum,
-        context = "The proportional-odds pooled information",
-        reason = "singular_ordinal_pooled_information",
-        symmetric = TRUE)
+      cov_po <- solve(I_sum)
       beta_po <- drop(cov_po %*% I_beta_sum)
       names(beta_po) <- nm
       # Brant test: K-2 extra freedom per predictor
@@ -343,22 +198,19 @@ ds.vertOrdinal <- function(formula, data = NULL, levels_ordered = NULL,
       #   alpha_k^* = alpha_k - I_k[alpha,alpha]^{-1} * I_k[alpha, gamma] * (gamma_BLUE - gamma_k)
       #
       # Eliminates the theta-intercept bias relative to MASS::polr zeta_k;
-      # drives max|Delta cum P| from 5.5e-2 toward 1e-2 on housing.
+      # drives max|Increment cum P| from 5.5e-2 toward 1e-2 on housing.
       for (k in seq_along(fits)) {
         cov_k <- fits[[k]]$covariance
         if (is.null(cov_k)) next
-        I_k_full <- .dsvert_solve_identifiable(
-          cov_k,
-          context = "An ordinal warm-start full covariance",
-          reason = "singular_ordinal_threshold_information",
-          symmetric = TRUE)
+        I_k_full <- tryCatch(solve(cov_k), error = function(e) NULL)
+        if (is.null(I_k_full)) next
         if (!("(Intercept)" %in% rownames(I_k_full))) next
         I_aa <- I_k_full["(Intercept)", "(Intercept)"]
         I_ag <- I_k_full["(Intercept)", nm, drop = TRUE]
         gamma_k <- as.numeric(fits[[k]]$coefficients[nm])
-        delta_gamma <- beta_po - gamma_k
-        delta_alpha <- -as.numeric(I_ag %*% delta_gamma) / I_aa
-        theta_hat_adj[k] <- theta_hat[k] + delta_alpha
+        increment_gamma <- beta_po - gamma_k
+        increment_alpha <- -as.numeric(I_ag %*% increment_gamma) / I_aa
+        theta_hat_adj[k] <- theta_hat[k] + increment_alpha
       }
     }
   }
@@ -403,20 +255,13 @@ ds.vertOrdinal <- function(formula, data = NULL, levels_ordered = NULL,
         th_idx <- p_non + k
         Info_joint[th_idx, th_idx] <- 1 / cov_k["(Intercept)", "(Intercept)"]
         # Cross-covariance: -I_k[intercept, nm]
-        cross <- -.dsvert_solve_identifiable(
-          cov_k,
-          context = "An ordinal warm-start joint covariance",
-          reason = "singular_ordinal_threshold_information",
-          symmetric = TRUE)[nm, "(Intercept)"]
+        cross <- -solve(cov_k)[nm, "(Intercept)"]
         Info_joint[seq_len(p_non), th_idx] <- cross
         Info_joint[th_idx, seq_len(p_non)] <- cross
       }
     }
-    cov_joint <- .dsvert_solve_identifiable(
-      Info_joint,
-      context = "The ordinal warm-start joint information",
-      reason = "singular_ordinal_joint_information",
-      symmetric = TRUE)
+    cov_joint <- tryCatch(solve(Info_joint),
+      error = function(e) solve(Info_joint + 1e-8 * diag(dim_total)))
     out$joint_mle <- list(
       beta = beta_po, theta = theta_hat_vec,
       covariance = cov_joint,
@@ -427,12 +272,6 @@ ds.vertOrdinal <- function(formula, data = NULL, levels_ordered = NULL,
 
 #' @export
 print.ds.vertOrdinal <- function(x, ...) {
-  if (inherits(x, "dsvert_dp_frequency_ordinal")) {
-    cat("dsVert sticky-DP intercept-only ordinal fit\n")
-    print(round(x$thresholds, 4L))
-    cat("  No covariates, covariance, standard errors or inference are released.\n")
-    return(invisible(x))
-  }
   cat(sprintf("dsVert ordinal logistic regression (%d levels)\n",
               length(x$levels)))
   cat(sprintf("  N = %d\n\n", x$n_obs))

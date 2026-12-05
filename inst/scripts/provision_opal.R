@@ -493,21 +493,27 @@ attest_methods <- function(o, profile_name = PROFILE) {
 }
 
 set_options <- function(o, profile_name = PROFILE) {
-  dsadmin.set_option(
-    o, "datashield.privacyLevel", "5", profile = profile_name)
-  options <- dsadmin.get_options(o, profile = profile_name)
-  matches <- if (is.data.frame(options) &&
-                 all(c("name", "value") %in% names(options))) {
-    which(as.character(options$name) == "datashield.privacyLevel")
-  } else {
-    integer()
+  configured <- dsadmin.get_options(o, profile = profile_name)
+  defaults <- c(default.nfilter.tab = "3", default.nfilter.glm = "0.33",
+                default.nfilter.subset = "3")
+  existing <- if (is.data.frame(configured) &&
+      all(c("name", "value") %in% names(configured)))
+    stats::setNames(as.character(configured$value), as.character(configured$name))
+  else character()
+  for (name in names(defaults)) {
+    if (!name %in% names(existing))
+      dsadmin.set_option(o, name, defaults[[name]], profile = profile_name)
   }
-  if (length(matches) != 1L ||
-      !identical(as.character(options$value[[matches]]), "5")) {
-    stop("Opal did not persist datashield.privacyLevel=5.",
-         call. = FALSE)
+  verified <- dsadmin.get_options(o, profile = profile_name)
+  if (!is.data.frame(verified) || !all(c("name", "value") %in% names(verified)))
+    stop("Opal did not return disclosure options.", call. = FALSE)
+  for (name in names(defaults)) {
+    value <- as.character(verified$value[as.character(verified$name) == name])
+    expected <- if (name %in% names(existing)) existing[[name]] else defaults[[name]]
+    if (length(value) != 1L || !identical(value, expected))
+      stop("Opal did not persist ", name, ".", call. = FALSE)
   }
-  cat("  [opt] datashield.privacyLevel=5; mandatory peer pins unchanged\n")
+  cat("  [opt] dsBase disclosure defaults installed; custodian overrides retained\n")
 }
 
 enable_profile <- function(o, profile_name = PROFILE) {

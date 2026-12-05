@@ -1,9 +1,4 @@
-# LMM is retained as a quarantined compatibility route while its statistical
-# release contract is redesigned.  Even so, every remote phase must use the
-# same fail-closed DSI boundary as promoted routes: named results, transport
-# validation and typed identity/session failures. This helper adds no LMM
-# endpoint to the replay allowlist; generic typed producers replay only when
-# already classified as idempotent by the shared transport contract.
+# Named, validated transport for Gaussian sufficient statistics.
 .dsvert_lmm_aggregate_strict <- function(conns, expr) {
   endpoints <- unique(.dsvert_dsi_call_names(expr))
   endpoints <- endpoints[!is.na(endpoints) & nzchar(endpoints)]
@@ -14,59 +9,6 @@
   }
   .dsvert_aggregate_strict(
     conns = conns, expr = expr, operation = operation)
-}
-
-# A few historical LMM optional branches deliberately convert ordinary
-# capability/numeric failures into a local fallback. Identity mismatch and an
-# unresolved DSI session are never optional and must cross those boundaries
-# with their typed class intact.
-.dsvert_lmm_transport_fallback <- function(condition, fallback = NULL) {
-  if (inherits(condition, c("dsvert_peer_not_recognized",
-                            "dsvert_dsi_poisoned_session"))) {
-    stop(condition)
-  }
-  fallback
-}
-
-# Complete the public fixed-effect fit from the protected GLS sufficient
-# statistics. The closed-form path replaces the inner Gaussian fit, so its
-# covariance must come from the same transformed information matrix rather
-# than from the preliminary OLS fit.
-.dsvert_lmm_closed_form_fit <- function(cf_fit, coefficients, sigma2) {
-  coefficient_names <- names(coefficients)
-  information <- as.matrix(cf_fit$XtX)
-  if (!is.numeric(coefficients) || !length(coefficients) ||
-      is.null(coefficient_names) || any(!nzchar(coefficient_names)) ||
-      anyDuplicated(coefficient_names) || any(!is.finite(coefficients)) ||
-      !is.numeric(information) || length(dim(information)) != 2L ||
-      nrow(information) != ncol(information) ||
-      is.null(rownames(information)) || is.null(colnames(information)) ||
-      !all(coefficient_names %in% rownames(information)) ||
-      !all(coefficient_names %in% colnames(information)) ||
-      length(sigma2) != 1L || !is.finite(sigma2) || sigma2 <= 0) {
-    .dsvert_stop_non_identifiable(
-      "The protected LMM fixed-effect information is incomplete.",
-      reason = "invalid_lmm_fixed_effect_information")
-  }
-  information <- information[
-    coefficient_names, coefficient_names, drop = FALSE]
-  covariance <- sigma2 * .dsvert_solve_identifiable(
-    information,
-    context = "The protected LMM fixed-effect information",
-    reason = "singular_lmm_fixed_effect_information",
-    symmetric = TRUE)
-  covariance <- (covariance + t(covariance)) / 2
-  dimnames(covariance) <- list(coefficient_names, coefficient_names)
-  standard_errors <- sqrt(diag(covariance))
-  if (any(!is.finite(standard_errors)) || any(standard_errors <= 0)) {
-    .dsvert_stop_non_identifiable(
-      "The protected LMM fixed-effect covariance is invalid.",
-      reason = "invalid_lmm_fixed_effect_covariance")
-  }
-  list(
-    coefficients = coefficients,
-    covariance = covariance,
-    std_errors = stats::setNames(standard_errors, coefficient_names))
 }
 
 #' @title LMM closed-form GLS driver
@@ -80,20 +22,11 @@
 #'   and solves \code{beta = solve(XtX, Xty)} client-side. Matches
 #'   \code{lme4::lmer} to FP precision (~1e-5 on small n).
 #'
-#'   This internal compatibility driver reconstructs the exact Gram matrix
-#'   and right-hand side at the analyst client. Its paired per-cluster share
-#'   consumers likewise reconstruct exact cluster-level residual moments.
-#'   Transport encryption protects peer-to-peer operands; it does not make
-#'   those client-side exact openings differentially private or
-#'   non-reconstructible. The driver is quarantined and must not be treated as
-#'   a promoted biomedical release route.
+#'   The analyst receives guarded Gram statistics and aggregate residual moments.
 #'
-#'   Assumptions:
-#'     - Cluster IDs have been broadcast via
-#'       \code{dsvertLMMBroadcastClusterIDsDS} /
-#'       \code{dsvertLMMReceiveClusterIDsDS}.
-#'     - Transport keys are initialised in the session.
-#'     - Exactly K=2 servers (outcome + one peer).
+#'   Transport keys must be initialized for exactly two peers. Membership
+#'   remains private; nonzero cluster-centering weights require local group
+#'   information. The ordinary normal-equation path uses zero weights.
 #'
 #' @param conns Named list of DS connections.
 #' @param server_names Character vector of server names (names of \code{conns}).
@@ -117,7 +50,7 @@
                                      ring = "ring63") {
   # Task #121 LMM Ring127 migration: when ring=="ring127", Beaver
   # element-wise products use fracBits=50 (Uint128 shares) -- a ~2^30
-  # reduction in per-op truncation noise vs Ring63 fracBits=20. All
+  # reduction in per-op truncation rounding error vs Ring63 fracBits=20. All
   # Beaver/gen-triples/aggregate DS ops already dispatch on `ring`.
   ring_tag <- if (is.character(ring)) ring else "ring63"
   if (!(ring_tag %in% c("ring63", "ring127"))) {
@@ -141,7 +74,7 @@
   # cross products, then de-scale the final XtX/Xty by c^2 client-side.
   # Because beta = solve(c^2XtX, c^2Xty) = solve(XtX, Xty) the GLS solution is
   # invariant but the Beaver product entries have c^2x larger magnitude
-  # vs the fixed absolute Ring63 FP noise -- relative precision improves
+  # vs the fixed absolute Ring63 FP rounding error -- relative precision improves
   # by a factor c^2. For c=8, this turns ~1.8e-4 relative on X4 into
   # ~3e-6, well below the plan's rel<1e-4 bar for |beta|>1.
   # See docs/acceptance/path_b_targets.md Sec.LMM iterative-refinement
@@ -229,7 +162,8 @@
   cross_results <- vector("numeric", length(pairs))
 
   send_blob <- function(blob, key, conn_idx) {
-    .dsvert_store_blob(blob, key, conns[conn_idx], session_id)
+    .dsvert_store_transfer_or_legacy(blob, key, conns[conn_idx], session_id,
+      producer_conns = conns)
   }
   ds_agg <- function(ds, expr) .dsvert_lmm_aggregate_strict(ds, expr)
 

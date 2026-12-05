@@ -7,12 +7,12 @@
 \method{print}{ds.cor}(x, digits = 3, ...)
 }
 \arguments{
-\item{x}{A \code{ds.cor} object.}
+\item{x}{A ds.cor object}
 
-\item{digits}{Number of displayed digits.}
+\item{digits}{Number of digits for correlation matrix. Default 3.}
 
-\item{...}{Additional arguments passed to \code{print}.}
+\item{...}{Additional arguments (ignored)}
 }
 \description{
-Prints a summary of the DP correlation result.
+Prints a summary of correlation results.
 }

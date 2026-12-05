@@ -14,42 +14,18 @@
 #' @param event Column identifying the event, as a name or index. Defaults to
 #'   the second column.
 #' @param level Confidence level for Wald intervals on an ordinary aggregate,
-#'   or simultaneous DP-mechanism coverage when `x` is a DP-aware
-#'   `ds.vertChisq` result.
+#'   for Wald intervals.
 #' @param zero_correction One of \code{"none"} (default), \code{"if_zero"},
 #'   or \code{"always"}. The latter two explicitly request a 0.5
 #'   Haldane--Anscombe correction for ratio estimates and report that choice
 #'   in the result.
 #'
 #' @return For an ordinary aggregate, a `ds.vertEpi2x2` object with standard
-#'   epidemiological estimates and Wald intervals. For a DP-aware
-#'   `ds.vertChisq` result, a `ds.vertDPEpi2x2` object with simultaneous
-#'   mechanism-noise regions and no ordinary sampling interval.
-#'
-#' @details A DP-aware `ds.vertChisq` object is routed through its validated
-#'   source capsule. Ordinary Wald formulae and continuity corrections are not
-#'   applied to DP-noised cells, and no additional server call is made.
+#'   epidemiological estimates and Wald intervals.
 #' @export
 ds.vertEpi2x2 <- function(x, exposed = 2L, event = 2L, level = 0.95,
                           zero_correction = c("none", "if_zero", "always")) {
   zero_correction <- match.arg(zero_correction)
-  carries_dp_provenance <- inherits(x, "ds.vertChisq") &&
-    (!is.null(x$calibration) || !is.null(x$source_dp_release))
-  is_dp_chisq <- carries_dp_provenance &&
-    identical(x$calibration, .DSVERT_DP_CHISQ_BOOTSTRAP_VERSION) &&
-    inherits(x$source_dp_release, "ds.vertDPContingency")
-  if (carries_dp_provenance && !is_dp_chisq) {
-    stop("x carries incomplete or invalid DP contingency provenance",
-         call. = FALSE)
-  }
-  if (is_dp_chisq) {
-    if (!identical(zero_correction, "none")) {
-      stop("zero_correction is not available for a DP contingency release; ",
-           "use its certified mechanism regions", call. = FALSE)
-    }
-    return(ds.vertDPEpi2x2(
-      x$source_dp_release, exposed = exposed, event = event, level = level))
-  }
   if (!is.numeric(level) || length(level) != 1L || !is.finite(level) ||
       level <= 0 || level >= 1) {
     stop("level must be one finite number in (0, 1)", call. = FALSE)

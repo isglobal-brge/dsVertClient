@@ -2,18 +2,17 @@
 % Please edit documentation in R/ds.vertLMM.R
 \name{ds.vertLMM}
 \alias{ds.vertLMM}
-\title{Bounded signed LMM compatibility frontdoor}
+\title{Federated Gaussian mixed model from guarded sufficient statistics}
 \usage{
 ds.vertLMM(
   formula,
   data = NULL,
   cluster_col,
-  analysis_id = NULL,
   random_slopes = NULL,
-  reml = FALSE,
-  max_iter = 30L,
+  reml = TRUE,
+  max_iter = 300L,
   inner_iter = 50L,
-  tol = 1e-04,
+  tol = 1e-06,
   exact_cross_server = TRUE,
   sigma_b2_override = NULL,
   ring = c("ring63", "ring127"),
@@ -22,51 +21,39 @@ ds.vertLMM(
 )
 }
 \arguments{
-\item{formula}{A formula matching the signed LMM artifact.}
+\item{formula}{Fixed-effects formula over numeric columns.}
 
-\item{data}{Signed protected dataset name or federation.}
+\item{data}{Aligned data-frame name.}
 
-\item{cluster_col}{Cluster column required to match the signed artifact.}
+\item{cluster_col}{Cluster column on the outcome custodian.}
 
-\item{analysis_id}{Custodian-configured signed LMM artifact id.}
+\item{random_slopes}{Random-slope columns on the outcome custodian.}
 
-\item{random_slopes}{Optional bare predictor names for a signed finite-grid
-Gaussian random-slope artifact. They must match the signed artifact
-exactly; arbitrary random-effect formulas are not evaluated.}
+\item{reml}{Use restricted maximum likelihood.}
 
-\item{reml}{Must match the signed fixed-effect artifact profile. The
-intercept-only moment artifact requires \code{FALSE}.}
+\item{max_iter}{Maximum variance-optimization iterations.}
 
-\item{max_iter, inner_iter, tol, ring, verbose}{Retained compatibility controls;
-they do not alter the signed Synopsis estimand.}
+\item{inner_iter}{Retained optimizer limit for distributed initialization.}
 
-\item{exact_cross_server}{Must be \code{TRUE}; outcome projection is not
-available.}
+\item{tol}{Variance-optimization tolerance.}
 
-\item{sigma_b2_override}{Must be \code{NULL}.}
+\item{exact_cross_server}{Compute complete cross-server information.}
 
-\item{datasources}{DataSHIELD connections.}
+\item{sigma_b2_override}{Optional fixed random-intercept variance.}
+
+\item{ring}{Fixed-point ring used for shared products.}
+
+\item{verbose}{Report progress.}
+
+\item{datasources}{Named DataSHIELD connections.}
 }
 \value{
-A \code{ds.vertLMM} / \code{ds.vertDPLMM} object containing only the
-certified public DP projection.
+Fixed coefficients and their covariance, variance components,
+group sizes, convergence status and the likelihood criterion.
 }
 \description{
-Admits a signed random-intercept artifact: either the legacy
-\code{y ~ 1} moment estimand or a fixed-effect finite-grid GLS estimand.
-It uses one existing canonical DP Synopsis;
-it neither calls the retired mixed-model endpoints nor exposes cluster
-statistics.
-}
-\details{
-\code{analysis_id} selects the custodian-signed artifact. The
-random-slope route accepts only its signed finite candidate grid and
-returns its selected Gaussian covariance; unrestricted profile
-optimisation, standard errors and classical inference are unavailable.
-The intercept-only artifact returns a method-of-moments projection; the
-fixed-effect artifact evaluates its signed finite variance-ratio grid by
-the signed ML or REML profile.
-}
-\seealso{
-\code{\link{ds.vertMethodStatus}}
+Fits a random-intercept or correlated random-slope model by profiling the
+Gaussian ML or REML likelihood. Group membership stays with its custodian;
+cross-server grouped products use additive shares. The client receives
+global Gram statistics and grouped random-design crossproducts only.
 }

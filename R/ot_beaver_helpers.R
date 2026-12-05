@@ -146,41 +146,6 @@
   iknp()
 }
 
-.ot_beaver_prepare_spline <- function(datasources, party_conns, party_names,
-                                      transport_pks, session_id, n, ring,
-                                      .dsAgg, .sendBlob,
-                                      beaver_key = NULL,
-                                      dealer_conn = NULL) {
-  mode <- .beaver_preprocessing_mode(
-    "spline", n, 3L, ring, datasources, party_conns, .dsAgg, session_id)
-  iknp <- function() {
-    if (is.null(beaver_key)) {
-      beaver_key <- paste0("k2_ot_spline_", .dsvert_uuid4())
-    }
-    ops <- c(and = "spline_and", had1 = "spline_had1", had2 = "spline_had2")
-    for (op in names(ops)) {
-      .iknp_beaver_prepare(
-        datasources = datasources,
-        party_conns = party_conns,
-        party_names = party_names,
-        transport_pks = transport_pks,
-        session_id = session_id,
-        kind = "vecmul",
-        n = n,
-        p = 0L,
-        ring = ring,
-        .dsAgg = .dsAgg,
-        .sendBlob = .sendBlob,
-        beaver_key = paste0(beaver_key, "_", op),
-        target = ops[[op]])
-    }
-    invisible(beaver_key)
-  }
-  # DEALER MODE REMOVED (F2/F17): IKNP OT-extension is the sole dealer-free
-  # Beaver backend — no party ever holds a full triple.
-  iknp()
-}
-
 .iknp_beaver_prepare <- function(datasources, party_conns, party_names,
                                  transport_pks, session_id, kind, n, p, ring,
                                  .dsAgg, .sendBlob, beaver_key = NULL,
