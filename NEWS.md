@@ -1,3 +1,19 @@
+# dsVertClient 1.4.2.9001 (development; migration incomplete)
+
+- Add a strict internal reader for final model summaries. It validates family,
+  coefficient names, covariance/SE consistency and convergence, rejects unknown
+  result fields and strips arbitrary attributes. It does not activate a fit route.
+- Advisory disclosure checks use dsBase's nfilter names/defaults; remove client
+  diagnostic bypasses. Each server still must independently enforce admission.
+- Add reproducible plaintext reference fixtures and R profiles for twelve
+  model families. They are labelled as references, not MPC parity results.
+
+Migration status: the planned major release removes DP and returns exact final
+model results. The DP APIs and artifact routes are still present in this
+version; the final-only server optimizer and authenticated joint-dimension
+admission are unfinished. No deprecated compatibility layer has been introduced
+as a substitute for the requested removal.
+
 # dsVertClient 1.4.2
 
 * Admit authenticated cross-owner Gaussian correlation and PCA, including
