@@ -265,101 +265,6 @@
     reference = "stats::mantelhaen.test(exact = FALSE)")
 }
 
-.dsvert_mh_product_over_total <- function(x, y, other_1, other_2) {
-  total <- x + y + other_1 + other_2
-  if (total > 0) (x / total) * y else 0
-}
-
-.dsvert_dp_mh_region <- function(lower, upper) {
-  roles <- .dsvert_mh_cell_roles()
-  valid <- function(x) {
-    is.matrix(x) && nrow(x) >= 1L && ncol(x) == 4L &&
-      identical(colnames(x), roles) && is.numeric(x) && !anyNA(x) &&
-      all(is.finite(x)) && all(x >= 0)
-  }
-  if (!valid(lower) || !valid(upper) || !identical(dim(lower), dim(upper)) ||
-      any(lower > upper)) {
-    stop("The Mantel-Haenszel DP count box is invalid", call. = FALSE)
-  }
-  term_bounds <- function(diagonal) {
-    if (diagonal) {
-      x <- "exposed_event"
-      y <- "unexposed_nonevent"
-      other <- c("exposed_nonevent", "unexposed_event")
-    } else {
-      x <- "exposed_nonevent"
-      y <- "unexposed_event"
-      other <- c("exposed_event", "unexposed_nonevent")
-    }
-    term_lower <- vapply(seq_len(nrow(lower)), function(index) {
-      .dsvert_mh_product_over_total(
-        lower[index, x], lower[index, y],
-        upper[index, other[[1L]]], upper[index, other[[2L]]])
-    }, numeric(1L))
-    term_upper <- vapply(seq_len(nrow(lower)), function(index) {
-      .dsvert_mh_product_over_total(
-        upper[index, x], upper[index, y],
-        lower[index, other[[1L]]], lower[index, other[[2L]]])
-    }, numeric(1L))
-    c(lower = sum(term_lower), upper = sum(term_upper))
-  }
-  diagonal <- term_bounds(TRUE)
-  off_diagonal <- term_bounds(FALSE)
-  if (any(!is.finite(c(diagonal, off_diagonal)))) {
-    stop("The Mantel-Haenszel DP interval is not numerically representable",
-         call. = FALSE)
-  }
-
-  has_estimable_values <- off_diagonal[["upper"]] > 0 ||
-    diagonal[["upper"]] > 0
-  includes_zero <- diagonal[["lower"]] == 0 &&
-    off_diagonal[["upper"]] > 0
-  includes_infinite <- diagonal[["upper"]] > 0 &&
-    off_diagonal[["lower"]] == 0
-  includes_non_estimable <- diagonal[["lower"]] == 0 &&
-    off_diagonal[["lower"]] == 0
-
-  if (!has_estimable_values) {
-    interval <- c(lower = NA_real_, upper = NA_real_)
-    region_type <- "non_estimable"
-  } else {
-    lower_bound <- if (off_diagonal[["upper"]] > 0) {
-      diagonal[["lower"]] / off_diagonal[["upper"]]
-    } else {
-      Inf
-    }
-    upper_bound <- if (off_diagonal[["lower"]] > 0) {
-      diagonal[["upper"]] / off_diagonal[["lower"]]
-    } else if (diagonal[["upper"]] > 0) {
-      Inf
-    } else {
-      0
-    }
-    interval <- c(lower = lower_bound, upper = upper_bound)
-    region_type <- if (is.infinite(lower_bound)) {
-      "infinite_boundary"
-    } else if (is.infinite(upper_bound)) {
-      "unbounded_above"
-    } else if (lower_bound == 0) {
-      "finite_including_zero"
-    } else {
-      "finite_positive"
-    }
-  }
-  list(
-    interval = interval,
-    region_type = region_type,
-    includes_zero = includes_zero,
-    includes_infinite = includes_infinite,
-    includes_non_estimable = includes_non_estimable,
-    has_estimable_values = has_estimable_values,
-    diagonal_sum_bounds = diagonal,
-    off_diagonal_sum_bounds = off_diagonal,
-    construction = paste(
-      "monotone per-stratum product-over-total bounds followed by",
-      "non-negative interval division over the simultaneous cell box"))
-}
-
 #' Common Mantel-Haenszel odds ratio from authorised stratified tables
 #'
 #' Purely post-processes an already disclosure-authorised set of stratified
@@ -396,13 +301,6 @@
 ds.vertMantelHaenszel <- function(
     x, exposed = 2L, event = 2L, cell_map = NULL, level = 0.95,
     correct = TRUE) {
-  carries_dp_provenance <- inherits(x, "ds.vertDPContingency") ||
-    (inherits(x, "ds.vertChisq") && is.list(x) &&
-       (!is.null(x$calibration) || !is.null(x$source_dp_release)))
-  if (carries_dp_provenance) {
-    stop("Use ds.vertDPMantelHaenszel() for a DP contingency release",
-         call. = FALSE)
-  }
   if (!is.numeric(level) || length(level) != 1L || is.na(level) ||
       !is.finite(level) || level <= 0 || level >= 1) {
     stop("level must be one finite number in (0, 1)", call. = FALSE)
@@ -477,109 +375,10 @@ ds.vertMantelHaenszel <- function(
     disclosure_guard = disclosure_guard,
     inferential_scope = paste(
       "Classical sampling inference is conditional on the already-authorized",
-      "aggregate and the stated model assumptions; it is not DP inference"),
+      "aggregate and the stated model assumptions"),
     additional_server_calls = 0L,
     method_status = "promoted")
   class(result) <- c("ds.vertMantelHaenszel", "list")
-  result
-}
-
-#' DP common Mantel-Haenszel odds ratio from one fixed capsule table
-#'
-#' Purely post-processes one validated `ds.vertDPContingency` whose rows are
-#' public strata and whose four columns are publicly mapped 2-by-2 cells. It
-#' computes the finite-snapshot common Mantel-Haenszel odds ratio and a
-#' conservative simultaneous mechanism-noise region by interval arithmetic.
-#' It never computes a classical CMH p-value or sampling confidence interval.
-#' The capsule must use add/remove adjacency with the sole
-#' `consistent_joint_cell_else_exclude_v1` rule: each admitted unit contributes
-#' to exactly one global stratum-by-cell coordinate, giving block L1
-#' sensitivity one.
-#'
-#' @param x One released `ds.vertDPContingency` with K rows and four columns.
-#' @param cell_map A public canonical cell mapping as described for
-#'   `ds.vertMantelHaenszel()`; optional only for canonical column names.
-#' @param level Simultaneous coverage for the DP mechanism-noise cell box.
-#'
-#' @return A `ds.vertDPMantelHaenszel` object. The estimate is explicitly typed
-#'   as finite, zero, infinite, or non-estimable. The function performs zero
-#'   server calls and consumes zero additional privacy budget.
-#' @export
-ds.vertDPMantelHaenszel <- function(x, cell_map = NULL, level = 0.95) {
-  x <- .dsvert_dp_table_contract(x)
-  if (!identical(x$adjacency, "add_remove_patient") ||
-      !.dsvert_dp_num_equal(x$artifact_l1_sensitivity, 1) ||
-      !identical(x$unit_aggregation_policy,
-                 "consistent_joint_cell_else_exclude_v1")) {
-    stop(paste(
-      "x must use the one-cell add/remove contribution contract with",
-      "block L1 sensitivity 1"), call. = FALSE)
-  }
-  if (!is.matrix(x$table) || nrow(x$table) < 1L || ncol(x$table) != 4L) {
-    stop("x must contain a strata-by-four-cells DP table", call. = FALSE)
-  }
-  if (!is.numeric(level) || length(level) != 1L || is.na(level) ||
-      !is.finite(level) || level <= 0 || level >= 1) {
-    stop("level must be one finite number in (0, 1)", call. = FALSE)
-  }
-  prepared <- .dsvert_mh_matrix_cells(x$table, cell_map, FALSE)
-  radius <- .dsvert_dp_table_simultaneous_radius(x, level)
-  if (identical(level, 0.95) &&
-      !.dsvert_dp_table_published_accuracy_matches(x, radius)) {
-    stop("x does not carry a valid simultaneous DP accuracy certificate",
-         call. = FALSE)
-  }
-  box <- .dsvert_dp_count_box(x$table, radius)
-  lower <- box$lower[, prepared$cell_indices, drop = FALSE]
-  upper <- box$upper[, prepared$cell_indices, drop = FALSE]
-  colnames(lower) <- colnames(upper) <- .dsvert_mh_cell_roles()
-  rownames(lower) <- rownames(upper) <- prepared$strata
-  point <- .dsvert_mh_point(prepared$cells)
-  region <- .dsvert_dp_mh_region(lower, upper)
-  result <- list(
-    status = if (point$estimate_type == "non_estimable") {
-      "non_estimable"
-    } else if (point$estimate_type %in% c("zero", "infinite")) {
-      "boundary"
-    } else {
-      "ok"
-    },
-    estimate = point$estimate,
-    estimate_type = point$estimate_type,
-    mechanism_region = region$interval,
-    mechanism_region_type = region$region_type,
-    mechanism_region_includes_zero = region$includes_zero,
-    mechanism_region_includes_infinite = region$includes_infinite,
-    mechanism_region_includes_non_estimable =
-      region$includes_non_estimable,
-    mechanism_region_has_estimable_values = region$has_estimable_values,
-    interval_construction = region$construction,
-    component_bounds = list(
-      diagonal_sum = region$diagonal_sum_bounds,
-      off_diagonal_sum = region$off_diagonal_sum_bounds),
-    noisy_strata_table = prepared$cells,
-    count_lower = lower,
-    count_upper = upper,
-    orientation = prepared[c("layout", "cell_map", "strata")],
-    contribution_contract = paste(
-      "each admitted privacy unit contributes to exactly one global",
-      "stratum-by-cell coordinate or is excluded; add/remove block L1",
-      "sensitivity = 1"),
-    level = level,
-    simultaneous_radius = radius,
-    coverage_method = .dsvert_dp_table_coverage_method(x),
-    uncertainty_scope =
-      "DP mechanism noise only; sampling uncertainty excluded",
-    inferential_scope = paste(
-      "Finite-dataset common Mantel-Haenszel odds ratio from one DP-noised",
-      "table; no classical CMH p-value or sampling confidence interval is",
-      "provided"),
-    additional_privacy_cost = c(epsilon = 0, delta = 0),
-    additional_server_calls = 0L,
-    epsilon = x$epsilon,
-    delta = x$delta,
-    server = x$server)
-  class(result) <- c("ds.vertDPMantelHaenszel", "list")
   result
 }
 
@@ -595,17 +394,5 @@ print.ds.vertMantelHaenszel <- function(x, ...) {
   } else {
     cat("classical inference:", x$mantel_haenszel_test$status, "\n")
   }
-  invisible(x)
-}
-
-#' @export
-print.ds.vertDPMantelHaenszel <- function(x, ...) {
-  cat("dsVert DP Mantel-Haenszel post-processing:", x$status, "\n")
-  cat("common odds ratio:", format(x$estimate),
-      "(", x$estimate_type, ")\n")
-  cat("simultaneous DP-noise region: [",
-      format(x$mechanism_region[["lower"]]), ", ",
-      format(x$mechanism_region[["upper"]]), "]\n", sep = "")
-  cat(x$uncertainty_scope, "\n")
   invisible(x)
 }

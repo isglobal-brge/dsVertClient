@@ -68,15 +68,6 @@
   if (!is_gaussian) ring <- 127L
   ring_tag <- if (ring == 127L) "ring127" else "ring63"
   frac_bits <- if (ring == 127L) 50L else 20L
-  default_intervals <- if (family == "poisson") 100L else if (family == "binomial") 100L else 50L
-  opt_name <- paste0("dsvert.glm_num_intervals_", family)
-  num_intervals <- suppressWarnings(as.integer(
-    getOption(opt_name, getOption("dsvert.glm_num_intervals",
-                                  default_intervals))[[1L]]
-  ))
-  if (!is.finite(num_intervals) || num_intervals < 10L) {
-    num_intervals <- default_intervals
-  }
   if (is.null(lambda)) lambda <- 0
   # A gaussian identity-link fit is a single weighted-least-squares / Gram
   # solve (beta = (X'X)^-1 X'y), so it needs no iteration. Take the one-shot
@@ -93,9 +84,9 @@
     if (use_oneshot) {
       message("  Gaussian one-shot: X^T X + X^T y via Beaver Gram, direct solve")
     } else if (is_gaussian) {
-      message("  L-BFGS: gaussian identity link, constant Fisher (2 rounds/iter)")
+      message("  Gaussian fit from aggregate normal equations")
     } else {
-      message(sprintf("  L-BFGS: %s, %d-interval spline (6 rounds/iter, no Fisher)", family, num_intervals))
+      message(sprintf("  L-BFGS: %s with share-domain polynomial link", family))
     }
   }
   if (use_oneshot) {
@@ -156,6 +147,15 @@
   if (verbose) message(sprintf("  [Input Sharing] Complete: p_coord=%d, p_nl=%d (%.1fs)",
                                  p_coord, p_nl, proc.time()[[3]] - t0_share))
 
+  # Retained-session Gaussian callers need the input shares for sandwich
+  # calculations, while their point estimate still has a direct Gram solve.
+  if (.k2_use_gaussian_oneshot(family, no_intercept, weights_active,
+      gradient_only, start, offset_active, lambda, ring, option_enabled = TRUE)) {
+    return(.k2_gaussian_oneshot(datasources, server_names, coordinator, nl,
+      x_vars, y_var, std_data, transport_pks, session_id, lambda, n_obs,
+      offset_active, ring, compute_se, compute_deviance, verbose))
+  }
+
   # The non-Gaussian link is reveal-free AND dealer-free: `.glm_share_link`
   # (in the iteration loop below) derives secure_mu_share entirely on the
   # additive shares via the Ring127 Chebyshev primitives over IKNP triples —
@@ -208,17 +208,8 @@
 
   if (verbose) message(sprintf("\n[Phase 3] K=2 L-BFGS iterations (p=%d, n=%d, lambda=%.1e)", p_total, n_obs, lambda))
 
-  # Leak-free fixed iteration count (public, family-driven). By default the loop
-  # runs a fixed data-independent number of rounds so a peer counting Beaver
-  # rounds cannot learn the iteration-to-convergence; options(dsvert.early_stop
-  # = TRUE) restores the data-dependent early exit. max_iter stays an upper
-  # safety clamp. Post-convergence iterations are harmless (L-BFGS history
-  # freezes via its curvature gate; the step scales with the near-zero gradient).
-  # Per-family base counts calibrated to typical convergence at tol=1e-4
-  # (gaussian ~6, binomial ~8, poisson ~10 iters) plus margin; grown for
-  # stricter tol via the public-tol rule in .dsvert_loop_n.
-  glm_base <- if (is_gaussian) 10L else if (identical(family, "poisson")) 15L else 12L
-  loop_n <- .dsvert_loop_n(family, glm_base, max_iter, tol)
+  # The client may inspect aggregate convergence at each chosen parameter.
+  loop_n <- .dsvert_iteration_limit(max_iter)
   for (iter in seq_len(loop_n)) {
     t0_iter <- proc.time()[[3]]
     beta_old <- beta
@@ -407,7 +398,7 @@
     if (max_diff < tol) {
       converged <- TRUE
       if (verbose) message(sprintf("  Converged after %d iterations (diff = %.2e)", iter, max_diff))
-      if (.dsvert_early_stop()) break
+      break
     }
     if (iter %% 10 == 0) {
       for (server in server_list)
@@ -420,105 +411,21 @@
 
   inv_hessian <- list()
   if (isTRUE(compute_se)) {
-  # === Standard errors via finite-difference Hessian (K=2) ===
-  if (verbose) message("  [SE] Computing Hessian (central differences)...")
-  p_plus1 <- p_total + 1
-  delta_se <- 0.01
-  hessian_k2 <- matrix(0, p_plus1, p_plus1)
-  theta_conv <- c(intercept, beta)
-  grad_conv <- full_grad
-
-  for (jj in seq_len(p_plus1)) {
-    th_p <- theta_conv; th_p[jj] <- th_p[jj] + delta_se
-    int_p <- th_p[1]; bet_p <- th_p[-1]
-    .dsvert_numeric_assert_eta_bound(bet_p, int_p, numeric_certificate)
-    bet_p_coord <- if (p_coord > 0L) bet_p[seq_len(p_coord)] else numeric(0)
-    bet_p_nl <- if (p_total > p_coord) bet_p[(p_coord + 1L):p_total] else numeric(0)
-    for (server in server_list) {
-      ci <- which(server_names == server); is_coord <- (server == coordinator)
-      .dsAgg(datasources[ci], call(name = "k2ComputeEtaShareDS",
-        beta_coord = bet_p_coord, beta_nl = bet_p_nl,
-        intercept = if (is_coord) int_p else 0.0,
-        is_coordinator = is_coord, session_id = session_id))
-    }
-    if (is_gaussian) {
-      for (server in server_list) .dsAgg(datasources[which(server_names==server)],
-        call(name = "k2IdentityLinkDS", session_id=session_id))
-    } else {
-      # REVEAL-FREE SHARE-DOMAIN LINK (F1/F1b fix) — SE forward perturbation.
-      .glm_share_link(
-        family = family, n = n_obs,
-        datasources = datasources, dealer_ci = nl_conn,
-        server_list = server_list, server_names = server_names,
-        y_server = coordinator, nl = nl,
-        transport_pks = transport_pks, session_id = session_id,
-        .dsAgg = .dsAgg, .sendBlob = .sendBlob)
-    }
-    if (isTRUE(weights_active)) {
-      .glm_apply_shared_weight_residual(
-        datasources = datasources,
-        dcf_parties = c(coordinator, nl),
-        dcf_conns = c(coordinator_conn, nl_conn),
-        dealer_conn = dealer_conn,
-        transport_pks = transport_pks,
-        session_id = session_id,
-        n_obs = n_obs,
-        .dsAgg = .dsAgg,
-        .sendBlob = .sendBlob,
-        ring = ring)
-    }
-    .ot_beaver_prepare_grad(
-      datasources = datasources,
-      party_conns = c(coordinator_conn, nl_conn),
-      party_names = c(coordinator, nl),
-      transport_pks = transport_pks,
-      session_id = session_id,
-      n = n_obs,
-      p = p_total,
-      ring = ring,
-      .dsAgg = .dsAgg,
-      .sendBlob = .sendBlob)
-    r1p<-list(); for(server in server_list){ci<-which(server_names==server);peer<-setdiff(server_list,server);r<-.dsAgg(datasources[ci],call(name = "k2GradientR1DS",peer_pk=transport_pks[[peer]],session_id=session_id));if(is.list(r)&&length(r)==1)r<-r[[1]];r1p[[server]]<-r}
-    .sendBlob(r1p[[coordinator]]$encrypted_r1,r1p[[coordinator]]$encrypted_r1_transfer,nl_conn)
-    .sendBlob(r1p[[nl]]$encrypted_r1,r1p[[nl]]$encrypted_r1_transfer,coordinator_conn)
-    r2p<-list(); for(server in server_list){ci<-which(server_names==server);is_coord<-(server==coordinator);r<-.dsAgg(datasources[ci],call(name = "k2GradientR2DS",party_id=if(is_coord)0L else 1L,peer_name=setdiff(server_list,server),session_id=session_id));if(is.list(r)&&length(r)==1)r<-r[[1]];r2p[[server]]<-r}
-    ag<-dsVert:::.callMpcTool("k2-ring63-aggregate",list(share_a=r2p[[coordinator]]$gradient_fp,share_b=r2p[[nl]]$gradient_fp,frac_bits=frac_bits,ring=ring_tag))
-    ar<-dsVert:::.callMpcTool("k2-ring63-aggregate",list(share_a=r1p[[coordinator]]$sum_residual_fp,share_b=r1p[[nl]]$sum_residual_fp,frac_bits=frac_bits,ring=ring_tag))
-    gp<-c(ar$values[1]/n_obs,ag$values/n_obs)+lambda*th_p
-    grad_fwd <- gp
-    # Backward perturbation for central difference
-    th_m <- theta_conv; th_m[jj] <- th_m[jj] - delta_se
-    int_m <- th_m[1]; bet_m <- th_m[-1]
-    .dsvert_numeric_assert_eta_bound(bet_m, int_m, numeric_certificate)
-    bet_m_coord <- if (p_coord > 0L) bet_m[seq_len(p_coord)] else numeric(0)
-    bet_m_nl <- if (p_total > p_coord) bet_m[(p_coord + 1L):p_total] else numeric(0)
-    for(server in server_list){ci<-which(server_names==server);is_coord<-(server==coordinator);.dsAgg(datasources[ci],call(name = "k2ComputeEtaShareDS",beta_coord=bet_m_coord,beta_nl=bet_m_nl,intercept=if(is_coord)int_m else 0,is_coordinator=is_coord,session_id=session_id))}
-    if(is_gaussian){for(server in server_list).dsAgg(datasources[which(server_names==server)],call(name = "k2IdentityLinkDS",session_id=session_id))}else{.glm_share_link(family=family,n=n_obs,datasources=datasources,dealer_ci=nl_conn,server_list=server_list,server_names=server_names,y_server=coordinator,nl=nl,transport_pks=transport_pks,session_id=session_id,.dsAgg=.dsAgg,.sendBlob=.sendBlob)}
-    if (isTRUE(weights_active)) {
-      .glm_apply_shared_weight_residual(
-        datasources = datasources,
-        dcf_parties = c(coordinator, nl),
-        dcf_conns = c(coordinator_conn, nl_conn),
-        dealer_conn = dealer_conn,
-        transport_pks = transport_pks,
-        session_id = session_id,
-        n_obs = n_obs,
-        .dsAgg = .dsAgg,
-        .sendBlob = .sendBlob,
-        ring = ring)
-    }
-    .ot_beaver_prepare_grad(datasources=datasources,party_conns=c(coordinator_conn,nl_conn),party_names=c(coordinator,nl),transport_pks=transport_pks,session_id=session_id,n=n_obs,p=p_total,ring=ring,.dsAgg=.dsAgg,.sendBlob=.sendBlob)
-    r1b<-list();for(server in server_list){ci<-which(server_names==server);peer<-setdiff(server_list,server);r<-.dsAgg(datasources[ci],call(name = "k2GradientR1DS",peer_pk=transport_pks[[peer]],session_id=session_id));if(is.list(r)&&length(r)==1)r<-r[[1]];r1b[[server]]<-r}
-    .sendBlob(r1b[[coordinator]]$encrypted_r1,r1b[[coordinator]]$encrypted_r1_transfer,nl_conn);.sendBlob(r1b[[nl]]$encrypted_r1,r1b[[nl]]$encrypted_r1_transfer,coordinator_conn)
-    r2b<-list();for(server in server_list){ci<-which(server_names==server);is_coord<-(server==coordinator);r<-.dsAgg(datasources[ci],call(name = "k2GradientR2DS",party_id=if(is_coord)0L else 1L,peer_name=setdiff(server_list,server),session_id=session_id));if(is.list(r)&&length(r)==1)r<-r[[1]];r2b[[server]]<-r}
-    agb<-dsVert:::.callMpcTool("k2-ring63-aggregate",list(share_a=r2b[[coordinator]]$gradient_fp,share_b=r2b[[nl]]$gradient_fp,frac_bits=frac_bits,ring=ring_tag))
-    arb<-dsVert:::.callMpcTool("k2-ring63-aggregate",list(share_a=r1b[[coordinator]]$sum_residual_fp,share_b=r1b[[nl]]$sum_residual_fp,frac_bits=frac_bits,ring=ring_tag))
-    gm<-c(arb$values[1]/n_obs,agb$values/n_obs)+lambda*th_m
-    # Central difference
-    hessian_k2[,jj] <- (grad_fwd - gm) / (2 * delta_se)
-    if(verbose) message(sprintf("    [SE] Column %d/%d",jj,p_plus1))
+  if (verbose) message("  [SE] Computing analytic expected information...")
+  if (identical(family, "gaussian") && ring == 63L && !weights_active) {
+    normal <- .dsvert_lmm_gram_pair(std_data, y_var, x_vars,
+      datasources[c(coordinator,nl)], 63L)
+    hessian_k2 <- normal$XtX / n_obs
+  } else {
+  if (ring != 127L) stop("Analytic information requires Ring127", call. = FALSE)
+  hessian_k2 <- .dsvert_glm_information(
+    family = family, beta = beta, intercept = intercept, p_coord = p_coord,
+    n_obs = n_obs, p_total = p_total, weights_active = weights_active,
+    datasources = datasources, server_list = server_list, server_names = server_names,
+    y_server = coordinator, nl = nl, transport_pks = transport_pks,
+    session_id = session_id, .dsAgg = .dsAgg, .sendBlob = .sendBlob) / n_obs
   }
-  hessian_k2 <- (hessian_k2 + t(hessian_k2)) / 2
+  hessian_k2 <- hessian_k2 + diag(lambda, p_total + 1L)
   # Column order is [Intercept, x_vars[[coordinator]], x_vars[[nl]]]
   # per theta_conv layout above. Attach dimnames so downstream consumers
   # (ds.vertLASSOProximal Gram reconstruction, Wald contrasts) can
@@ -561,8 +468,9 @@
   dcf_parties <- c(coordinator, nl)
   dcf_conns <- c(coordinator_conn, nl_conn)
 
-  # Recompute eta from converged beta (SE computation may have overwritten shares)
-  # Guard zero-length peer slice (sleepstudy-style p_nl == 0 case).
+  # Analytic information leaves eta and mu at the final coefficients. Reuse
+  # those shares; otherwise refresh once before computing the deviance.
+  if (!isTRUE(compute_se) || (identical(family, "gaussian") && ring == 63L)) {
   .dsvert_numeric_assert_eta_bound(beta, intercept, numeric_certificate)
   for (s in server_list) {
     ci <- which(server_names == s); is_coord <- (s == coordinator)
@@ -583,6 +491,7 @@
       session_id = session_id, .dsAgg = .dsAgg, .sendBlob = .sendBlob
     )
   )
+  }
 
   # Helper: run one Beaver dot-product (nx1) and return aggregated scalar
   .beaver_dot <- function() {

@@ -2,12 +2,12 @@
 % Please edit documentation in R/ds.vertOrdinal.R
 \name{ds.vertOrdinal}
 \alias{ds.vertOrdinal}
-\title{Sticky-DP intercept-only ordinal frontdoor}
+\title{Federated ordinal logistic regression}
 \usage{
 ds.vertOrdinal(
   formula,
   data = NULL,
-  levels_ordered = NULL,
+  levels_ordered,
   cumulative_template = "\%s_leq",
   max_iter = NULL,
   max_outer = 20L,
@@ -17,59 +17,70 @@ ds.vertOrdinal(
   binomial_sigmoid_intervals = NULL,
   verbose = TRUE,
   datasources = NULL,
-  ...,
-  frequency = NULL,
-  server = NULL,
-  analysis_id = NULL
+  ...
 )
 }
 \arguments{
-\item{formula, data, levels_ordered, cumulative_template, max_iter, max_outer, tol, warm_max_iter, warm_tol, binomial_sigmoid_intervals, verbose, datasources}{Retained compatibility arguments. With a validated \code{frequency}
-object, only \code{y ~ 1} is available.}
+\item{formula}{R formula with the ORDERED outcome on the LHS (passed
+through as a factor level name in the per-threshold formulas).}
 
-\item{...}{Retained compatibility arguments; not evaluated.}
+\item{data}{Name of the aligned data frame on each server.}
 
-\item{frequency}{A released, validated \code{ds.vertDPFrequency} object for
-the outcome. The supplied \code{levels_ordered} must be a complete
-permutation of its signed category domain.}
+\item{levels_ordered}{Character vector of the ordered levels,
+smallest-to-largest.}
 
-\item{server}{Required source-owner when \code{frequency} is absent. The
-frontdoor reads the canonical signed Frequency artifact for the outcome.}
+\item{cumulative_template}{String format (\code{sprintf}-style)
+used to build cumulative indicator column names; for instance the
+default \code{"\%s_leq"} produces \code{<level>_leq}, a 0/1 column
+that is 1 when the patient's outcome is at-or-below that level.
+Columns must already exist server-side.}
 
-\item{analysis_id}{Custodian-configured signed ordinal likelihood-grid id
-for an additive formula with covariates.}
+\item{max_iter}{Optional alias for \code{max_outer}.}
+
+\item{max_outer}{Maximum outer Newton iterations for the joint route.}
+
+\item{tol}{Convergence tolerance for the joint route.}
+
+\item{warm_max_iter}{Optional maximum iterations for each internal
+binomial warm-start GLM.}
+
+\item{warm_tol}{Optional tolerance for each internal binomial warm-start
+GLM.}
+
+\item{binomial_sigmoid_intervals}{Optional DCF spline interval count for
+internal binomial warm-start GLMs.}
+
+\item{verbose}{Logical (default TRUE). Print per-threshold fit
+progress.}
+
+\item{datasources}{DataSHIELD connections; if NULL, uses
+\code{DSI::datashield.connections_find()}.}
+
+\item{...}{Reserved for future extensions.}
 }
 \value{
-Qualified cross-owner calls return the authenticated \code{dp_ordinal_grid}
-result with its signed contract and release certificate.
+\code{ds.vertOrdinal} object with (among other fields):
+\code{thresholds} \eqn{\alpha_k} (intercepts of the K-1 cumulative
+binomial fits) and \code{beta_po} \eqn{\gamma} (BLUE-pooled slope
+coefficients from the K-1 fits). Both are in the
+CUMULATIVE-BINOMIAL GLM convention, i.e.\ the fit form is
 
-With \code{frequency} or \code{server}, a threshold-only
-\code{ds.vertOrdinal} object. With \code{analysis_id}, finite-grid ordinal
-coefficients and thresholds without sampling inference. Otherwise the function raises
-\code{dsvert_route_unavailable} before DSI.
+\if{html}{\out{<div class="sourceCode">}}\preformatted{  \eqn{P(Y \leq k | X) = \mathrm{sigmoid}(\alpha_k + X^\top \gamma)},
+
+NOT the \code{MASS::polr} convention
+\eqn{P(Y \leq k | X) = \mathrm{sigmoid}(\theta_k - X^\top \beta)}.
+The two agree under \eqn{\theta_k = \alpha_k} and \eqn{\beta = -\gamma}.
+Therefore a caller comparing against \code{coef(polr)} must flip the
+sign of \code{beta_po} (or equivalently evaluate predictions with
+\eqn{\mathrm{sigmoid}(\theta_k + X^\top \gamma)} on the \code{ds.vertOrdinal}
+outputs). The public route now runs the strict joint Newton estimator;
+cumulative-binomial fits are used only as internal warm starts.
+}\if{html}{\out{</div>}}
 }
 \description{
-With a released, validated \code{ds.vertDPFrequency} object,
-or an explicit \code{server} from which it can be read,
-this frontdoor fits \code{y ~ 1} by deterministic post-processing of one
-sticky categorical release. The caller supplies the complete clinical
-category order; the result contains Jeffreys-smoothed cumulative-logit
-thresholds and never starts a new analysis or DSI request. With
-\code{analysis_id}, additive bare predictors select one candidate from a
-signed sticky-DP finite cumulative-logit likelihood grid.
-}
-\details{
-Owner-qualified additive formulas with \code{analysis_id} select the authenticated
-embedded cross-owner finite-grid contract. Bare formulas retain the same-owner
-route. Cross calls reject legacy optimizer controls. Categorical controls, if
-supplied, must exactly match the signed class order and reference.
-
-The Frequency route is intercept-only and never starts a new
-analysis. The bare-name grid route requires a same-owner signed categorical domain,
-a declared clinical order, finite threshold/beta candidates and public
-predictor bounds. Neither route returns covariance, standard errors or
-sampling inference.
-}
-\seealso{
-\code{\link{ds.vertMethodStatus}}
+Public ordinal wrapper. Dispatches to
+\code{\link{ds.vertOrdinalJointNewton}}, the paper-safe joint
+proportional-odds route for K=2 and K>=3. The historical cumulative-binomial
+approximation is no longer exposed as a user-facing estimator; it remains
+only as an internal warm start for the joint route.
 }

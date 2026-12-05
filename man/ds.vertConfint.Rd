@@ -2,53 +2,20 @@
 % Please edit documentation in R/ds.vertInference.R
 \name{ds.vertConfint}
 \alias{ds.vertConfint}
-\title{Wald confidence intervals and DP-mechanism regions for coefficients}
+\title{Coefficient confidence intervals}
 \usage{
-ds.vertConfint(
-  fit,
-  parm = NULL,
-  level = 0.95,
-  type = c("sampling", "mechanism")
-)
+ds.vertConfint(fit, parm = NULL, level = 0.95)
 }
 \arguments{
-\item{fit}{A fitted model object; \code{type = "mechanism"} requires a
-signed \code{ds.vertDPGaussian} result.}
+\item{fit}{A fitted model with a valid covariance.}
 
-\item{parm}{Optional character vector of coefficient names to report;
-default all.}
+\item{parm}{Coefficients to include; NULL selects all.}
 
-\item{level}{Confidence level, default 0.95.}
-
-\item{type}{Either \code{"sampling"} (the default Wald interval for an
-attested fit with sampling covariance) or \code{"mechanism"}. The latter is
-available only for a signed \code{ds.vertDPGaussian} result and returns a
-simultaneous DP-mechanism region, not a population-sampling interval.}
+\item{level}{Confidence level.}
 }
 \value{
-For \code{type = "sampling"}, a data frame with columns
-\code{estimate}, \code{std_error}, \code{lower}, \code{upper}; row
-names are coefficient names. For \code{type = "mechanism"}, a data frame
-with \code{estimate}, \code{lower}, \code{upper} and
-\code{mechanism_radius}, carrying explicit attributes that rule out a
-sampling-inference interpretation.
+Intervals with t reference for Gaussian fits and normal reference otherwise.
 }
 \description{
-\code{type = "sampling"} returns Wald-type confidence intervals
-from a fit carrying an attested sampling covariance. For a current signed
-Gaussian Synopsis, \code{type = "mechanism"} derives a simultaneous outer
-region from the certificate's DP coordinate radius, quantisation bound,
-projection distance and the released system's inverse-norm margin. It is
-deterministic client post-processing: it performs no new server call,
-exposes no source statistic and must not be interpreted as sampling
-inference. Binomial and Poisson sampling inference remain unavailable
-until a joint signed inference artifact exists.
-}
-\section{Cross-owner Gaussian post-processing}{
-The mechanism route accepts same-owner and current authenticated cross-owner
-Gaussian Synopsis fits. It revalidates the signed certificate and uses the
-signed cross-owner quantisation allowance, with no extra server call or
-privacy cost. It returns DP-mechanism regions, never sampling inference.
-A finite region can be unavailable when the released system is insufficiently
-identified.
+Coefficient confidence intervals
 }

@@ -6,7 +6,7 @@
   "DSVERT_PEER_NOT_RECOGNIZED_V1"
 
 .dsvert_client_identity_fingerprint <- function(identity_pk) {
-  raw <- .dsvert_joint_dp_client_b64url(
+  raw <- .dsvert_decode_public_key(
     identity_pk, 32L, "peer identity public key")
   digest::digest(raw, algo = "sha256", serialize = FALSE)
 }

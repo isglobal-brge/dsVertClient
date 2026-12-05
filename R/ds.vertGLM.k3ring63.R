@@ -40,9 +40,26 @@ NULL
     compute_deviance = TRUE,
     gradient_only = FALSE,
     ring = 63L,
-    numeric_certificate = NULL) {
+    numeric_certificate = NULL,
+    offset_active = FALSE, use_gaussian_gram = TRUE) {
 
   K <- length(server_list)
+  if (isTRUE(use_gaussian_gram) && identical(family, "gaussian") &&
+      !isTRUE(weights_active) && !isTRUE(offset_active) && !isTRUE(no_intercept) &&
+      !isTRUE(gradient_only) && lambda == 0) {
+    normal <- .dsvert_gaussian_gram_many(std_data, y_var, x_vars[server_list],
+      datasources[server_list], coordinator, as.integer(ring), session_id)
+    if (normal$n != n_obs) stop("Normal-equation cohort size changed", call. = FALSE)
+    beta <- normal$coefficients
+    out <- lapply(x_vars[server_list], function(vars) as.numeric(beta[vars]))
+    if (isTRUE(label_intercept)) out[[coordinator]] <- c(beta[["(Intercept)"]], out[[coordinator]])
+    information <- list()
+    if (isTRUE(compute_se)) attr(information, "raw_hessian") <- normal$XtX/n_obs
+    return(list(betas = out, converged = TRUE, final_iter = 1L,
+      intercept = beta[["(Intercept)"]],
+      deviance = if (isTRUE(compute_deviance)) normal$deviance else NA_real_,
+      inv_hessian = information, gradient_std = NULL))
+  }
   ring <- as.integer(ring)
   if (!ring %in% c(63L, 127L)) stop("ring must be 63 or 127", call. = FALSE)
   # Non-Gaussian link is the reveal-free share-domain Chebyshev (Ring127/frac50
@@ -242,13 +259,8 @@ NULL
     max_diff <- 0
   }
 
-  # Leak-free fixed iteration count (public, family-driven); see fixed_iters.R.
-  # Default runs a fixed data-independent number of rounds so peers cannot learn
-  # iteration-to-convergence; options(dsvert.early_stop=TRUE) restores early exit.
-  # K>=3 couples all servers' columns in eta, so allow a bit more headroom than
-  # K=2; grown for stricter tol via .dsvert_loop_n (public-tol rule).
-  glm3_base <- if (is_gaussian) 12L else 18L
-  loop_n <- .dsvert_loop_n(family, glm3_base, max_iter, tol)
+  # The client may inspect aggregate convergence at each chosen parameter.
+  loop_n <- .dsvert_iteration_limit(max_iter)
   for (iter in seq_len(loop_n)) {
     t0_iter <- proc.time()[[3]]
     beta_old <- beta
@@ -497,7 +509,7 @@ NULL
     if (max_diff < tol) {
       converged <- TRUE
       if (verbose) message(sprintf("  Converged after %d iterations (diff = %.2e)", iter, max_diff))
-      if (.dsvert_early_stop()) break
+      break
     }
   }
 
@@ -538,15 +550,15 @@ NULL
   if (isTRUE(compute_se)) {
   if (verbose) message("  [SE] Computing exact Hessian (central differences)...")
   p_plus1 <- p_total + 1
-  delta <- 0.01  # larger delta for better signal vs Ring63 noise
+  increment <- 0.01  # larger increment for better signal vs Ring63 rounding error
   hessian <- matrix(0, p_plus1, p_plus1)
   theta <- c(intercept, beta)
 
   for (j in seq_len(p_plus1)) {
-    # Central difference: H_j = (g(theta+deltae_j) - g(theta-deltae_j)) / (2delta)
-    # More accurate: O(delta^2) error instead of O(delta)
+    # Central difference: H_j = (g(theta+incremente_j) - g(theta-incremente_j)) / (2increment)
+    # More accurate: O(increment^2) error instead of O(increment)
     theta_pert <- theta
-    theta_pert[j] <- theta[j] + delta
+    theta_pert[j] <- theta[j] + increment
     int_pert <- theta_pert[1]
     beta_pert <- theta_pert[-1]
     .dsvert_numeric_assert_eta_bound(
@@ -662,9 +674,9 @@ NULL
 
     grad_forward <- grad_pert_full
 
-    # Backward perturbation: theta - deltae_j (same code, negative delta)
+    # Backward perturbation: theta - incremente_j (same code, negative increment)
     theta_back <- theta
-    theta_back[j] <- theta[j] - delta
+    theta_back[j] <- theta[j] - increment
     int_back <- theta_back[1]; beta_back <- theta_back[-1]
     .dsvert_numeric_assert_eta_bound(
       beta_back, int_back, numeric_certificate)
@@ -745,12 +757,12 @@ NULL
     ar2 <- dsVert:::.callMpcTool("k2-ring63-aggregate", list(share_a=br1[[1]]$sum_residual_fp, share_b=br1[[2]]$sum_residual_fp, frac_bits=frac_bits, ring=ring_tag))
     grad_backward <- c(ar2$values[1]/n_obs, gp2/n_obs) + lambda*theta_back
 
-    # Central difference: H_j = (g_forward - g_backward) / (2delta)
-    hessian[, j] <- (grad_forward - grad_backward) / (2 * delta)
+    # Central difference: H_j = (g_forward - g_backward) / (2increment)
+    hessian[, j] <- (grad_forward - grad_backward) / (2 * increment)
     if (verbose) message(sprintf("    [SE] Column %d/%d", j, p_plus1))
   }
 
-  # Symmetrize (numerical noise)
+  # Symmetrize (numerical rounding error)
   hessian <- (hessian + t(hessian)) / 2
   # Pass raw hessian for proper Fisher matrix computation in outer code
   attr(inv_hessian, "raw_hessian") <- hessian

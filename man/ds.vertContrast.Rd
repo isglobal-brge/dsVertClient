@@ -2,50 +2,20 @@
 % Please edit documentation in R/ds.vertInference.R
 \name{ds.vertContrast}
 \alias{ds.vertContrast}
-\title{Multi-coefficient Wald test or signed DP-mechanism contrast region}
+\title{Test a linear contrast}
 \usage{
-ds.vertContrast(
-  fit,
-  K,
-  m = NULL,
-  type = c("sampling", "mechanism"),
-  level = 0.95
-)
+ds.vertContrast(fit, K, m = NULL)
 }
 \arguments{
-\item{fit}{A ds.glm object with a non-NULL \code{covariance} slot for sampling
-inference, or a signed ds.vertDPGaussian result for a mechanism region.}
+\item{fit}{A fitted model with a valid covariance.}
 
-\item{K}{Contrast matrix: numeric matrix with ncol equal to the
-number of coefficients. Rows define the contrasts under test.
-Alternatively a named-coef character vector (treated as indicator
-rows) or a character RHS parsed against the coefficient names.}
+\item{K}{Contrast matrix.}
 
-\item{m}{Null vector (length nrow(K)); default zero.}
-
-\item{type}{Either \code{"sampling"} (default) or \code{"mechanism"}.}
-
-\item{level}{Simultaneous mechanism confidence. The current signed
-Gaussian Synopsis supports its certified level only (0.95).}
+\item{m}{Null vector, default zero.}
 }
 \value{
-For \code{type = "sampling"}, a list of class ds.vertContrast with
-covariance-derived statistics and a p-value. For \code{type = "mechanism"},
-a list with componentwise certified outer bounds and null-exclusion flags;
-it contains no sampling covariance, statistic or p-value.
+F inference for Gaussian fits; chi-square inference otherwise.
 }
 \description{
-\code{type = "sampling"} tests H0: K * beta = m with an attested covariance.
-\code{type = "mechanism"} propagates the one signed simultaneous Gaussian
-coefficient region through K. It can prove that individual contrast components
-exclude their nulls, but it is not a Wald statistic, p-value, or
-population-sampling test.
-}
-\section{Cross-owner Gaussian post-processing}{
-The mechanism route accepts same-owner and current authenticated cross-owner
-Gaussian Synopsis fits. It revalidates the signed certificate and uses the
-signed cross-owner quantisation allowance, with no extra server call or
-privacy cost. It returns DP-mechanism regions, never sampling inference.
-A finite region can be unavailable when the released system is insufficiently
-identified.
+Test a linear contrast
 }

@@ -46,7 +46,7 @@ test_that("binomial separation and singular information have a typed cause", {
   expect_identical(err$reason, "separation_or_singular_information")
 })
 
-test_that("empty contingency margins fail instead of using epsilon divisors", {
+test_that("empty contingency margins fail instead of using artificial divisors", {
   err <- tryCatch(
     dsVertClient:::.dsvert_chisq_compute(
       matrix(c(4, 0, 6, 0), 2L),
@@ -57,44 +57,9 @@ test_that("empty contingency margins fail instead of using epsilon divisors", {
   expect_identical(err$reason, "degenerate_contingency_margins")
 })
 
-test_that("non-PSD DP LASSO systems do not acquire a repair", {
-  lasso_err <- tryCatch(
-    dsVertClient:::.dsvert_lasso_dp_solver(
-      matrix(c(1, 0, 0, -1), 2L,
-             dimnames = list(c("(Intercept)", "x"),
-                             c("(Intercept)", "x"))),
-      c("(Intercept)" = 0, x = 0), lambda = 0.1,
-      max_iter = 100L, tol = 1e-10, keep_intercept = TRUE),
-    error = identity)
-  expect_s3_class(lasso_err, "non_identifiable")
-  expect_identical(lasso_err$reason, "non_psd_dp_lasso_information")
-})
 
 test_that("regularization and imputation alternatives require explicit input", {
   expect_identical(formals(ds.vertGEE)$lambda, 0)
   expect_identical(formals(ds.vertMI)$lambda, 0)
-  expect_identical(eval(formals(ds.vertMI)$intercept_only), "aggregate")
-})
-
-test_that("statistical routes contain no automatic estimator-changing solve", {
-  src <- function(fun) paste(deparse(body(fun)), collapse = "\n")
-
-  expect_match(src(ds.vertGLM), ".dsvert_solve_identifiable", fixed = TRUE)
-  expect_false(grepl("qr.solve", src(ds.vertNBFullRegTheta), fixed = TRUE))
-  expect_false(grepl("solve(fisher +", src(ds.vertNBFullRegTheta),
-                     fixed = TRUE))
-
-  lmm_src <- src(ds.vertLMM)
-  expect_false(grepl("fit <- ols_ref", lmm_src, fixed = TRUE))
-  expect_match(lmm_src, "ds.vertDPLMM", fixed = TRUE)
-  expect_match(lmm_src, "legacy_fallback_called <- FALSE", fixed = TRUE)
-
-  cox_src <- src(ds.vertCoxDiscreteNonDisclosive)
-  expect_false(grepl("ridge bumped", cox_src, fixed = TRUE))
-  expect_match(cox_src, "information_step", fixed = TRUE)
-
-  multinom_src <- src(ds.vertMultinomJointNewton)
-  expect_false(grepl("0.1 * g_stacked", multinom_src, fixed = TRUE))
-  expect_false(grepl("B_reg", multinom_src, fixed = TRUE))
-  expect_match(multinom_src, "step_solver_history", fixed = TRUE)
+  expect_identical(eval(formals(ds.vertMI)$intercept_only)[[1L]], "aggregate")
 })

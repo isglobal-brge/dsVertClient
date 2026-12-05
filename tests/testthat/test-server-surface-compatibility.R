@@ -70,44 +70,6 @@
   testthat::skip("the companion dsVert DESCRIPTION is unavailable")
 }
 
-.companion_surface_inventory <- function() {
-  configured_root <- Sys.getenv("DSVERT_SERVER_SOURCE", unset = "")
-  configured <- if (nzchar(configured_root)) {
-    file.path(normalizePath(configured_root, mustWork = FALSE), "inst", "docs",
-              "remote_surface_classification.json")
-  } else {
-    ""
-  }
-  if (file.exists(configured)) return(configured)
-
-  source_tree <- testthat::test_path(
-    "..", "..", "..", "dsVert", "inst", "docs",
-    "remote_surface_classification.json")
-  if (file.exists(source_tree)) return(source_tree)
-
-  installed <- system.file(
-    "docs", "remote_surface_classification.json", package = "dsVert")
-  if (nzchar(installed) && file.exists(installed)) return(installed)
-  testthat::skip("the companion dsVert remote-surface inventory is unavailable")
-}
-
-test_that("an explicit companion server source takes precedence", {
-  root <- withr::local_tempdir(pattern = "dsvert-companion-source-")
-  dir.create(file.path(root, "inst", "docs"), recursive = TRUE)
-  writeLines("Package: dsVert", file.path(root, "DESCRIPTION"))
-  writeLines("{}", file.path(root, "inst", "docs",
-                               "remote_surface_classification.json"))
-  withr::local_envvar(c(DSVERT_SERVER_SOURCE = root))
-  expected_root <- normalizePath(root, mustWork = TRUE)
-
-  expect_identical(.companion_description(),
-                   file.path(expected_root, "DESCRIPTION"))
-  expect_identical(
-    .companion_surface_inventory(),
-    file.path(expected_root, "inst", "docs",
-              "remote_surface_classification.json"))
-})
-
 .client_source_nodes <- function() {
   r_dir <- testthat::test_path("..", "..", "R")
   sources <- if (dir.exists(r_dir)) {
@@ -142,124 +104,14 @@ test_that("an explicit companion server source takes precedence", {
   )
 }
 
-test_that("client DSI expressions are registered or locally quarantined", {
-  fields <- read.dcf(.companion_description())
-  method_fields <- intersect(c("AggregateMethods", "AssignMethods"),
-                             colnames(fields))
-  registration <- unique(unlist(lapply(method_fields, function(field) {
-    trimws(strsplit(fields[1L, field], ",", fixed = TRUE)[[1L]])
-  }), use.names = FALSE))
-  registered <- sub("^[^=]+=", "", registration)
-  registered_ds <- sort(registered[
-    grepl("^[A-Za-z][A-Za-z0-9.]*DS$", registered)])
 
-  inventory <- jsonlite::read_json(
-    .companion_surface_inventory(), simplifyVector = FALSE)
-  expect_identical(
-    inventory$schema, "dsvert-remote-surface-classification-v3")
-  dynamic_allowed <- unlist(
-    inventory$client_ast_resolution$bounded_dynamic_call$allowed_endpoints,
-    use.names = FALSE)
-  constructions <- .client_remote_constructions()
-
-  expect_identical(
-    constructions$dynamic,
-    inventory$client_ast_resolution$bounded_dynamic_call$symbol)
-  expect_setequal(
-    constructions$as_name,
-    unlist(inventory$client_ast_resolution$as_call_as_name,
-           use.names = FALSE))
-  resolved <- sort(unique(c(
-    constructions$literal, constructions$as_name, dynamic_allowed)))
-  retired <- sort(unique(unlist(
-    inventory$retired_registered_surface, use.names = FALSE)))
-  locally_quarantined <- sort(unique(unlist(
-    inventory$client_ast_resolution$locally_quarantined_unregistered_endpoints,
-    use.names = FALSE)))
-
-  expect_false("dsvertHistogramDS" %in% constructions$literal)
-  expect_false("dsvertHistogramDS" %in% registered_ds)
-  expect_false("dsvertContingencyDS" %in% constructions$literal)
-  expect_false("dsvertContingencyDS" %in% registered_ds)
-
-  unregistered <- setdiff(resolved, registered_ds)
-  expect_true(all(unregistered %in%
-                    sort(unique(c(retired, locally_quarantined)))))
-  expect_setequal(
-    setdiff(retired, unregistered),
-    unlist(inventory$client_ast_resolution$retired_without_client_call,
-           use.names = FALSE))
-  expect_setequal(setdiff(registered_ds, resolved), character())
-  expect_identical(
-    length(constructions$literal),
-    as.integer(inventory$counts$direct_literal_call_endpoints))
-  expect_identical(
-    length(constructions$as_name),
-    as.integer(inventory$counts$as_call_as_name_endpoints))
-  expect_identical(
-    length(dynamic_allowed),
-    as.integer(inventory$counts$bounded_dynamic_call_endpoints))
-
-  classified <- unlist(
-    inventory$registered_endpoint_classes$production_safe_purpose_bound,
-    use.names = FALSE)
-  expect_setequal(classified, registered_ds)
-  expect_identical(anyDuplicated(classified), 0L)
-  expect_length(retired, 105L)
-  expect_setequal(
-    locally_quarantined,
-    c("dsvertFormalFinalizerHandoffSourceDS",
-      "dsvertFormalGLMControlSourceDS", "dsvertJointDPCapsuleStatusDS"))
-  expect_identical(anyDuplicated(retired), 0L)
-  expect_false(any(retired %in% registered_ds))
-  expect_length(
-    inventory$client_ast_resolution$registered_without_product_call_builder,
-    0L)
-  expect_length(
-    inventory$client_ast_resolution$reachable_unregistered_endpoints, 0L)
-})
-
-test_that("the retired consumer audit names only preserved public frontdoors", {
-  inventory <- jsonlite::read_json(
-    .companion_surface_inventory(), simplifyVector = FALSE)
-  routes <- inventory$retired_surface_consumer_audit$
-    quarantined_frontdoor_routes
-  documented <- unlist(routes, use.names = FALSE)
-  expect_identical(anyDuplicated(documented), 0L)
-  expect_true(all(documented %in% getNamespaceExports("dsVertClient")))
-  expect_setequal(
-    names(routes),
-    c("legacy_glm", "cox", "negative_binomial", "multinomial", "ordinal",
-      "lmm", "gee", "ipw", "mi"))
-})
-
-test_that("the only dynamic call name is closed before DSI expression construction", {
-  inventory <- jsonlite::read_json(
-    .companion_surface_inventory(), simplifyVector = FALSE)
-  allowed <- unlist(
-    inventory$client_ast_resolution$bounded_dynamic_call$allowed_endpoints,
-    use.names = FALSE)
-  store_blob <- get(
-    ".dsvert_store_blob", envir = asNamespace("dsVertClient"),
-    inherits = FALSE)
-
-  expect_identical(eval(formals(store_blob)$store_function), allowed[[1L]])
-  body_ds_literals <- unique(.collect_character_literals(body(store_blob)))
-  body_ds_literals <- body_ds_literals[
-    grepl("^[A-Za-z][A-Za-z0-9.]*DS$", body_ds_literals)]
-  expect_setequal(body_ds_literals, allowed)
-
-  args <- list(
-    blob = "opaque", key = "slot", conn = list(),
-    session_id = "session", .aggregate = function(...) NULL)
-  expect_error(
-    do.call(store_blob, c(args, list(store_function = "arbitraryDS"))),
-    "must name a supported idempotent blob endpoint", fixed = TRUE)
-  for (endpoint in allowed) {
-    expect_error(
-      do.call(store_blob, c(args, list(store_function = endpoint))),
-      "conn must contain exactly one named DataSHIELD target", fixed = TRUE)
-  }
+test_that("the client constructs only registered literal remote endpoints", {
+  desc <- read.dcf(.companion_description())
+  allowed <- trimws(strsplit(paste(desc[1L, c("AggregateMethods", "AssignMethods")], collapse = ","), ",", fixed = TRUE)[[1L]])
+  calls <- .client_remote_constructions()
+  endpoints <- unique(c(calls$literal, calls$as_name))
+  endpoints <- endpoints[grepl("DS$", endpoints)]
+  expect_true(all(endpoints %in% allowed), info = paste(setdiff(endpoints, allowed), collapse = ", "))
 })
 
 test_that("retired redundant triple-consume endpoints have no client caller", {

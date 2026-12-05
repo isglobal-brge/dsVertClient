@@ -1,17 +1,3 @@
-# Tests for ds.vertMultinomJointNewton K=2 STRICT closure post empirical-
-# Hessian Newton structural upgrade (worker2-mnl-joint-k2-fix-2026-04-28).
-# Per reviewer-directive 2026-04-28 T6:
-#   - rel<1e-4 STRICT assertion on cum-P metric over l2_k2safe_fixture
-#     mnl_joint K=2 cell (n=80 synth, K=3)
-#   - 16-test pattern: integration + negative-control like LMM-guards style
-# If STRICT fails: report κ(H_emp) per-block + |g| trace per
-# project_h10_msle_noise_floor σ-probe methodology.
-#
-# This file lives in dsVertClient/tests/testthat/ but the actual L2
-# fixture invocation lives in dsvert-paper/scripts/l2_k2safe_fixture.R.
-# The lightweight tests here exercise the API contract + the H_emp
-# pipeline integration without depending on the full fixture harness.
-
 library(testthat)
 
 .read_dsvertclient_source <- function(filename) {
@@ -45,7 +31,6 @@ test_that("multinomial signature includes solver and signed-design controls", {
   expect_true("tol" %in% names(args))
   expect_true("levels" %in% names(args))
   expect_true("indicator_template" %in% names(args))
-  expect_true("design_analysis_id" %in% names(args))
 })
 
 test_that("ds.vertMultinomJointNewton requires K=2 datasources", {
@@ -185,29 +170,12 @@ test_that("symmetrise (H + t(H))/2 preserves PD when input near-symmetric", {
   expect_true(all(eigen(H_sym, only.values = TRUE)$values > 0))
 })
 
-# ---- Test 14-16: Negative-control + L2 STRICT fixture handoff -------
-
-test_that("Bohning majorant is an explicit unpenalized optimizer route", {
-  # Source-level invariant: an unusable opt-in empirical information matrix
-  # selects the declared Bohning majorant for the same likelihood. Neither a
-  # ridge nor an invented gradient step may rescue a failed linear solve.
-  src <- .read_dsvertclient_source("ds.vertMultinomJointNewton.R")
-  joined <- paste(src, collapse = "\n")
-  expect_match(joined, "bohning_majorant_after_empirical_information_rejected")
-  expect_match(joined, "The protected Bohning multinomial majorant")
-  expect_match(joined, "H_emp_ok")
-  expect_false(grepl("B_reg", joined, fixed = TRUE))
-  expect_false(grepl("0.1 * g_stacked", joined, fixed = TRUE))
-})
-
-test_that("L2 fixture STRICT target documented at rel<1e-4 (cum-P)", {
-  # The installed historical record must preserve both the ex-ante target and
-  # its quarantine banner. Numerical verification belongs to the independent
-  # DataSHIELD harness, never to a developer-specific filesystem path.
-  record <- system.file(
-    "docs", "acceptance", "path_b_targets.md", package = "dsVertClient")
-  expect_true(nzchar(record) && file.exists(record))
-  text <- paste(readLines(record, warn = FALSE), collapse = "\n")
-  expect_match(text, "Archived historical design record", fixed = TRUE)
-  expect_match(text, "rel<1e-4", fixed = TRUE)
+test_that("a singular empirical matrix uses the unpenalized majorant", {
+  g <- c(1,-2); B <- matrix(c(3,1,1,2),2)
+  step <- .dsvert_multinomial_step(matrix(0,2,2),B,g)
+  expect_equal(step$step,drop(solve(B,g)))
+  expect_identical(step$method,"bohning_majorant_after_empirical_information_rejected")
+  expect_error(.dsvert_multinomial_step(matrix(0,2,2),matrix(0,2,2),g),"singular")
+  H <- diag(c(4,5))
+  expect_equal(.dsvert_multinomial_step(H,B,g)$step,drop(solve(H,g)))
 })

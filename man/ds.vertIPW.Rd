@@ -2,99 +2,55 @@
 % Please edit documentation in R/ds.vertIPW.R
 \name{ds.vertIPW}
 \alias{ds.vertIPW}
-\title{Sticky saturated inverse-probability weighting}
+\title{Federated inverse-probability-weighted GLM (two-stage)}
 \usage{
 ds.vertIPW(
   outcome_formula,
   propensity_formula,
   data = NULL,
   weights_column = "ipw",
-  outcome_family = "binomial",
-  treated = NULL,
-  event = 2L,
-  level = 0.95,
-  arm_column = NULL,
-  arm_strata = NULL,
-  arm_treatment = NULL,
-  standard_weights = NULL,
-  server = NULL,
+  outcome_family = "gaussian",
   verbose = TRUE,
   datasources = NULL,
-  estimand = c("ATE", "ATT", "ATC"),
   ...
 )
 }
 \arguments{
-\item{outcome_formula}{A formula exactly of the form
-\code{outcome ~ treatment}.}
+\item{outcome_formula}{Formula for the outcome model.}
 
-\item{propensity_formula}{A formula exactly of the form \code{treatment ~ 1}
-or \code{treatment ~ stratum} for one categorical saturated stratum.}
+\item{propensity_formula}{Formula for the propensity (binary treatment) model.}
 
-\item{data}{Protected data frame name or a version-2
-\code{ds.vertFederation}.}
+\item{data}{Name of the aligned data frame on each server.}
 
-\item{weights_column}{Retained for compatibility and must be \code{"ipw"}.}
+\item{weights_column}{Name of the column on the outcome server that
+holds 1/P(T=1|X) for treated units and 1/(1-P(T=1|X)) for controls,
+or the stabilised analogue. The column must be created server-side
+before this wrapper is called; it is never returned to the client.}
 
-\item{outcome_family}{Must be \code{"binomial"}.}
+\item{outcome_family}{Family for the outcome model. Default "gaussian".}
 
-\item{treated}{Explicit treated level from the signed binary treatment domain.}
+\item{verbose}{Logical. Print stage-by-stage progress (default TRUE).}
 
-\item{event}{Event outcome column name or index in the signed binary outcome
-domain.}
+\item{datasources}{DataSHIELD connections; if NULL, uses
+\code{DSI::datashield.connections_find()}.}
 
-\item{level}{DP-mechanism and combined-region coverage level.}
-
-\item{arm_column}{For \code{treatment ~ stratum}, the signed categorical
-column whose levels are the complete public stratum-treatment rows.}
-
-\item{arm_strata, arm_treatment}{Named public vectors, with names exactly the
-signed \code{arm_column} levels, assigning every row to its stratum and
-treatment level respectively.}
-
-\item{standard_weights}{Named, non-negative public ATE target-population
-weights for every declared stratum. Required for the stratified
-\code{estimand = "ATE"} route and forbidden for ATT/ATC.}
-
-\item{server}{Optional same-owner assertion for the signed table artifact.}
-
-\item{verbose}{Print a short route message.}
-
-\item{datasources}{DataSHIELD connections.}
-
-\item{estimand}{One of \code{"ATE"}, \code{"ATT"} or \code{"ATC"}. ATT and
-ATC require \code{treatment ~ stratum}; their target weights are derived
-from the signed released target arm, so they provide a DP-mechanism region
-only, not sampling inference.}
-
-\item{...}{No additional controls are accepted.}
+\item{...}{Passed through to both underlying
+\code{ds.vertGLM} calls.}
 }
 \value{
-A \code{ds.vertIPW} object with a conservative DP-mechanism and
-combined DP-plus-sampling region for ATE, or a DP-mechanism region for
-ATT/ATC, and no released individual weights or propensity fit.
+list of class \code{ds.vertIPW} with \code{propensity} and
+\code{outcome} ds.glm objects.
 }
 \description{
-Computes a binary ATE from one signed sticky DP contingency
-release. With an intercept-only propensity model, IPW is exactly the
-treated-minus-control risk difference. With one categorical propensity
-stratum, a signed stratum-treatment-by-outcome table and fixed public ATE
-target weights, the saturated IPW identity is exactly the corresponding
-stratum-standardised g-formula. ATT and ATC use the same signed table and
-derive their target-arm stratum weights deterministically from that sticky
-release. Neither route releases weights, source rows, a propensity fit, or
-performs a second private computation.
-}
-\details{
-The categorical stratum route is an exact saturated IPW/g-formula
-identity, not a fitted propensity-score model. Its release is one canonical
-stratum-treatment-by-outcome DP table; unlimited retries return the same
-sticky release and do not create another draw. Arbitrary covariates,
-continuous strata, propensity fitting, trimming and outcome regression
-remain unavailable. ATT/ATC target-arm weights are release-adaptive, so the
-reported outer region accounts for the simultaneous DP count box but does
-not claim superpopulation sampling coverage.
-}
-\seealso{
-\code{\link{ds.vertDPCausalStandardization}}
+Convenience wrapper implementing the two-stage IPW
+(inverse-probability weighting) workflow on vertically partitioned
+DataSHIELD data.
+
+Stage 1: fit the propensity model via \code{ds.vertGLM} with a binomial
+family on the supplied \code{propensity_formula}.
+Stage 2: fit the outcome model via \code{ds.vertGLM} with a
+server-side \code{weights_column}. The current product route assumes
+this column already contains IPW weights on the server that owns the
+treatment / outcome variables; the weights are consumed by the
+protected weighted-GLM path and are not returned to the client.
 }

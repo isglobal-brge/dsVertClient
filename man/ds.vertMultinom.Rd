@@ -2,7 +2,7 @@
 % Please edit documentation in R/ds.vertMultinom.R
 \name{ds.vertMultinom}
 \alias{ds.vertMultinom}
-\title{Sticky-DP multinomial frontdoor}
+\title{Federated multinomial logistic regression}
 \usage{
 ds.vertMultinom(
   formula,
@@ -18,60 +18,61 @@ ds.vertMultinom(
   binomial_sigmoid_intervals = NULL,
   verbose = TRUE,
   datasources = NULL,
-  ...,
-  design_analysis_id = NULL,
-  frequency = NULL,
-  server = NULL,
-  analysis_id = NULL
+  ...
 )
 }
 \arguments{
-\item{formula, data, classes, reference, indicator_template, max_iter, max_outer, tol, warm_max_iter, warm_tol, binomial_sigmoid_intervals, verbose, datasources, design_analysis_id}{Retained compatibility arguments. With a validated \code{frequency}
-object, only \code{y ~ 1} is available and it returns the sticky-DP
-categorical intercept fit.}
+\item{formula}{R formula with the class indicator on the LHS. The
+class column must be a factor with K levels OR a pre-existing set
+of binary indicator columns named \code{paste0(class_col, "_is_",
+level_name)} (one per non-reference level) on a single server.}
 
-\item{...}{Retained compatibility arguments; not evaluated.}
+\item{data}{Name of the aligned data frame on all servers.}
 
-\item{frequency}{A released, validated \code{ds.vertDPFrequency} object for
-the outcome. This enables only intercept-only multinomial coefficients;
-it never starts another analysis or reveals a raw category count.}
+\item{classes}{Optional character vector specifying which levels to
+fit (default: all non-reference). The reference level is excluded
+and its probability is computed as \eqn{1 - \sum p_k} client-side
+for any subsequent prediction.}
 
-\item{server}{Required source-owner when \code{frequency} is absent. The
-frontdoor reads the canonical signed Frequency artifact for the outcome.}
+\item{reference}{Optional name of the reference level.}
 
-\item{analysis_id}{Custodian-configured signed multinomial likelihood-grid id
-for an additive covariate formula.}
+\item{indicator_template}{String format with "\%s" replaced by each
+class name to construct indicator column names on the server.
+Default "\\%s_ind" (e.g., stage_ind_I, stage_ind_II, ...). The
+indicator columns must already exist server-side.}
+
+\item{max_iter}{Optional alias for \code{max_outer}.}
+
+\item{max_outer}{Maximum outer Newton iterations for the joint route.}
+
+\item{tol}{Convergence tolerance for the joint route.}
+
+\item{warm_max_iter}{Optional maximum iterations for each internal
+binomial warm-start GLM.}
+
+\item{warm_tol}{Optional tolerance for each internal binomial warm-start
+GLM.}
+
+\item{binomial_sigmoid_intervals}{Optional DCF spline interval count for
+internal binomial warm-start GLMs.}
+
+\item{verbose}{Logical (default TRUE). Print per-class fit progress.}
+
+\item{datasources}{DataSHIELD connections; if NULL, uses
+\code{DSI::datashield.connections_find()}.}
+
+\item{...}{Reserved for future extensions.}
 }
 \value{
-Qualified cross-owner calls return the authenticated \code{dp_multinomial_grid}
-result with its signed contract and release certificate.
-
-With \code{frequency} or \code{server}, a coefficient-only
-intercept-only \code{ds.vertMultinom} object. With \code{analysis_id},
-a finite-grid multinomial coefficient matrix without sampling inference.
-Otherwise the function raises
-\code{dsvert_route_unavailable} before DSI.
+ds.vertMultinom object: a list with per-class \code{ds.glm}
+fits, the level vector, the reference, and a consolidated
+coefficient matrix (rows = coefficients, columns = non-reference
+classes).
 }
 \description{
-With a released, validated \code{ds.vertDPFrequency} object,
-or an explicit \code{server} from which it can be read,
-this frontdoor fits \code{y ~ 1} by deterministic post-processing of that
-one sticky categorical release. It returns Jeffreys-smoothed intercept
-log-odds and never starts a new analysis or DSI request.
-With \code{analysis_id}, additive bare predictors select one candidate
-from a signed sticky-DP finite softmax likelihood grid.
-}
-\details{
-Owner-qualified additive formulas with \code{analysis_id} select the authenticated
-embedded cross-owner finite-grid contract. Bare formulas retain the same-owner
-route. Cross calls reject legacy optimizer controls. Categorical controls, if
-supplied, must exactly match the signed class order and reference.
-
-The Frequency route is intercept-only and never starts a new
-analysis. The bare-name grid route requires a same-owner signed categorical domain,
-finite beta grid and public predictor bounds. Neither route returns
-covariance, standard errors or sampling inference.
-}
-\seealso{
-\code{\link{ds.vertMethodStatus}}
+Public multinomial wrapper. Dispatches to
+\code{\link{ds.vertMultinomJointNewton}}, the paper-safe joint softmax
+Newton route for K=2 and K>=3. The historical one-vs-rest approximation is no
+longer exposed as a user-facing estimator; it remains only as an internal
+warm start for the joint Newton route.
 }

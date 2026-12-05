@@ -2,25 +2,16 @@
 % Please edit documentation in R/ds.vertMethodStatus.R
 \name{ds.vertMethodStatus}
 \alias{ds.vertMethodStatus}
-\title{Audited maturity status of dsVert client methods}
+\title{Describe the supported model families}
 \usage{
-ds.vertMethodStatus(method = NULL, status = NULL)
+ds.vertMethodStatus(method = NULL)
 }
 \arguments{
-\item{method}{Optional character vector of exported method names.}
-
-\item{status}{Optional subset of \code{"promoted"}, \code{"provisional"},
-\code{"compatibility"}, or \code{"quarantine"}.}
+\item{method}{Optional method name.}
 }
 \value{
-A data frame with one row per public method, its canonical route,
-maturity status, release contract, defensible scope, and principal
-limitation. This registry is an auditable release contract, not a
-cryptographic certification.
+A data frame of methods and their computation and release contracts.
 }
 \description{
-Returns the conservative method-maturity registry used to keep
-experimental or compatibility routes out of the promoted path. The status
-reflects both statistical validity and disclosure behavior under a pinned,
-honest-but-curious peer model with an untrusted analyst/relay.
+Describe the supported model families
 }

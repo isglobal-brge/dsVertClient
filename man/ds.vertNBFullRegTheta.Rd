@@ -2,96 +2,54 @@
 % Please edit documentation in R/ds.vertNBFullRegTheta.R
 \name{ds.vertNBFullRegTheta}
 \alias{ds.vertNBFullRegTheta}
-\alias{ds.vertNB}
-\title{Sticky-DP NB2 frontdoor}
+\title{Negative-binomial regression with joint beta and dispersion updates}
 \usage{
 ds.vertNBFullRegTheta(
   formula,
   data = NULL,
   theta = NULL,
   joint = TRUE,
-  theta_max_iter = 5L,
-  theta_tol = 0.001,
+  theta_max_iter = 25L,
+  theta_tol = 1e-06,
   variant = "full_reg_nd",
-  beta_max_iter = 2L,
-  beta_tol = 1e-04,
+  beta_max_iter = 25L,
+  beta_tol = 1e-06,
   compute_covariance = TRUE,
   verbose = TRUE,
   datasources = NULL,
-  ...,
-  frequency = NULL,
-  server = NULL,
-  analysis_id = NULL
-)
-
-ds.vertNB(
-  formula,
-  data = NULL,
-  theta = NULL,
-  joint = TRUE,
-  theta_max_iter = 5L,
-  theta_tol = 0.001,
-  variant = "full_reg_nd",
-  beta_max_iter = 2L,
-  beta_tol = 1e-04,
-  compute_covariance = TRUE,
-  verbose = TRUE,
-  datasources = NULL,
-  ...,
-  frequency = NULL,
-  server = NULL,
-  analysis_id = NULL
+  ...
 )
 }
 \arguments{
-\item{formula, data, theta, joint, theta_max_iter, theta_tol, variant, beta_max_iter, beta_tol, compute_covariance, verbose, datasources}{Retained compatibility arguments. With \code{frequency}, only
-\code{formula}, \code{data}, \code{verbose}, and \code{frequency} are
-accepted; all legacy NB2 controls fail locally.}
+\item{formula}{Model formula.}
 
-\item{...}{Retained compatibility arguments; not evaluated.}
+\item{data}{Aligned data-frame symbol.}
 
-\item{frequency}{A released, validated \code{ds.vertDPFrequency} object for
-a bounded count outcome. It enables only an intercept-only, no-inference
-NB2 method-of-moments result.}
+\item{theta}{Optional fixed positive dispersion.}
 
-\item{server}{Required source-owner when the Frequency route resolves its
-canonical signed Frequency artifact for the outcome.}
+\item{joint}{Update dispersion jointly with beta when theta is omitted.}
 
-\item{analysis_id}{Custodian-configured signed NB2 likelihood-grid id for an
-additive covariate formula.}
+\item{theta_max_iter}{Maximum dispersion steps per beta update.}
+
+\item{theta_tol}{Relative dispersion tolerance.}
+
+\item{variant}{Computation route; full_reg_nd uses secret shares.}
+
+\item{beta_max_iter}{Maximum beta updates.}
+
+\item{beta_tol}{Relative beta tolerance.}
+
+\item{compute_covariance}{Compute expected-information covariance.}
+
+\item{verbose}{Print progress.}
+
+\item{datasources}{Named DataSHIELD connections.}
+
+\item{...}{Additional fitting arguments.}
 }
 \value{
-Qualified cross-owner calls return the authenticated \code{dp_nb_grid}
-result with its signed contract and release certificate.
-
-With \code{frequency} or \code{server}, an intercept-only
-coefficient-only \code{ds.vertNBFullRegTheta} object. With
-\code{analysis_id}, an additive finite-grid NB2 object with coefficients
-and \code{theta}, but no covariance or sampling inference. Otherwise the
-function raises \code{dsvert_route_unavailable} before DSI.
+A fitted negative-binomial model.
 }
 \description{
-With a released, validated \code{ds.vertDPFrequency} object,
-or an explicit \code{server} from which it can be read,
-whose signed domain is bounded non-negative integer counts, this frontdoor
-fits \code{y ~ 1} by deterministic NB2 method-of-moments post-processing.
-With \code{analysis_id}, additive bare predictors select one candidate from
-a signed sticky-DP finite \eqn{(beta, theta)} likelihood grid.
-}
-\details{
-Owner-qualified additive formulas with \code{analysis_id} select the authenticated
-embedded cross-owner finite-grid contract. Bare formulas retain the same-owner
-route. Cross calls reject legacy optimizer controls. Categorical controls, if
-supplied, must exactly match the signed class order and reference.
-
-The Frequency route is intercept-only, never starts a new analysis,
-and has no covariance or standard errors. The bare-name grid route requires a same-owner
-signed \code{negative_binomial_grid_v2} artifact with bounded integer
-outcomes, finite beta and theta grids, and public predictor bounds. The
-defective v1 grid loss semantics are sealed and rejected; existing v1
-releases cannot be relabelled as v2. Neither route runs iterative remote likelihood
-calculations or returns sampling inference.
-}
-\seealso{
-\code{\link{ds.vertMethodStatus}}
+Negative-binomial regression with joint beta and dispersion updates
 }

@@ -2,7 +2,7 @@
 % Please edit documentation in R/ds.vertLASSOProximal.R
 \name{ds.vertLASSOProximal}
 \alias{ds.vertLASSOProximal}
-\title{Gaussian LASSO from one signed DP Synopsis}
+\title{Proper LASSO via client-side proximal gradient on normal equations}
 \usage{
 ds.vertLASSOProximal(
   fit,
@@ -11,45 +11,59 @@ ds.vertLASSOProximal(
   tol = 1e-09,
   keep_intercept = TRUE,
   warm_start = NULL,
-  accelerate = TRUE,
-  trusted_pinset = NULL
+  accelerate = TRUE
 )
 }
 \arguments{
-\item{fit}{A validated same-owner or current cross-owner \code{ds.vertDPGaussian} object. Cross-owner moments require a current authenticated Gaussian Synopsis certificate.}
+\item{fit}{A \code{ds.glm} object from \code{ds.vertGLM(family="gaussian")}.
+Must have \code{$covariance} and \code{$n_obs} populated.}
 
-\item{lambda}{One finite non-negative L1 penalty on the signed-bound
-normalized Gaussian objective.}
+\item{lambda}{Numeric. L1 penalty magnitude (on the 1/n-normalised objective).}
 
-\item{max_iter}{Positive bound on coordinate-descent iterations.}
+\item{max_iter}{Integer. Outer proximal-gradient iterations (default 200).}
 
-\item{tol}{Positive KKT and convergence tolerance.}
+\item{tol}{Numeric. Convergence tolerance on \eqn{\|\beta_{t+1} - \beta_t\|}
+(default 1e-7).}
 
-\item{keep_intercept}{If TRUE (default), the intercept is not penalised.}
+\item{keep_intercept}{Logical. If TRUE, do NOT penalise the intercept.}
 
-\item{warm_start}{Optional original-scale coefficient vector with the
-signed intercept and predictor names.}
+\item{warm_start}{Numeric vector. Optional beta_0 (default = beta_OLS).}
 
-\item{accelerate}{Compatibility argument retained for historical callers.
-The current solver is coordinate descent, so this value has no effect.}
-
-\item{trusted_pinset}{Optional trusted peer pinset for an offline release.}
+\item{accelerate}{Logical (default TRUE). Use Beck-Teboulle FISTA
+acceleration on the proximal-gradient inner loop. FALSE falls
+back to plain ISTA.}
 }
 \value{
-An \code{ds.vertLASSOProximal} / \code{ds.vertDPLASSO} object with
-original- and normalized-scale coefficients, a KKT certificate and no
-sampling inference or coefficient confidence regions.
+An object of class \code{ds.vertLASSOProximal} with the proximal-MLE
+coefficients, number of iterations, convergence flag, support, final
+objective value, and the reconstructed Gram matrix used. The slot
+\code{$comparison$coefficients_soft} reports the naive post-hoc
+soft-thresholded OLS for comparison.
 }
 \description{
-Fits one deterministic, KKT-checked Gaussian LASSO solution from the
-projected moments in a validated sticky \code{ds.vertDPGaussian} release.
-It performs no new DataSHIELD, MPC or privacy operation. Unauthenticated
-historical \code{ds.glm} normal-equation inputs are rejected.
+Solve the Gaussian LASSO objective using only quantities
+already exposed by \code{ds.vertGLM} (beta, covariance / Hessian, n),
+without adding any MPC round beyond the unpenalised fit.
+
+Normal equations: para Gaussian \eqn{y = X\beta + \varresidual_draw} el
+minimizador LASSO es
+\deqn{\beta^* = \arg\min_{\beta} \tfrac{1}{2n} \|y - X\beta\|^2 + \lambda \|\beta\|_1.}
+El gradiente de la parte cuadratica es
+\deqn{\nabla f(\beta) = \tfrac{1}{n} X^\top X \cdot (\beta - \hat\beta_{OLS}).}
+ds.vertGLM ya expone \eqn{\hat\beta_{OLS}} y \eqn{\mathrm{Cov}(\hat\beta) = \sigma^2 (X^\top X)^{-1}}.
+De ahi el cliente reconstruye
+\eqn{X^\top X / n = \mathrm{Cov}^{-1} \cdot \hat\sigma^2 / n}
+e itera proximal-gradient puramente en memoria:
+\eqn{\beta_{t+1} = S_{\lambda/L}(\beta_t - \eta \nabla f(\beta_t))}
+con \eqn{L \ge \lambda_{\max}(X^\top X / n)} (upper bound local) y
+\eqn{S_t(x) = \mathrm{sign}(x) \max(|x|-t, 0)} el operador soft-threshold.
 }
-\section{Disclosure budget}{
-The result is deterministic post-processing of one authenticated sticky
-Synopsis: additional privacy cost is \code{(epsilon, delta) = (0, 0)} and
-no additional server calls occur.
+\section{Disclosure limit}{
+
+Zero new MPC rounds beyond the initial \code{ds.vertGLM} call. All
+iteration is client-side on quantities already in the \code{fit}
+object. The optimisation volume argument is therefore moot -- no
+additional reveals happen regardless of iteration count.
 }
 
 \seealso{

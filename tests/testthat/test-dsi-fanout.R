@@ -276,90 +276,7 @@ test_that("a consumed terminal async error does not poison Armadillo", {
   expect_identical(c(launches, fetches), c(2L, 2L))
 })
 
-test_that("a fetched phase-not-ready terminal is settled and does not poison", {
-  .dsvert_dsi_clear_poisoned_sessions()
-  withr::defer(.dsvert_dsi_clear_poisoned_sessions())
-  key <- "terminal-async-phase-not-ready"
-  launches <- 0L
-  fetches <- 0L
-  failures <- character()
-  local_mocked_bindings(
-    .dsvert_dsi_job_session_key = function(connection) key,
-    .package = "dsVertClient")
 
-  run <- function() testthat::with_mocked_bindings(
-    .dsvert_dsi_direct_aggregate(
-      list(site = list()), call("dsvertJointDPVectorResultDS"),
-      error = function(site, message) failures <<- c(failures, site)),
-    datashield.sessions = function(...) invisible(NULL),
-    dsIsAsync = function(...) list(aggregate = TRUE),
-    dsAggregate = function(...) {
-      launches <<- launches + 1L
-      structure(list(), class = "test_job")
-    },
-    dsIsCompleted = function(...) TRUE,
-    dsFetch = function(...) {
-      fetches <<- fetches + 1L
-      if (fetches == 1L) {
-        stop(simpleError(paste0(
-          "[connector (400)] [dsvert_phase_not_ready:v1] ",
-          "SECRET remote state")))
-      }
-      "reused"
-    },
-    dsKeepAlive = function(...) invisible(NULL),
-    .package = "DSI")
-
-  expect_identical(run(), list(site = NULL))
-  expect_identical(failures, "site")
-  expect_false(.dsvert_dsi_session_is_poisoned(key))
-  expect_identical(run(), list(site = "reused"))
-  expect_false(.dsvert_dsi_session_is_poisoned(key))
-  expect_identical(c(launches, fetches), c(2L, 2L))
-})
-
-test_that("a fetched lifetime exhaustion terminal is settled and does not poison", {
-  .dsvert_dsi_clear_poisoned_sessions()
-  withr::defer(.dsvert_dsi_clear_poisoned_sessions())
-  key <- "terminal-async-lifetime-exhausted"
-  launches <- 0L
-  fetches <- 0L
-  failures <- character()
-  local_mocked_bindings(
-    .dsvert_dsi_job_session_key = function(connection) key,
-    .package = "dsVertClient")
-
-  run <- function() testthat::with_mocked_bindings(
-    .dsvert_dsi_direct_aggregate(
-      list(site = list()), call("dsvertJointDPVectorResultDS"),
-      error = function(site, message) failures <<- c(failures, site)),
-    datashield.sessions = function(...) invisible(NULL),
-    dsIsAsync = function(...) list(aggregate = TRUE),
-    dsAggregate = function(...) {
-      launches <<- launches + 1L
-      structure(list(), class = "test_job")
-    },
-    dsIsCompleted = function(...) TRUE,
-    dsFetch = function(...) {
-      fetches <<- fetches + 1L
-      if (fetches == 1L) {
-        stop(simpleError(paste0(
-          "[connector (400)] ",
-          "[dsvert_dp_lifetime_budget_exhausted:v1] ",
-          "SECRET remote state")))
-      }
-      "reused"
-    },
-    dsKeepAlive = function(...) invisible(NULL),
-    .package = "DSI")
-
-  expect_identical(run(), list(site = NULL))
-  expect_identical(failures, "site")
-  expect_false(.dsvert_dsi_session_is_poisoned(key))
-  expect_identical(run(), list(site = "reused"))
-  expect_false(.dsvert_dsi_session_is_poisoned(key))
-  expect_identical(c(launches, fetches), c(2L, 2L))
-})
 
 test_that("ambiguous async fetch reset and 500 poison Armadillo", {
   local_mocked_bindings(
@@ -619,125 +536,7 @@ test_that("phase-not-ready parsing is exact, typed, and sanitized", {
     "[dsvert_phase_not_ready:v10]"))
 })
 
-test_that("lifetime exhaustion parsing is exact, typed, and sanitized", {
-  tag <- "[dsvert_dp_lifetime_budget_exhausted:v1]"
-  parsed <- .dsvert_client_parse_dp_lifetime_budget_exhausted(paste0(
-    "[connector (400)] ", tag, " SECRET remote state"))
 
-  expect_s3_class(parsed, "dsvert_dp_lifetime_budget_exhausted")
-  expect_identical(parsed$code, "dp_lifetime_budget_exhausted")
-  expect_identical(parsed$retryable, FALSE)
-  expect_identical(conditionMessage(parsed), tag)
-  expect_false(grepl("SECRET", conditionMessage(parsed), fixed = TRUE))
-  expect_null(.dsvert_client_parse_dp_lifetime_budget_exhausted(
-    "dsvert_dp_lifetime_budget_exhausted:v1"))
-  expect_null(.dsvert_client_parse_dp_lifetime_budget_exhausted(
-    "[dsvert_dp_lifetime_budget_exhausted:v10]"))
-})
-
-test_that("strict aggregate rethrows only unmixed lifetime exhaustion once", {
-  tag <- "[dsvert_dp_lifetime_budget_exhausted:v1]"
-  conns <- list(s1 = list(), s2 = list())
-  expr <- call(
-    "psiPaddedRelayExchangeDS", request_json = "frozen",
-    session_id = "12345678-1234-4234-9234-123456789abc",
-    outbound_operation_id = "op_11111111111111111111111111111111",
-    terminal_receipt_b64url = "")
-
-  callback_attempts <- 0L
-  callback <- function(conns, expr, error, ...) {
-    callback_attempts <<- callback_attempts + 1L
-    for (site in names(conns)) {
-      error(site, paste0("[remote prefix] ", tag, " SECRET callback"))
-    }
-    stats::setNames(rep(list(NULL), length(conns)), names(conns))
-  }
-  callback_condition <- tryCatch(
-    .dsvert_aggregate_strict(conns, expr, .aggregate = callback),
-    error = identity)
-  expect_s3_class(
-    callback_condition, "dsvert_dp_lifetime_budget_exhausted")
-  expect_identical(
-    callback_condition$code, "dp_lifetime_budget_exhausted")
-  expect_identical(callback_condition$retryable, FALSE)
-  expect_identical(conditionMessage(callback_condition), tag)
-  expect_identical(callback_attempts, 1L)
-
-  top_attempts <- 0L
-  top <- function(...) {
-    top_attempts <<- top_attempts + 1L
-    stop(paste0("[connector (400)] ", tag, " SECRET top"), call. = FALSE)
-  }
-  top_condition <- tryCatch(
-    .dsvert_aggregate_strict(conns, expr, .aggregate = top),
-    error = identity)
-  expect_s3_class(top_condition, "dsvert_dp_lifetime_budget_exhausted")
-  expect_identical(top_condition$code, "dp_lifetime_budget_exhausted")
-  expect_identical(top_condition$retryable, FALSE)
-  expect_identical(conditionMessage(top_condition), tag)
-  expect_identical(top_attempts, 1L)
-
-  peer_token <- paste0(
-    "DSVERT_PEER_NOT_RECOGNIZED_V1|peer=s1|expected=unconfigured",
-    "|observed=", strrep("a", 64L))
-  other_tokens <- c(
-    "[dsvert_phase_not_ready:v1]",
-    "[dsvert_resource_backpressure:v1]",
-    "[dsvert_resource_oversize:v1]",
-    "[dsvert_retry_current_release_instance:new_release_instance]",
-    "[dsvert_dp_public_failure:v1]",
-    "[dsvert_unknown_future:v9]",
-    peer_token)
-  for (other_token in other_tokens) {
-    mixed_attempts <- 0L
-    mixed <- function(conns, expr, error, ...) {
-      mixed_attempts <<- mixed_attempts + 1L
-      for (site in names(conns)) error(site, paste(tag, other_token))
-      stats::setNames(rep(list(NULL), length(conns)), names(conns))
-    }
-    mixed_condition <- tryCatch(
-      .dsvert_aggregate_strict(conns, expr, .aggregate = mixed),
-      error = identity)
-    expect_s3_class(mixed_condition, "error")
-    expect_false(inherits(
-      mixed_condition, "dsvert_dp_lifetime_budget_exhausted"),
-      info = other_token)
-    expect_match(
-      conditionMessage(mixed_condition), "transport failed",
-      info = other_token)
-    expect_identical(mixed_attempts, 1L, info = other_token)
-  }
-
-  cross_site_attempts <- 0L
-  cross_site <- function(conns, expr, error, ...) {
-    cross_site_attempts <<- cross_site_attempts + 1L
-    error("s1", tag)
-    error("s2", "[dsvert_phase_not_ready:v1]")
-    list(s1 = NULL, s2 = NULL)
-  }
-  cross_site_condition <- tryCatch(
-    .dsvert_aggregate_strict(conns, expr, .aggregate = cross_site),
-    error = identity)
-  expect_false(inherits(
-    cross_site_condition, "dsvert_dp_lifetime_budget_exhausted"))
-  expect_false(inherits(cross_site_condition, "dsvert_phase_not_ready"))
-  expect_match(conditionMessage(cross_site_condition), "transport failed")
-  expect_identical(cross_site_attempts, 1L)
-
-  mixed_top_attempts <- 0L
-  mixed_top <- function(...) {
-    mixed_top_attempts <<- mixed_top_attempts + 1L
-    stop(paste(tag, "[dsvert_phase_not_ready:v1]"), call. = FALSE)
-  }
-  mixed_top_condition <- tryCatch(
-    .dsvert_aggregate_strict(conns, expr, .aggregate = mixed_top),
-    error = identity)
-  expect_false(inherits(
-    mixed_top_condition, "dsvert_dp_lifetime_budget_exhausted"))
-  expect_false(inherits(mixed_top_condition, "dsvert_phase_not_ready"))
-  expect_match(conditionMessage(mixed_top_condition), "transport failed")
-  expect_identical(mixed_top_attempts, 1L)
-})
 
 test_that("strict aggregate rethrows only an unmixed phase-not-ready tag", {
   tag <- "[dsvert_phase_not_ready:v1]"
@@ -839,7 +638,7 @@ test_that("strict aggregate rethrows only an unmixed phase-not-ready tag", {
   expect_identical(conflicting_top_attempts, 1L)
 
   retry_tag <- paste0(
-    "[dsvert_retry_current_release_instance:new_release_instance]")
+    "[dsvert_unknown:v1]")
   conflicting_retry_attempts <- 0L
   conflicting_retry <- function(conns, expr, error, ...) {
     conflicting_retry_attempts <<- conflicting_retry_attempts + 1L
@@ -853,7 +652,7 @@ test_that("strict aggregate rethrows only an unmixed phase-not-ready tag", {
   expect_false(inherits(
     conflicting_retry_condition, "dsvert_phase_not_ready"))
   expect_false(inherits(
-    conflicting_retry_condition, "dsvert_release_instance_retry"))
+    conflicting_retry_condition, "dsvert_unknown"))
   expect_match(
     conditionMessage(conflicting_retry_condition), "transport failed")
   expect_identical(conflicting_retry_attempts, 1L)
@@ -870,7 +669,7 @@ test_that("strict aggregate rethrows only an unmixed phase-not-ready tag", {
   expect_false(inherits(
     conflicting_retry_top_condition, "dsvert_phase_not_ready"))
   expect_false(inherits(
-    conflicting_retry_top_condition, "dsvert_release_instance_retry"))
+    conflicting_retry_top_condition, "dsvert_unknown"))
   expect_match(
     conditionMessage(conflicting_retry_top_condition), "transport failed")
   expect_identical(conflicting_retry_top_attempts, 1L)
@@ -1212,37 +1011,6 @@ test_that("a 768 KiB source-window response crosses real DSLite separately", {
   expect_identical(nchar(result$site1, type = "bytes"), response_bytes)
 })
 
-test_that("a real old DSLite server declines sync negotiation without poison", {
-  skip_if_not_installed("DSLite")
-  .dsvert_dsi_clear_poisoned_sessions()
-  withr::defer(.dsvert_dsi_clear_poisoned_sessions())
-  server_name <- paste0("dsvert_old_sync_negotiation_", Sys.getpid())
-  server <- DSLite::newDSLiteServer(tables = list(t = data.frame(x = 1)))
-  server$aggregateMethod(
-    "dsvertDPCapsuleSourceTicketDS",
-    function(manifest_json) paste0("legacy:", manifest_json))
-  assign(server_name, server, envir = .GlobalEnv)
-  withr::defer(rm(list = server_name, envir = .GlobalEnv))
-  builder <- DSI::newDSLoginBuilder()
-  builder$append(
-    server = "site1", url = server_name, table = "t",
-    driver = "DSLiteDriver")
-  conns <- DSI::datashield.login(builder$build(), assign = FALSE)
-  withr::defer(DSI::datashield.logout(conns))
-
-  legacy <- call("dsvertDPCapsuleSourceTicketDS", manifest_json = "m1")
-  legacy_wire <- paste0("legacy:", .dsvert_dsi_text_encode("m1"))
-  expect_identical(
-    .dsvert_aggregate_strict(conns, legacy)$site1, legacy_wire)
-  negotiation <- list(site1 = call(
-    "dsvertDPCapsuleSourceTicketDS", manifest_json = "m1",
-    transport_contract =
-      .DSVERT_CLIENT_DP_CAPSULE_SOURCE_WINDOW_VERSION))
-  expect_null(.dsvert_dp_capsule_source_optional_negotiation(
-    conns, negotiation, DSI::datashield.aggregate))
-  expect_identical(
-    .dsvert_aggregate_strict(conns, legacy)$site1, legacy_wire)
-})
 
 test_that("ambiguous sync execute failures poison the affected DSI handle", {
   for (message in c(
@@ -1455,20 +1223,4 @@ test_that("best-effort cleanup is async and never leaks or throws", {
   expect_named(captured$expr, c("s1", "s2"))
   expect_true(captured$async)
   expect_false(captured$errors.print)
-})
-test_that("release-instance retry parser accepts only current safe actions", {
-  fresh <- .dsvert_client_parse_release_instance_retry(paste(
-    "server failed",
-    "[dsvert_retry_current_release_instance:new_release_instance]"))
-  unpublished <- .dsvert_client_parse_release_instance_retry(paste(
-    "server failed",
-    "[dsvert_retry_current_release_instance:retry_unpublished_instance]"))
-  retired <- .dsvert_client_parse_release_instance_retry(
-    "[dsvert_retry_current_release_instance:rematerialize_sticky]")
-  expect_s3_class(fresh, "dsvert_release_instance_retry")
-  expect_identical(fresh$retry_action, "new_release_instance")
-  expect_s3_class(unpublished, "dsvert_release_instance_retry")
-  expect_identical(
-    unpublished$retry_action, "retry_unpublished_instance")
-  expect_null(retired)
 })

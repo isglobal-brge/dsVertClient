@@ -384,7 +384,7 @@ run_case <- function(n_peers, size_mib, chunk_bytes = 480 * 1024,
     base64_expansion = encoded_submitted / raw_submitted,
     max_expression_kib = max_expression / 1024,
     rss_start_mib = rss_start, rss_peak_mib = rss_peak,
-    rss_delta_mib = rss_peak - rss_start,
+    rss_change_mib = rss_peak - rss_start,
     spool_peak_mib = spool_peak / 1024^2,
     source_disk_mib = as.numeric(file.size(source_path)) / 1024^2,
     integrity = "sha256_identical", stringsAsFactors = FALSE)
@@ -404,7 +404,7 @@ failed_case <- function(n_peers, size_mib, chunk_kib, dispatch_engine,
     base64_expansion = NA_real_, max_expression_kib =
       ceiling(4 * chunk_kib / 3) + 64,
     rss_start_mib = NA_real_, rss_peak_mib = NA_real_,
-    rss_delta_mib = NA_real_, spool_peak_mib = NA_real_,
+    rss_change_mib = NA_real_, spool_peak_mib = NA_real_,
     source_disk_mib = size_mib, integrity = "transport_rejected",
     stringsAsFactors = FALSE)
 }

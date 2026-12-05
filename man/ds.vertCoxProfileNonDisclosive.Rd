@@ -2,7 +2,7 @@
 % Please edit documentation in R/ds.vertCoxDiscreteNonDisclosive.R
 \name{ds.vertCoxProfileNonDisclosive}
 \alias{ds.vertCoxProfileNonDisclosive}
-\title{Signed finite-grid Cox-profile compatibility frontdoor}
+\title{Cox proportional hazards via non-disclosive Breslow profile Newton}
 \usage{
 ds.vertCoxProfileNonDisclosive(
   formula,
@@ -14,44 +14,56 @@ ds.vertCoxProfileNonDisclosive(
   ridge_eps = 1e-06,
   debug_trace = FALSE,
   verbose = FALSE,
-  datasources = NULL,
-  analysis_id = NULL,
-  formal_analysis_id = NULL
+  datasources = NULL
 )
 }
 \arguments{
-\item{formula, data}{Explicit formula and aligned data name selecting the
-custodian-configured completed release.}
+\item{formula}{Cox-style \code{Surv(time, status) ~ x1 + ...} formula.}
 
-\item{analysis_id}{Custodian-configured same-owner Cox partial-likelihood
-finite-grid selector. It requires \code{Surv(time,event) ~ predictors} and
-rejects legacy optimizer controls.}
+\item{data}{Character server-side data symbol.}
 
-\item{formal_analysis_id}{Custodian-owned selector for an already completed
-formal Cox public certificate. It cannot create a new release.}
+\item{max_event_times}{Integer runtime guard for the number of distinct
+observed event times.}
 
-\item{max_event_times, max_iter, tol, newton, ridge_eps, debug_trace, verbose, datasources}{Legacy compatibility arguments. They are rejected with a formal id and
-otherwise the route fails before DSI.}
-}
-\value{
-With \code{analysis_id}, a coefficient-only \code{dsvert_dp_cox_partial_grid}
-object. With \code{formal_analysis_id}, a coefficient-only
-\code{dsvert_formal_dp_cox} object. Otherwise a typed unavailable error.
+\item{max_iter}{Integer. Newton outer iterations (default 20L). Used
+by the masked-Newton inner loop.}
+
+\item{tol}{Numeric. Convergence tolerance on max(|score|) (default
+1e-6). STRICT 1e-4 on beta_hat vs glm pooled-logistic reachable per the
+Catrina-Saxena 2010 Sec.3.3 rounding error-floor analysis (frac=50 Ring127 per-
+mult ulp approx 8.9e-16; depth-50 chain -> relative error approx 4.4e-14, ~10
+orders of margin to STRICT 1e-4 on coefficients).}
+
+\item{newton}{Logical. If TRUE (default), run the masked-Newton inner
+loop after the share-domain setup to produce coefficient
+estimates. If FALSE, return primitive/setup audit metadata with
+coefficients=NULL (diagnostic mode for primitive validation).}
+
+\item{ridge_eps}{Numeric. Diagonal eigenvalue inflation added to the
+Hessian before \code{solve()} to handle all-zero-mask alpha_j strata
+per Christensen 2019 CRAN ordinal vignette Sec.A.3, plus to suppress
+the spurious near-singular eigenvalues introduced by the masked-W
+rounding error (Catrina-Saxena 2010 frac=50 truncation accumulating across
+the \code{mask * W * X^T * X} chain). Default 1e-6 -- empirically drops the
+L2 fixture rel from 4.4e-2 (residual_draw=1e-8) to 4.1e-4 by suppressing the
+|step|->rounding error oscillation around the iter-4 attractor.}
+
+\item{debug_trace}{Logical. If \code{TRUE}, retain per-iteration beta and
+gradient traces plus diagnostic bin summaries for local debugging.
+Defaults to \code{FALSE}; setting it to \code{TRUE} requires
+\code{options(dsvert.allow_cox_debug_trace = TRUE)} or the
+\code{DSVERT_ALLOW_COX_DEBUG_TRACE=true} environment variable.}
+
+\item{verbose}{Logical.}
+
+\item{datasources}{DSI connections. The outcome server holds
+\code{time_var/status_var}. For K>=3, the outcome server and one selected
+fusion server are the DCF parties; other servers contribute encrypted
+additive shares of their uniform person-period covariate frames.}
 }
 \description{
-With \code{analysis_id}, selects the same signed Breslow Cox
-partial-likelihood grid as \code{ds.vertCox()}. With
-\code{formal_analysis_id}, it reads the same already completed
-two-authority-signed formal Cox certificate. Without a selector, this
-historical name fails before any DSI call; the word
-\dQuote{NonDisclosive} is not a current security claim.
-}
-\details{
-The finite-grid route has the same one-row-per-patient, binary-event,
-fixed-time-grid and bounded-numeric-predictor contract as \code{ds.vertCox()};
-it selects only signed beta candidates and has no arbitrary optimizer or
-sampling inference.
-}
-\seealso{
-\code{\link{ds.vertMethodStatus}}
+Convenience wrapper for \code{ds.vertCoxDiscreteNonDisclosive}
+with \code{target = "cox_profile"}. Event times, event indicators, and
+risk-set membership remain local or in Ring127 share domain; the analyst
+receives only the usual slope coefficients and aggregate Newton traces.
 }

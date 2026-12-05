@@ -113,7 +113,7 @@ test_that("GLM setup neither exposes connector errors nor retries a failed phase
     dsVertClient:::.glm_mpc_setup(
       datasources = list(s1 = list(), s2 = list()),
       server_names = c("s1", "s2"), server_list = c("s1", "s2"),
-      non_label_servers = "s1", y_server = "s2", y_var = "y",
+      non_label_servers = character(), y_server = "s2", y_var = "y",
       x_vars = list(s1 = "x", s2 = character()), data_name = "D",
       family = "gaussian", session_id = "setup-no-retry",
       verbose = FALSE, .aggregate = failing_aggregate),

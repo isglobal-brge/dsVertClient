@@ -182,7 +182,7 @@ rows <- lapply(sizes_mib, function(size) {
       as.numeric(value$wall_seconds),
     max_rss_bytes = as.numeric(value$max_rss_bytes),
     baseline_max_rss_bytes = as.numeric(baseline$max_rss_bytes),
-    rss_delta_bytes = as.numeric(value$max_rss_bytes - baseline$max_rss_bytes),
+    rss_change_bytes = as.numeric(value$max_rss_bytes - baseline$max_rss_bytes),
     source_memory_model = "O(payload)", integrity = value$integrity,
     stringsAsFactors = FALSE)
 })

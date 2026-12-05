@@ -2,51 +2,43 @@
 % Please edit documentation in R/ds.vertLMM.k3.R
 \name{ds.vertLMM.k3}
 \alias{ds.vertLMM.k3}
-\title{Signed LMM K>=3 compatibility frontdoor}
+\title{Gaussian mixed models with three or more custodians}
 \usage{
 ds.vertLMM.k3(
   formula,
   data,
   cluster_col,
-  analysis_id = NULL,
-  random_slopes = NULL,
   rho_lo = 0.001,
   rho_hi = 0.999,
-  tol = 1e-04,
-  max_outer = 30L,
-  reml = FALSE,
-  ring = c("ring127", "ring63"),
+  tol = 1e-06,
+  max_outer = 300L,
+  ring = c("ring63", "ring127"),
   verbose = TRUE,
   datasources = NULL
 )
 }
 \arguments{
-\item{formula}{An intercept-only or additive formula matching the signed
-LMM artifact.}
+\item{formula}{Fixed-effects formula over numeric columns.}
 
-\item{data}{Signed protected dataset name or federation.}
+\item{data}{Aligned data-frame name.}
 
-\item{cluster_col}{Cluster column required to match the signed artifact.}
+\item{cluster_col}{Cluster column on the outcome custodian.}
 
-\item{analysis_id}{Custodian-configured signed LMM artifact id.}
+\item{rho_lo, rho_hi}{Compatibility arguments retained for existing callers.}
 
-\item{random_slopes}{Optional exact signed random-slope set.}
+\item{tol}{Variance-optimization tolerance.}
 
-\item{rho_lo, rho_hi, tol, max_outer, ring, verbose}{Retained compatibility
-controls; they do not alter the signed Synopsis estimand.}
+\item{max_outer}{Maximum variance-optimization iterations.}
 
-\item{reml}{Must match the signed fixed-effect artifact profile.}
+\item{ring}{Fixed-point ring used for shared products.}
 
-\item{datasources}{At least three DataSHIELD connections.}
+\item{verbose}{Report progress.}
+
+\item{datasources}{Named DataSHIELD connections.}
 }
 \value{
-A \code{ds.vertLMM} / \code{ds.vertDPLMM} object.
+A fitted mixed model with guarded sufficient statistics.
 }
 \description{
-This historical K>=3 name delegates to the signed LMM Synopsis route,
-including a custodian-signed finite-grid
-ML/REML profile or Gaussian random-slope candidate grid.
-}
-\seealso{
-\code{\link{ds.vertMethodStatus}}
+Gaussian mixed models with three or more custodians
 }

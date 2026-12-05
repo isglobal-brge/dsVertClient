@@ -92,8 +92,7 @@ ds.isPsiAligned <- function(newobj = "DA", datasources = NULL) {
 #' is an upper bound on local input shape.
 #'
 #' This function is privacy-preserving preprocessing, not itself a statistical
-#' release and not a differential-privacy mechanism. Subsequent result methods
-#' remain subject to their own disclosure and DP contracts.
+#' release. Subsequent result methods apply the custodian's disclosure thresholds.
 #'
 #' @examples
 #' \dontrun{

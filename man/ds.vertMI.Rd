@@ -2,88 +2,79 @@
 % Please edit documentation in R/ds.vertMI.R
 \name{ds.vertMI}
 \alias{ds.vertMI}
-\title{Signed categorical multiple-imputation compatibility route}
+\title{Federated multiple imputation with Rubin pooling}
 \usage{
 ds.vertMI(
   formula,
   data = NULL,
   impute_columns = NULL,
   m = 20L,
-  family = c("auto", "binomial", "multinomial"),
-  dependence = c("independent", "star"),
+  family = "gaussian",
   max_iter = 50L,
   tol = 1e-04,
   lambda = 0,
-  intercept_only = "aggregate",
   verbose = TRUE,
   datasources = NULL,
-  seed = NULL
+  seed = 1L,
+  intercept_only = c("aggregate", "error")
 )
 }
 \arguments{
-\item{formula}{An intercept-only categorical response formula exactly of the
-form \code{outcome ~ 1} or \code{cbind(outcome1, outcome2, ...) ~ 1}; with
-\code{dependence = "star"}, it may instead have one untransformed categorical
-conditioning column on the right-hand side.}
+\item{formula}{Model formula.}
 
-\item{data}{Signed protected dataset name or federation.}
+\item{data}{Aligned data-frame name.}
 
-\item{impute_columns}{Must be omitted or exactly match the response columns
-in formula order.}
+\item{impute_columns}{Character vector of column names with
+missingness that should be imputed (on whichever server holds
+them). Per-server column presence is auto-detected.}
 
-\item{m}{Number of deterministic categorical completion draws, from 2 to 100.}
+\item{m}{Number of imputations (default 20).}
 
-\item{family}{One of \code{"auto"}, \code{"binomial"}, or \code{"multinomial"}.
-Multi-response routes require \code{"auto"}; the two-response route derives
-both domains from its signed pair.}
+\item{family}{GLM family.}
 
-\item{dependence}{For three or more intercept-only responses,
-\code{"independent"} keeps the protected marginal completion.
-\code{"star"} requires one signed strict pair for each non-root response with
-the first response and assumes those responses are conditionally independent
-given that root. A formula with a conditioning column requires \code{"star"}
-and one signed strict pair from that column to every response.}
+\item{max_iter}{Inner \code{ds.vertGLM} \code{max_iter}.}
 
-\item{max_iter, tol, lambda, intercept_only, verbose, seed}{Compatibility controls.
-Only \code{lambda = 0}, \code{intercept_only = "aggregate"}, the default
-iteration values, and \code{seed = NULL} are supported.}
+\item{tol}{Convergence tolerance for inner fits.}
 
-\item{datasources}{DataSHIELD connections.}
+\item{lambda}{L2 regularisation for inner fits.}
+
+\item{verbose}{Print progress.}
+
+\item{datasources}{DataSHIELD connection object.}
+
+\item{seed}{RNG seed (default 1L). Each round and variable receives a distinct deterministic seed.}
+
+\item{intercept_only}{Allow local posterior predictive draws, or refuse when no local predictor is available.}
 }
 \value{
-A \code{ds.vertMI} object with DP-projected completed-category probabilities
-and no classical or Rubin sampling inference. A two-response call returns a
-joint categorical-probability completion only when the signed Synopsis
-contains the matching strict-missing contingency artifact. Calls with three or
-more responses return protected marginals by default or an explicitly scoped
-categorical star model. A conditioning-column call returns only the signed
-conditional probability matrices and its conditioning marginal, never joint
-microdata.
+A \code{ds.vertMI} object with fields \code{coefficients},
+\code{covariance} (Rubin total variance T), \code{std_errors},
+\code{within}, \code{between}, \code{fmi} (fraction of missing
+information), \code{m}, \code{family}, \code{fits} (list of the M
+inner \code{ds.glm} fits).
 }
 \description{
-Returns categorical MCAR completions from one signed sticky Synopsis release.
-It accepts either \code{outcome ~ 1} or \code{cbind(outcome1, outcome2, ...)
-~ 1}. For exactly two responses, it requires and post-processes one matching
-strict-missing signed DP contingency table, retaining the released joint
-categorical dependence. Three or more responses complete signed marginals
-independently by default. With \code{dependence = "star"}, they instead use
-signed root-to-response pairs from one vector release to construct a
-conditional categorical star model. With \code{dependence = "star"}, one
-categorical conditioning column may appear on the right-hand side. It never mutates source tables and its
-deterministic completion draws are post-processing of released vectors.
-}
-\details{
-Every response must use a custodian-signed strict-missingness categorical
-marginal. A two-response joint completion instead requires one matching
-strict-missing categorical-pair release. The optional multivariable star model
-requires all root-to-response pairs to come from the same signed vector release
-and assumes conditional independence of non-root responses given the first
-response. A conditioning-column star requires every conditioning-to-response
-pair to come from the same release and assumes conditional independence given
-that categorical column. Arbitrary covariates, chained equations, arbitrary
-joint models, analyst-controlled seeds, standard errors, p-values, and
-Rubin-rule sampling inference are unavailable.
-}
-\seealso{
-\code{\link{ds.vertMethodStatus}}
+Fit a GLM on vertically partitioned DataSHIELD data with
+multiple imputation of missing values. Imputations stay on the
+server holding the missing variable (via
+\code{dsvertImputeColumnDS}); the client only ever sees the
+\eqn{M} pooled coefficient vectors and covariance matrices and
+applies Rubin's rules client-side.
+
+Protocol for each of \eqn{m = 1..M}:
+1. On every server holding a column with missingness, call
+\code{dsvertImputeDatasetDS} with seed \eqn{s_m}. The server
+draws a local imputation using a Bayesian-ridge model
+conditional on the other complete-case columns available on
+that server. Each round assigns a separate working data frame
+with the original column names and unchanged row alignment.
+2. Run \code{\link{ds.vertGLM}} on the imputed data, collect
+\code{beta_m} and \code{Cov(beta_m)}.
+3. Client accumulates \eqn{(\beta_m, \mathrm{Cov}_m)}.
+
+Rubin's pooling rules are applied client-side:
+\deqn{\bar\beta = \frac{1}{M}\sum_m \beta_m}
+\deqn{W = \frac{1}{M}\sum_m \mathrm{Cov}_m}
+\deqn{B = \frac{1}{M-1} \sum_m (\beta_m-\bar\beta)(\beta_m-\bar\beta)^T}
+\deqn{T = W + (1 + 1/M) B}
 }
