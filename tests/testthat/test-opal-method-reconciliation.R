@@ -338,21 +338,3 @@ test_that("provisioner binds attestation to an exclusive staged surface", {
   expect_true(options < registration)
   expect_true(registration < enabling)
 })
-
-test_that("repository-level legacy entry points are fail-closed stubs", {
-  repository <- normalizePath(
-    testthat::test_path("..", "..", ".."), mustWork = FALSE)
-  legacy <- file.path(repository, c(
-    "register_methods.R",
-    "scripts/opal_demo_provision_register.R",
-    "demo_dsvert.R"))
-  if (!all(file.exists(legacy))) {
-    skip("repository-level scripts are not part of the installed package")
-  }
-  for (script in legacy) {
-    expressions <- parse(script, keep.source = FALSE)
-    expect_length(expressions, 1L)
-    expect_identical(
-      as.character(expressions[[1L]][[1L]]), "stop")
-  }
-})

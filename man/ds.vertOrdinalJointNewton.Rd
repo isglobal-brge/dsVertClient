@@ -30,7 +30,7 @@ ds.vertOrdinalJointNewton(
 
 \item{max_outer}{Outer Newton iterations.}
 
-\item{tol}{Convergence tolerance on \eqn{\|\Increment (\beta, \theta)\|_\infty}.}
+\item{tol}{Convergence tolerance on \eqn{\|\mathrm{change} (\beta, \theta)\|_\infty}.}
 
 \item{warm_max_iter}{Optional maximum iterations for each internal
 binomial warm-start GLM.}

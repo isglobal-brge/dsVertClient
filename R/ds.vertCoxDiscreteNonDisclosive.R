@@ -323,7 +323,6 @@ ds.vertCoxDiscreteNonDisclosive <- function(formula,
                     mask_output_key  = mask_share_key,
                     y_output_key     = y_share_key,
                     target_pk        = .to_b64url(transport_pks[[nl_name]]),
-                    debug            = isTRUE(debug_trace),
                     session_id       = session_id))
   } else {
     share_res <- .dsvert_aggregate_strict(
@@ -336,7 +335,6 @@ ds.vertCoxDiscreteNonDisclosive <- function(formula,
                     y_output_key     = y_share_key,
                     target_pk        = .to_b64url(transport_pks[[nl_name]]),
                     max_event_times  = as.numeric(max_event_times),
-                    debug            = isTRUE(debug_trace),
                     session_id       = session_id))
   }
   if (is.list(share_res) && length(share_res) == 1L)
@@ -1089,8 +1087,7 @@ ds.vertCoxDiscreteNonDisclosive <- function(formula,
           }
         }
       }
-      debug_bin_summary <- list(y_by_bin = y_by_bin, m_by_bin = m_by_bin,
-                                share_mask_debug = share_res$debug)
+      debug_bin_summary <- list(y_by_bin = y_by_bin, m_by_bin = m_by_bin)
     }
 
     if (iter >= as.integer(max_iter)) {

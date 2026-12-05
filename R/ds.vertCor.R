@@ -9,6 +9,16 @@
 #' @export
 ds.vertCor <- function(data_name, variables = NULL,
                        verbose = TRUE, datasources = NULL) {
+  if (!is.character(data_name) || length(data_name) != 1L ||
+      is.na(data_name) || !nzchar(data_name))
+    stop("data_name must be a single character string", call. = FALSE)
+  if (!is.null(variables) && !is.character(variables) && !is.list(variables))
+    stop("variables must be a named list or a character vector", call. = FALSE)
+  if (is.list(variables)) {
+    if (is.null(names(variables)) || any(!nzchar(names(variables))))
+      stop("variables must be a named list", call. = FALSE)
+    if (length(variables) < 2L) stop("At least 2 servers required", call. = FALSE)
+  }
   if (is.null(datasources)) datasources <- DSI::datashield.connections_find()
 
   # Auto-detect: if variables is NULL or a character vector, query servers
@@ -32,13 +42,7 @@ ds.vertCor <- function(data_name, variables = NULL,
   if (length(variables) < 2)
     stop("At least 2 servers required", call. = FALSE)
 
-  session_id <- local({
-    hex <- sample(c(0:9, letters[1:6]), 32, replace = TRUE)
-    hex[13] <- "4"; hex[17] <- sample(c("8","9","a","b"), 1)
-    paste0(paste(hex[1:8],collapse=""),"-",paste(hex[9:12],collapse=""),"-",
-           paste(hex[13:16],collapse=""),"-",paste(hex[17:20],collapse=""),"-",
-           paste(hex[21:32],collapse=""))
-  })
+  session_id <- .dsvert_uuid4()
 
   server_names <- names(datasources)
   server_list <- names(variables)

@@ -132,6 +132,10 @@
     transport_ready = FALSE,
     destination_fresh = FALSE) {
   n_int <- as.integer(n)
+  shift <- .dsvert_public_scalar_shift(scalar_fp)
+  if (!is.null(shift)) return(.ring127_public_shift(in_key, output_key, shift, n_int,
+    datasources, server_list, server_names, session_id, .dsAgg, transport_ready))
+
   tag <- .ring127_invocation_tag()
   constant_key <- paste0("__r127_exact_public_", tag)
   .ring127_local_fanout(

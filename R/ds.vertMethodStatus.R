@@ -11,9 +11,3 @@ ds.vertMethodStatus <- function(method = NULL) {
   if (!is.null(method)) result <- result[result$method %in% method, , drop = FALSE]
   result
 }
-
-#' @export
-print.ds.vertMethodStatus <- function(x, ...) {
-  print.data.frame(as.data.frame(x), ...)
-  invisible(x)
-}

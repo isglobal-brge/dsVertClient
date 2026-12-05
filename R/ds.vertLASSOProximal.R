@@ -3,7 +3,7 @@
 #'   already exposed by \code{ds.vertGLM} (beta, covariance / Hessian, n),
 #'   without adding any MPC round beyond the unpenalised fit.
 #'
-#'   Normal equations: para Gaussian \eqn{y = X\beta + \varresidual_draw} el
+#'   Normal equations: para Gaussian \eqn{y = X\beta + e} el
 #'   minimizador LASSO es
 #'     \deqn{\beta^* = \arg\min_{\beta} \tfrac{1}{2n} \|y - X\beta\|^2 + \lambda \|\beta\|_1.}
 #'   El gradiente de la parte cuadratica es

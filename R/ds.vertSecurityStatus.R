@@ -7,9 +7,3 @@ ds.vertSecurityStatus <- function(datasources = NULL) {
   .dsvert_aggregate_strict(datasources, call(name = "dsvertSecurityProfileDS"),
     operation = "server disclosure settings")
 }
-
-#' @export
-print.ds.vertSecurityStatus <- function(x, ...) {
-  print(unclass(x), ...)
-  invisible(x)
-}
