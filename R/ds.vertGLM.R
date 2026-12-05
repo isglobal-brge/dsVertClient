@@ -362,6 +362,11 @@ ds.vertGLM <- function(formula, data = NULL, x_vars = NULL, y_server = NULL,
     effective_binomial_sigmoid_intervals <- 100L
   }
 
+  if (!is.null(x_vars) && !is.character(x_vars) && !is.list(x_vars))
+    stop("x_vars must be a named list or a character vector", call. = FALSE)
+  if (is.list(x_vars) && (is.null(names(x_vars)) || any(!nzchar(names(x_vars)))))
+    stop("x_vars must be a named list mapping server names to variable vectors", call. = FALSE)
+
   if (is.null(datasources))
     datasources <- DSI::datashield.connections_find()
   if (length(datasources) == 0)

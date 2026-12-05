@@ -808,7 +808,7 @@
 #' @param levels_ordered Character vector of ordered levels (low -> high).
 #' @param cumulative_template e.g. \code{"\%s_leq"} for Y <= k indicator.
 #' @param max_outer Outer Newton iterations.
-#' @param tol Convergence tolerance on \eqn{\|\Increment (\beta, \theta)\|_\infty}.
+#' @param tol Convergence tolerance on \eqn{\|\mathrm{change} (\beta, \theta)\|_\infty}.
 #' @param warm_max_iter Optional maximum iterations for each internal
 #'   binomial warm-start GLM.
 #' @param warm_tol Optional tolerance for each internal binomial warm-start
