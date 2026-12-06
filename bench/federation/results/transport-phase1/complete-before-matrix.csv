@@ -1,0 +1,2 @@
+family,n,p,servers,status,seconds,cap_seconds,ds_cycles,ds_site_calls,ds_request_upper_bytes,ds_response_r_serialized_bytes,worker_request_bytes,worker_response_bytes,last_event
+gaussian,1000,5,2,1,291.706,900,570.0,704.0,139314099.0,139869399.0,149889928.0,146760070.0,datashield/mpcGcDS/end

@@ -1,0 +1,6 @@
+measurement,family,n,p,servers,elapsed,status,converged,coefficient_error,se_error,tolerance
+smoke-before,gaussian,24,2,2,13.609,ok,TRUE,1.34467155136347e-08,1.92617380379012e-10,1e-06
+smoke-after,gaussian,24,2,2,16.631,ok,TRUE,1.22750101368141e-08,1.94797858399376e-10,1e-06
+complete-before,gaussian,1000,5,2,288.469,"The protected Gaussian/GLS normal equations is not identifiable: its information matrix is not positive definite. No ridge, Firth, or pseudoinverse fallback was applied.",FALSE,NA,NA,1e-06
+complete-after,gaussian,1000,5,2,242.692,ok,TRUE,2.79567702321515e-09,2.17972515037523e-11,1e-06
+complete-after-three,gaussian,96,3,3,50.741,ok,TRUE,2.62284194391116e-07,5.19900528184181e-09,1e-06
