@@ -38,6 +38,8 @@
 #' @param lambda_i Numeric vector of length n_clusters.
 #' @param transport_pks Named list of public keys per server.
 #' @param session_id Active MPC session (cluster IDs stored within).
+#' @param resident Logical. Use resident Gram shares when subsequent consumers
+#'   in this session support handles.
 #' @return list(coefficients, XtX, Xty, yty, n)
 #' @keywords internal
 .ds_vertLMM_closed_form <- function(conns, server_names, y_srv, peer_srv,
@@ -47,7 +49,7 @@
                                      share_scale = 1.0,
                                      column_scales = NULL,
                                      standardize = FALSE,
-                                     ring = "ring63") {
+                                     ring = "ring63", resident = FALSE) {
   # Task #121 LMM Ring127 migration: when ring=="ring127", Beaver
   # element-wise products use fracBits=50 (Uint128 shares) -- a ~2^30
   # reduction in per-op truncation rounding error vs Ring63 fracBits=20. All
@@ -109,7 +111,7 @@
          session_id = session_id,
          share_scale = sc,
          standardize = std_flag,
-         ring = ring_tag),
+         ring = ring_tag, resident = isTRUE(resident)),
     call(name = "dsvertLMMLocalGramDS",
          data_name = data,
          columns = as.character(x_peer),
@@ -120,7 +122,7 @@
          session_id = session_id,
          share_scale = sc,
          standardize = std_flag,
-         ring = ring_tag)), c(y_srv, peer_srv))
+         ring = ring_tag, resident = isTRUE(resident))), c(y_srv, peer_srv))
   gram_results <- .dsvert_fanout_by_site(
     gram_conns, gram_expressions, operation = "LMM local Gram preparation")
   local_y <- gram_results[[y_srv]]
