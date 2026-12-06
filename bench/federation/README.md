@@ -17,6 +17,11 @@ Phase, primitive, worker and DataSHIELD times overlap and must not be added.
 Instrumentation adds overhead; compare runs with the same instrumentation.
 No expression, record, private share, key or handle is logged.
 
+Run `python3 bench/federation/summarize.py /persistent/results/before` to produce
+`phases.csv` and `commands.csv`. A phase without an end event has `complete=False`;
+its observed duration is a lower bound. Command durations include only returned
+calls, and pending calls are counted separately. Nested times overlap.
+
 Example: `python3 bench/federation/matrix.py --output /persistent/results/before
 --rscript /path/to/Rscript --library /path/to/library --binary /path/to/dsvert-mpc
 --seconds 1200`. New evidence must use a new output directory.
