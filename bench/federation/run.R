@@ -10,6 +10,11 @@ library(DSI)
 library(DSLite)
 library(dsVertClient)
 source("bench/federation/fixture.R")
+metric <- function(...) invisible(NULL)
+if (nzchar(Sys.getenv("DSVERT_BENCH_METRICS"))) {
+  source("bench/federation/metrics.R")
+  metric <- benchmark_metrics(Sys.getenv("DSVERT_BENCH_METRICS"))
+}
 set.seed(42001)
 X <- matrix(rnorm(n * p, sd = .3), n, p,
             dimnames = list(NULL, paste0("x", seq_len(p))))
@@ -35,18 +40,22 @@ phases <- list(); fit <- NULL; status <- "ok"
 t0 <- proc.time()[[3L]]
 tryCatch({
   t <- proc.time()[[3L]]
+  metric("phase", "alignment", "start")
   dsVertClient::ds.psiAlign("D", "id", "DA", datasources = conns)
   phases$alignment <- proc.time()[[3L]] - t
+  metric("phase", "alignment", "end", phases$alignment)
   t <- proc.time()[[3L]]
+  metric("phase", "fit", "start")
   fit <- dsVertClient::ds.vertGLM(reformulate(colnames(X), response = "y"), data = "DA", family = family,
     x_vars = lapply(parts, function(frame) intersect(names(frame), colnames(X))),
     y_server = "A", tol = 1e-6, lambda = 0, max_iter = 100L,
     verbose = TRUE, datasources = conns)
   phases$fit <- proc.time()[[3L]] - t
+  metric("phase", "fit", "end", phases$fit)
 }, error = function(e) status <<- conditionMessage(e))
 elapsed <- proc.time()[[3L]] - t0
 try(DSI::datashield.logout(conns), silent = TRUE)
-row <- data.frame(family, n, p, elapsed, status,
+row <- data.frame(family, n, p, servers = length(conns), elapsed, status,
   converged = if (is.null(fit)) FALSE else isTRUE(fit$converged),
   coefficient_error = if (is.null(fit)) NA_real_ else max(abs(coef(fit) - coef(reference))),
   se_error = if (is.null(fit)) NA_real_ else max(abs(fit$std_errors - sqrt(diag(vcov(reference))))))
