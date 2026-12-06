@@ -114,20 +114,20 @@
   # === INPUT-SHARING PREAMBLE ===
   if (verbose) message("  [Input Sharing] Generating additive secret shares (2 servers)...")
   t0_share <- proc.time()[[3]]
-  share_results <- list()
-  for (server in server_list) {
-    ci <- which(server_names == server)
+  phase <- function(request) {
+    calls <- stats::setNames(lapply(server_list, request), server_list)
+    .dsAgg(datasources[match(server_list, server_names)], calls)
+  }
+  share_results <- phase(function(server) {
     peer <- setdiff(server_list, server)
     peer_pk_safe <- .to_b64url(transport_pks[[peer]])
     srv_x <- x_vars[[server]]; if (length(srv_x) == 0) srv_x <- NULL
-    r <- .dsAgg(datasources[ci], call(name = "k2ShareInputDS",
+    call(name = "k2ShareInputDS",
       data_name = std_data, x_vars = srv_x,
       y_var = if (server == coordinator) y_var else NULL,
       peer_pk = peer_pk_safe, session_id = session_id,
-      ring = ring))
-    if (is.list(r) && length(r) == 1) r <- r[[1]]
-    share_results[[server]] <- r
-  }
+      ring = ring)
+  })
   for (server in server_list) {
     peer <- setdiff(server_list, server)
     peer_ci <- which(server_names == peer)
@@ -137,13 +137,12 @@
       .sendBlob(share_results[[server]]$encrypted_y_share,
                 share_results[[server]]$encrypted_y_transfer, peer_ci)
   }
-  for (server in server_list) {
-    ci <- which(server_names == server)
+  phase(function(server) {
     peer <- setdiff(server_list, server)
-    .dsAgg(datasources[ci], call(name = "k2ReceiveShareDS",
+    call(name = "k2ReceiveShareDS",
       peer_p = as.integer(length(x_vars[[peer]])), peer_name = peer,
-      session_id = session_id))
-  }
+      session_id = session_id)
+  })
   if (verbose) message(sprintf("  [Input Sharing] Complete: p_coord=%d, p_nl=%d (%.1fs)",
                                  p_coord, p_nl, proc.time()[[3]] - t0_share))
 
@@ -224,22 +223,18 @@
     .dsvert_numeric_assert_eta_bound(beta, intercept, numeric_certificate)
     beta_coord_slice <- if (p_coord > 0L) unname(beta[seq_len(p_coord)]) else numeric(0)
     beta_nl_slice <- if (p_total > p_coord) unname(beta[(p_coord + 1L):p_total]) else numeric(0)
-    for (server in server_list) {
-      ci <- which(server_names == server)
+    phase(function(server) {
       is_coord <- (server == coordinator)
-      .dsAgg(datasources[ci], call(name = "k2ComputeEtaShareDS",
+      call(name = "k2ComputeEtaShareDS",
         beta_coord = beta_coord_slice, beta_nl = beta_nl_slice,
         intercept = if (is_coord) intercept else 0.0,
-        is_coordinator = is_coord, session_id = session_id))
-    }
+        is_coordinator = is_coord, session_id = session_id)
+    })
 
     # === Step 2: Link function ===
     if (is_gaussian) {
       # Identity link: mu = eta (copy eta share to mu share)
-      for (server in server_list) {
-        ci <- which(server_names == server)
-        .dsAgg(datasources[ci], call(name = "k2IdentityLinkDS", session_id = session_id))
-      }
+      phase(function(server) call(name = "k2IdentityLinkDS", session_id = session_id))
     } else {
       # F1: fresh DCF mask (fresh r) for this link evaluation — prevents the
       # client from differencing masked eta across iterations / SE perturbations.
@@ -289,29 +284,21 @@
       ring = ring,
       .dsAgg = .dsAgg,
       .sendBlob = .sendBlob)
-    r1_results <- list()
-    for (server in server_list) {
-      ci <- which(server_names == server)
+    r1_results <- phase(function(server) {
       peer <- setdiff(server_list, server)
-      r <- .dsAgg(datasources[ci], call(name = "k2GradientR1DS",
-        peer_pk = transport_pks[[peer]], session_id = session_id))
-      if (is.list(r) && length(r) == 1) r <- r[[1]]
-      r1_results[[server]] <- r
-    }
+      call(name = "k2GradientR1DS",
+        peer_pk = transport_pks[[peer]], session_id = session_id)
+    })
     .sendBlob(r1_results[[coordinator]]$encrypted_r1,
               r1_results[[coordinator]]$encrypted_r1_transfer, nl_conn)
     .sendBlob(r1_results[[nl]]$encrypted_r1,
               r1_results[[nl]]$encrypted_r1_transfer, coordinator_conn)
-    grad_results <- list()
-    for (server in server_list) {
-      ci <- which(server_names == server)
+    grad_results <- phase(function(server) {
       is_coord <- (server == coordinator)
-      r <- .dsAgg(datasources[ci], call(name = "k2GradientR2DS",
+      call(name = "k2GradientR2DS",
         party_id = if(is_coord) 0L else 1L,
-        peer_name = setdiff(server_list, server), session_id = session_id))
-      if (is.list(r) && length(r) == 1) r <- r[[1]]
-      grad_results[[server]] <- r
-    }
+        peer_name = setdiff(server_list, server), session_id = session_id)
+    })
 
     # === Step 4: Aggregate gradient + L-BFGS update ===
     grad_fp_coord <- grad_results[[coordinator]]$gradient_fp
