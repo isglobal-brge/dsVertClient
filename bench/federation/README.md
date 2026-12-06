@@ -1,0 +1,25 @@
+The fixtures use real registered DSLite methods and the Go protocol, with
+independent custodian keys. `matrix.py` runs the requested GLM shapes sequentially
+and kills each process group at the configured wall-clock cap (at most 1,440 s).
+Set `--rscript`, `--library` and `--binary` to an isolated installation to freeze
+the measured revision. Run from the dsVertClient checkout.
+
+`events.csv` is flushed after every event, including starts. `matrix.csv` records
+timeouts as status 124, not completed fits. `run.R` additionally records actual
+convergence and joined-R coefficient/SE errors for completed fits. A pending
+primitive at the deadline is not a measured complete primitive duration.
+
+Worker byte counts are exact framed R/Go request and response lengths. DSLite
+does not have HTTP wire bytes: the DataSHIELD request counter is the existing
+conservative expression-size bound; replies count their R serialized size.
+Cycles count fan-out invocations and site calls count individual submissions.
+Phase, primitive, worker and DataSHIELD times overlap and must not be added.
+Instrumentation adds overhead; compare runs with the same instrumentation.
+No expression, record, private share, key or handle is logged.
+
+Example: `python3 bench/federation/matrix.py --output /persistent/results/before
+--rscript /path/to/Rscript --library /path/to/library --binary /path/to/dsvert-mpc
+--seconds 1200`. New evidence must use a new output directory.
+
+Real Opal/Rock measurements require a provisioned deployment and its administrator
+connection configuration. These local fixtures do not establish network timings.
