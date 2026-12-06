@@ -1,0 +1,5 @@
+measurement,family,n,p,servers,elapsed,status,converged,coefficient_error,se_error,tolerance
+resident-initial-failure,gaussian,24,2,2,19.975,DataSHIELD transport failed during 'LMM k2IknpBaseReceiverSetupDS'; partial or invalid site results were rejected.,FALSE,NA,NA,1e-06
+resident-small,gaussian,24,2,2,30.485,ok,TRUE,1.27287283109567e-08,1.87051013567086e-10,1e-06
+resident-large,gaussian,1000,5,2,178.126,ok,TRUE,2.7692449167116e-09,2.48552914361433e-11,1e-06
+resident-three,gaussian,96,3,3,48.279,ok,TRUE,1.91785714309667e-07,5.71822617034812e-09,1e-06

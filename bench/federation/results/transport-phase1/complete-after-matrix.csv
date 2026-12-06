@@ -1,0 +1,2 @@
+family,n,p,servers,status,seconds,cap_seconds,ds_cycles,ds_site_calls,ds_request_upper_bytes,ds_response_r_serialized_bytes,worker_request_bytes,worker_response_bytes,last_event
+gaussian,1000,5,2,0,245.053,900,568.0,700.0,139311987.0,139869461.0,112928785.0,110289158.0,phase/fit/end

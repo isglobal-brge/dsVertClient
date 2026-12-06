@@ -1,0 +1,5 @@
+"n","p","iterations","resident","elapsed","identical_bits"
+1000,5,20,TRUE,0.564,TRUE
+1000,20,20,TRUE,0.705,TRUE
+10000,5,20,TRUE,1.169,TRUE
+10000,20,20,TRUE,4.072,TRUE

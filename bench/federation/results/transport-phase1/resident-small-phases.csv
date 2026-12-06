@@ -1,0 +1,3 @@
+family,n,p,servers,phase,complete,observed_seconds,process_status,ds_cycles,ds_site_calls,worker_request_bytes,worker_response_bytes,ds_request_upper_bytes,ds_response_r_serialized_bytes
+gaussian,24,2,2,alignment,True,15.85,0,42.0,66.0,176888.0,72474.0,3864920.0,4520568.0
+gaussian,24,2,2,fit,True,14.631,0,103.0,117.0,619957.0,668865.0,2167383.0,2868534.0

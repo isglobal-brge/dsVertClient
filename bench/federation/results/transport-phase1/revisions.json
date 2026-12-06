@@ -1,0 +1,52 @@
+{
+  "baseline": {
+    "server": "85aa1b0",
+    "client": "437e8c3",
+    "binary_sha256": "200f851d370f3d14616d3f7bed43d7b163e24fd89098fd66b9ded383b98cd991"
+  },
+  "after": {
+    "server": "e4d69abdb47fe50dd88ae1c5e07d6580beebfe81",
+    "client": "9f60502d64247b3ddc4c47c1b6bf250ba92eaf91",
+    "binary_sha256": "4191fe72adb4b8386609f1c88f9be84d9f140823ba3b8eb2916465d570ce791e",
+    "server_source_with_final_tests": "33181ec",
+    "client_installed_R_revision": "98f4454",
+    "harness_revision": "6c5da70"
+  },
+  "matrix": {
+    "families": [
+      "gaussian",
+      "binomial",
+      "poisson"
+    ],
+    "n": [
+      1000,
+      10000
+    ],
+    "p": [
+      5,
+      20
+    ],
+    "servers": [
+      2,
+      3
+    ],
+    "seed": 42001,
+    "cap_seconds": 120,
+    "fixture": "DSLite strict with independently provisioned signing identities",
+    "network_bytes_measured": false
+  },
+  "toolchain": {
+    "R": "4.4.3",
+    "Go": "1.26.4"
+  },
+  "resident_checkpoint": {
+    "server": "1455bd7",
+    "client": "162646e",
+    "binary_sha256": "b93f41474fe6f25f86cf808c916ceebf884a185dbbe6f7b2484960e934c4a331",
+    "notes": "Final status/evidence commits do not change executable code; initial failure predates empty-object fix 1455bd7."
+  },
+  "packed_strings": {
+    "server": "de0a872",
+    "notes": "Synthetic codec only; three repeats."
+  }
+}

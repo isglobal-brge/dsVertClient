@@ -12,7 +12,9 @@ primitive at the deadline is not a measured complete primitive duration.
 Worker byte counts are exact framed R/Go request and response lengths. DSLite
 does not have HTTP wire bytes: the DataSHIELD request counter is the existing
 conservative expression-size bound; replies count their R serialized size.
-Cycles count fan-out invocations and site calls count individual submissions.
+Cycles count aggregate fan-out invocations and site calls count individual
+aggregate submissions. Assignment, login and logout calls are outside these
+counters; alignment time includes its final assignment.
 Phase, primitive, worker and DataSHIELD times overlap and must not be added.
 Instrumentation adds overhead; compare runs with the same instrumentation.
 No expression, record, private share, key or handle is logged.
