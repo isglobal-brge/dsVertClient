@@ -22,8 +22,7 @@ Design references: [release contract](SECURITY.md),
 [sanitized evidence](bench/federation/results/transport-phase1/README.md), and
 `inst/dsvert-mpc/SESSION_TRANSPORT.md`, `inst/docs/release-rules.md` and
 `CLAUSE5_ARITHMETIC_GROUPED.md` in the matching dsVert repository.
-The full workspace report is `/workspace/dsvert-perf/astra-report-3.md`;
-raw check logs are under `/workspace/dsvert-perf/astra/results-3`.
+The full implementation report and raw check logs are kept with the maintainers (not in the repository).
 
 ## Verification and measurements
 
@@ -42,8 +41,7 @@ Both full R suites have zero failures, errors, warnings or skips. An initial
 status-document wording failure was corrected without changing the source-hygiene
 guard, then the full server suite was repeated successfully. Check notes concern
 submission/development metadata, server installed size, clock verification and
-optional V8 math rendering. Raw final logs: `results-3/pause-go-test.log`,
-`pause-go-vet.log`, `pause-server-final`, `pause-suites` (client), and `pause-check`.
+optional V8 math rendering. Raw final logs are kept with the maintainers.
 Every R test chunk is capped at 1,200 seconds; each package check at 1,440 seconds.
 
 R 4.4.3 and Go 1.26.4 were used. All timings are from a shared machine.
