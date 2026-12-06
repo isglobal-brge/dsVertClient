@@ -68,7 +68,7 @@
     call(name = "k2SeedSingleClusterDS", data_name = data, session_id = session_id))
   normal <- .ds_vertLMM_closed_form(conns, parties, owner, peer, data, y,
     mapping[[owner]], mapping[[peer]], 0, pks, session_id,
-    share_scale = 1, standardize = FALSE, ring = paste0("ring", ring))
+    share_scale = 1, standardize = FALSE, ring = paste0("ring", ring), resident = FALSE)
   group <- .dsvert_aggregate_strict(conns[owner], call(name = "dsvertGroupDesignShareDS",
     data_name = data, cluster_col = cluster_col, z_columns = random_slopes,
     peer_pk = pks[[peer]], session_id = session_id, ring = ring))[[1L]]
@@ -107,7 +107,7 @@
       source_session_id = source_session_id))
   .ds_vertLMM_closed_form(conns, parties, owner, peer, data, response,
     mapping[[owner]], mapping[[peer]], 0, keys, session_id,
-    share_scale = 1, standardize = FALSE, ring = paste0("ring", ring))
+    share_scale = 1, standardize = FALSE, ring = paste0("ring", ring), resident = TRUE)
 }
 
 .dsvert_grouped_normal_statistics_many <- function(formula, data, cluster_col,

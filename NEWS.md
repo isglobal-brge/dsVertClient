@@ -1,5 +1,9 @@
 # dsVertClient 1.4.2.9002 (development; migration in progress)
 
+- Use resident Gram shares for Gaussian normal equations and independent Gram
+  pair sessions. Grouped-model sessions retain their existing representation
+  until their subsequent shared-product consumers support handles.
+
 - Batch independent two-party GLM input, predictor and gradient phases through
   the asynchronous DSI fan-out wrapper.
 - Add bounded federation matrix instrumentation with persistent phase, byte

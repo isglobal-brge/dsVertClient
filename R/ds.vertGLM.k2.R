@@ -658,7 +658,8 @@
     x_ysrv = x_vars[[coordinator]], x_peer = x_vars[[nl]],
     lambda_i = 0.0, transport_pks = transport_pks,
     session_id = session_id, verbose = verbose,
-    share_scale = 8.0, standardize = FALSE, ring = paste0("ring", as.integer(ring)))
+    share_scale = 8.0, standardize = FALSE, ring = paste0("ring", as.integer(ring)),
+    resident = TRUE)
   nm <- names(cf$coefficients)
   int_std <- as.numeric(cf$coefficients[["(Intercept)"]])
   betas <- list()

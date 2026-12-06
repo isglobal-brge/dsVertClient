@@ -20,7 +20,8 @@
   share_scale = 1,
   column_scales = NULL,
   standardize = FALSE,
-  ring = "ring63"
+  ring = "ring63",
+  resident = FALSE
 )
 }
 \arguments{
@@ -42,6 +43,9 @@ server (after formula parsing).}
 \item{transport_pks}{Named list of public keys per server.}
 
 \item{session_id}{Active MPC session (cluster IDs stored within).}
+
+\item{resident}{Logical. Use resident Gram shares when subsequent consumers
+in this session support handles.}
 }
 \value{
 list(coefficients, XtX, Xty, yty, n)
