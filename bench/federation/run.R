@@ -55,10 +55,17 @@ tryCatch({
 }, error = function(e) status <<- conditionMessage(e))
 elapsed <- proc.time()[[3L]] - t0
 try(DSI::datashield.logout(conns), silent = TRUE)
+comparison_error <- function(observed, expected) {
+  # Three owners can produce a different canonical column order from joined R.
+  # Matching lengths alone is insufficient to establish coefficient parity.
+  if (is.null(names(observed)) || anyDuplicated(names(observed)) ||
+      !setequal(names(observed), names(expected))) return(Inf)
+  max(abs(observed[names(expected)] - expected))
+}
 row <- data.frame(family, n, p, servers = length(conns), elapsed, status,
   converged = if (is.null(fit)) FALSE else isTRUE(fit$converged),
-  coefficient_error = if (is.null(fit)) NA_real_ else max(abs(coef(fit) - coef(reference))),
-  se_error = if (is.null(fit)) NA_real_ else max(abs(fit$std_errors - sqrt(diag(vcov(reference))))))
+  coefficient_error = if (is.null(fit)) NA_real_ else comparison_error(coef(fit), coef(reference)),
+  se_error = if (is.null(fit)) NA_real_ else comparison_error(fit$std_errors, sqrt(diag(vcov(reference)))))
 row <- validate_comparison(row, if(family=="binomial") 1e-4 else 1e-6, TRUE)
 status <- row$status
 write.csv(row, paste0(prefix, ".csv"), row.names = FALSE)
