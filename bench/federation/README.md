@@ -23,3 +23,9 @@ Example: `python3 bench/federation/matrix.py --output /persistent/results/before
 
 Real Opal/Rock measurements require a provisioned deployment and its administrator
 connection configuration. These local fixtures do not establish network timings.
+
+`worker.R OUTPUT plain|resident` measures 20 local Ring127 additions at each
+matrix shape and checks the final aggregate bits against an independent direct
+conversion. Run it with the same `R_LIBS` and `DSVERT_MPC_BINARY` settings as the
+federation fixtures. It isolates local transport overhead; it is not evidence of
+complete family parity or a federation speedup.

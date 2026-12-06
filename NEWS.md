@@ -1,5 +1,9 @@
 # dsVertClient 1.4.2.9002 (development; migration in progress)
 
+- Batch independent two-party GLM input, predictor and gradient phases through
+  the asynchronous DSI fan-out wrapper.
+- Add bounded federation matrix instrumentation with persistent phase, byte
+  and DataSHIELD cycle events, including externally interrupted runs.
 - Use dsBase disclosure settings for aggregate releases: `nfilter.tab`,
   `nfilter.glm`, `nfilter.subset` and their `default.nfilter.*` fallbacks.
 - The former statistical-protection options no longer exist. Historical
