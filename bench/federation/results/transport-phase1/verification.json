@@ -1,0 +1,65 @@
+{
+  "toolchain": {
+    "R": "4.4.3",
+    "Go": "1.26.4"
+  },
+  "implementation": {
+    "server": "1455bd7",
+    "client": "162646e"
+  },
+  "checks": [
+    {
+      "check": "go-test",
+      "exit": 0,
+      "seconds": 121.893
+    },
+    {
+      "check": "go-vet",
+      "exit": 0,
+      "seconds": 1.242
+    },
+    {
+      "check": "as-cran",
+      "exit": 0,
+      "seconds": 700.862
+    }
+  ],
+  "initial_suite_retry": {
+    "reason": "STATUS wording matched the retired-vocabulary guard; wording corrected, guard unchanged, full server suite repeated",
+    "initial_failed_chunk": "dsVert-8"
+  },
+  "R_suites": {
+    "dsVert": {
+      "cases": 314,
+      "assertions": 3328,
+      "failed": 0,
+      "warnings": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 141.2
+    },
+    "dsVertClient": {
+      "cases": 341,
+      "assertions": 3309,
+      "failed": 0,
+      "warnings": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 87.8
+    }
+  },
+  "as_cran": {
+    "dsVert": {
+      "status": "4 NOTEs",
+      "errors": 0,
+      "warnings": 0,
+      "build_and_check_seconds": 360.1
+    },
+    "dsVertClient": {
+      "status": "3 NOTEs",
+      "errors": 0,
+      "warnings": 0,
+      "build_and_check_seconds": 340.6
+    }
+  }
+}
