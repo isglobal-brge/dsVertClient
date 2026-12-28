@@ -1,16 +1,29 @@
 #' Fit a Gaussian model through the protected cross-sum core
+#' @importFrom stats coef confint nobs vcov
 #' @export
 ds.vert.glm <- function(formula, data=NULL, family=stats::gaussian(),
                         weights=NULL, subset=NULL, na.action=NULL, offset=NULL,
                         control=list(), datasources=NULL, ...) {
   if(is.character(family))family<-get(family,asNamespace("stats"))()
   if(is.function(family))family<-family()
+  if(length(list(...)))stop("Unknown model argument",call.=FALSE)
+  if(identical(family$family,"poisson")&&identical(family$link,"log")) {
+    out<-.vert_poisson(formula,data,weights,subset,offset,control,datasources)
+    out$call<-match.call();return(out)
+  }
+  if(identical(family$family,"binomial")&&identical(family$link,"logit")) {
+    out<-.vert_binomial(formula,data,weights,subset,offset,control,datasources)
+    out$call<-match.call();return(out)
+  }
   if(!identical(family$family,"gaussian")||!identical(family$link,"identity"))
     stop("This staged producer currently supports the Gaussian identity family",call.=FALSE)
-  if(length(list(...)))stop("Unknown model argument",call.=FALSE)
   fraction<-36L
+  traffic<-list(keys=0,inputs=0,replies=0,relay_legs=0)
   repeat {
     value<-.vert_protected_moments(formula,data,datasources,subset,fraction,weights,offset)
+    used<-attr(value$moments,"traffic")
+    for(name in names(traffic))traffic[[name]]<-traffic[[name]]+used[[name]]
+    fraction<-attr(value$moments,"fraction")
     terms<-value$recipe$terms;columns<-vapply(value$columns,`[[`,character(1),"name")
     if(attr(terms,"response")!=1L)stop("Supply a response in the formula",call.=FALSE)
     fit<-.vert_gaussian(value$moments,columns[1],columns[-1],attr(terms,"intercept")==1L)
@@ -21,9 +34,10 @@ ds.vert.glm <- function(formula, data=NULL, family=stats::gaussian(),
     message("Increasing protected accumulation precision to meet the numerical error budget.")
   }
   fit$quantization.error<-error
+  fit$error.scope<-"Protected quantization; local floating point is not fully certified"
   fit$family<-family;fit$call<-match.call();fit$terms<-terms;fit$formula<-value$recipe$formula
   fit$moments<-value$moments;fit$response<-columns[1];fit$predictors<-columns[-1]
-  fit$intercept<-attr(terms,"intercept")==1L;fit$traffic<-attr(value$moments,"traffic")
+  fit$intercept<-attr(terms,"intercept")==1L;fit$traffic<-traffic
   fit$converged<-TRUE;fit$stage<-"complete aligned cohort (draft 3, step 17)"
   fit$aic<-fit$nobs*(log(2*pi*fit$deviance/fit$nobs)+1)+2*(fit$rank+1)-attr(value$moments,"log_weights")
   fit$df.null<-fit$nobs-as.integer(fit$intercept)
