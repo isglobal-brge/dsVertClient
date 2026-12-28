@@ -9,9 +9,9 @@ ds.vertDesc(
   variables = NULL,
   probs = c(0.25, 0.5, 0.75),
   n_buckets = 100L,
-  range_sd = getOption("dsvert.desc_range_sd", 4),
-  exact_extrema = getOption("dsvert.allow_exact_extrema", FALSE),
-  open_ended = getOption("dsvert.desc_open_ended", TRUE),
+  range_sd = 4,
+  exact_extrema = FALSE,
+  open_ended = TRUE,
   verbose = TRUE,
   datasources = NULL
 )
@@ -38,8 +38,7 @@ edges are built over \code{mean +/- range_sd * sd}. Values outside that
 range are retained as under/overflow aggregate counts.}
 
 \item{exact_extrema}{Logical. Return exact min/max and use them for the
-histogram range. Defaults to
-\code{getOption("dsvert.allow_exact_extrema", FALSE)}.}
+histogram range. Defaults to \code{FALSE}; exact extrema are unavailable.}
 
 \item{open_ended}{Logical. When exact extrema are suppressed, use
 open-ended first/last histogram buckets so outliers are absorbed into

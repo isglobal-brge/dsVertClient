@@ -1,6 +1,7 @@
 source("tests/step1-fixture.R")
 parts<-list(A=data.frame(id=1:40,x=seq_len(40)/7),B=data.frame(id=11:50,y=seq_len(40)/11))
 parts$A$a<-rep(c("a","b"),20);parts$A$b<-rep(c("c","c","d","d"),10)
+parts$A$z<-rep(10.5,40)
 fixture<-step1_fixture(parts,Sys.getenv("DSVERT_TEST_ROOT"))
 fed<-ds.vert.align("D",id="id",datasources=fixture$conns)
 status<-ds.vert.is_aligned("D",datasources=fixture$conns)
@@ -9,6 +10,10 @@ out<-ds.vert.desc("D",datasources=fixture$conns,variables=c("x","y"),probs=numer
 pooled<-merge(parts$A,parts$B,by="id")
 stopifnot(all(out$n==30L),max(abs(out$mean-c(mean(pooled$x),mean(pooled$y))))<1e-12,
   max(abs(out$sd-c(sd(pooled$x),sd(pooled$y))))<1e-12)
+edges<-seq(0,2000)
+histogram<-dsVertClient:::.dsvert_aggregate_strict(fixture$conns["A"],
+  call("dsvertHistogramDS",data_name="D",variable="z",edges=edges))[[1]]
+stopifnot(identical(histogram$counts,as.integer(hist(pooled$z,breaks=edges,plot=FALSE)$counts)))
 fisher<-ds.vert.fisher("D","a","b",datasources=fixture$conns)
 chisq<-ds.vert.chisq("D","a","b",datasources=fixture$conns)
 table<-table(pooled$a,pooled$b)
@@ -17,4 +22,4 @@ stopifnot(abs(fisher$p_value-stats::fisher.test(table)$p.value)<1e-12,
 error<-tryCatch(ds.vert.glm(x~y,data="D",datasources=fixture$conns),error=conditionMessage)
 stopifnot(is.character(error),grepl("new dsVert computation core",error))
 fixture$cleanup()
-cat("PASS: original table view, aligned status, mean/SD, same-owner Fisher and chi-square parity, explicit fit deferral\n")
+cat("PASS: original table view, aligned status, mean/SD and histogram parity, same-owner Fisher and chi-square parity, explicit fit deferral\n")

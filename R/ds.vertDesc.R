@@ -23,8 +23,7 @@
 #'   edges are built over \code{mean +/- range_sd * sd}. Values outside that
 #'   range are retained as under/overflow aggregate counts.
 #' @param exact_extrema Logical. Return exact min/max and use them for the
-#'   histogram range. Defaults to
-#'   \code{getOption("dsvert.allow_exact_extrema", FALSE)}.
+#'   histogram range. Defaults to \code{FALSE}; exact extrema are unavailable.
 #' @param open_ended Logical. When exact extrema are suppressed, use
 #'   open-ended first/last histogram buckets so outliers are absorbed into
 #'   coarse tail aggregates rather than disclosed as separate under/overflow
@@ -74,10 +73,9 @@ ds.vertDesc <- function(data_name,
                         variables = NULL,
                         probs = c(0.25, 0.5, 0.75),
                         n_buckets = 100L,
-                        range_sd = getOption("dsvert.desc_range_sd", 4),
-                        exact_extrema = getOption("dsvert.allow_exact_extrema",
-                                                  FALSE),
-                        open_ended = getOption("dsvert.desc_open_ended", TRUE),
+                        range_sd = 4,
+                        exact_extrema = FALSE,
+                        open_ended = TRUE,
                         verbose = TRUE,
                         datasources = NULL) {
   if (is.null(datasources)) datasources <- DSI::datashield.connections_find()
@@ -168,8 +166,7 @@ ds.vertDesc <- function(data_name,
           effective_buckets <- n_buckets
           if (is.numeric(privacy_min) && is.finite(privacy_min) &&
               privacy_min > 0) {
-            target_n_per_bucket <- as.numeric(getOption(
-              "dsvert.desc_target_n_per_bucket", privacy_min + 1))
+            target_n_per_bucket <- privacy_min + 1
             effective_buckets <- min(
               effective_buckets,
               max(2L, floor(as.numeric(moments$n_total) /
@@ -187,12 +184,7 @@ ds.vertDesc <- function(data_name,
               seq(lo, hi + pad, length.out = bucket_count + 1L)
             }
           }
-          candidate_buckets <- if (isTRUE(getOption(
-            "dsvert.desc_adaptive_buckets", TRUE))) {
-            seq(effective_buckets, 2L, by = -1L)
-          } else {
-            effective_buckets
-          }
+          candidate_buckets <- seq(effective_buckets, 2L, by = -1L)
           hist_res <- NULL
           hist_err <- NULL
           edges <- NULL

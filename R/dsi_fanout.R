@@ -82,31 +82,11 @@
 
 #' Portable upper bound for one deparsed DSI expression (internal)
 #'
-#' DSI 1.8 with DSLite 1.4.1 accepts a 512 KiB raw frame as about 683 KiB of
-#' Base64url expression text. Production therefore probes 688 KiB of request
-#' text while retaining a complete-expression bound below 768 KiB. No payload
-#' uses that geometry until every target accepts the stateless probe, and the
-#' resulting common geometry is frozen before its first payload transmission.
+#' Conservative complete-expression budget for retained aggregate helpers.
+#' Matching uses its own fixed internal blocks; neither path probes with data.
 #' @keywords internal
 .dsvert_dsi_max_expression_bytes <- function() {
-  negotiated <- if (exists(".dsvert_chunk_env", inherits = TRUE) &&
-      is.environment(.dsvert_chunk_env)) {
-    .dsvert_chunk_env$effective_expression_bytes
-  } else {
-    NULL
-  }
-  value <- if (is.null(negotiated)) {
-    getOption("dsvert.dsi_max_expression_bytes", 768L * 1024L - 1L)
-  } else {
-    negotiated
-  }
-  if (!is.numeric(value) || length(value) != 1L || is.na(value) ||
-      !is.finite(value) || value != floor(value) || value < 16 * 1024L ||
-      value > 256 * 1024^2) {
-    stop("dsvert.dsi_max_expression_bytes must be one integer between 16 KiB and 256 MiB",
-         call. = FALSE)
-  }
-  as.numeric(value)
+  768L * 1024L - 1L
 }
 
 # Count large opaque literals without deparsing their contents repeatedly.
@@ -227,21 +207,8 @@
   timings[[1L]]
 }
 
-# A remote statistical job is not an idempotent transport retry. Reusing the
-# five-minute frame-availability deadline here caused valid long-running jobs
-# to be abandoned and, for Armadillo, correctly poisoned their singleton
-# last-result lifecycle. By default DSI jobs therefore run until completion or
-# explicit user interruption. Deployments that need an operational wall-clock
-# ceiling may set one without changing request or retry accounting.
-.dsvert_dsi_job_timeout_seconds <- function() {
-  value <- suppressWarnings(as.numeric(getOption(
-    "dsvert.dsi.job_timeout_seconds", Inf)))
-  if (length(value) != 1L || is.na(value) || value <= 0) {
-    stop("dsvert.dsi.job_timeout_seconds must be positive or Inf",
-         call. = FALSE)
-  }
-  value
-}
+# Remote jobs continue until completion or explicit user interruption.
+.dsvert_dsi_job_timeout_seconds <- function() Inf
 
 # DSI has no portable cancellation primitive for DSResult jobs. In
 # particular, Armadillo 3.0.x exposes one last-command/last-result lifecycle
