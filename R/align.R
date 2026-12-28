@@ -4,7 +4,23 @@
 }
 
 # Only fixed-schema dsVert endpoints use this relay; their errors contain no rows.
+.vert_call_text <- function(expr) {
+  if(is.list(expr))return(lapply(expr,.vert_call_text))
+  if(!is.call(expr))return(expr)
+  parts<-as.list(expr);args<-parts[-1L]
+  if(!all(vapply(args,function(x)is.atomic(x)&&length(x)<=1L,logical(1))))return(expr)
+  literal<-function(x)if(is.character(x)&&length(x)==1L&&!is.na(x))
+    encodeString(x,quote='"') else paste(deparse(x,width.cutoff=500L),collapse="")
+  values<-vapply(args,literal,character(1));labels<-names(args)
+  if(!is.null(labels))for(i in which(nzchar(labels)))
+    values[i]<-paste0(paste(deparse(as.name(labels[i])),collapse=""),"=",values[i])
+  paste0(paste(deparse(parts[[1L]]),collapse=""),"(",paste(values,collapse=","),")")
+}
+
 .vert_request <- function(conns, expr) {
+  # DSI accepts expression text. Encoding scalar string literals once avoids
+  # repeatedly deparsing large authenticated transfer frames for progress text.
+  expr<-.vert_call_text(expr)
   failures <- list()
   result <- tryCatch(DSI::datashield.aggregate(conns, expr, async=FALSE, errors.print=FALSE,
     error=function(site, message) { failures[[site]] <<- message }),
