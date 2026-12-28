@@ -12,7 +12,7 @@
   if(negative)-value else value
 }
 
-.vert_open_cross <- function(profile, left, right, alpha) {
+.vert_open_cross <- function(profile, left, right, alpha, masked=FALSE) {
   bn<-openssl::bignum;one<-bn("1");two<-bn("2")
   q<-lapply(profile$q,bn);t<-lapply(profile$t,bn);count<-as.integer(profile$outputs)
   lanes<-length(t);residues<-replicate(count,list(),simplify=FALSE)
@@ -37,6 +37,7 @@
       if(i<=count)residues[[i]][[l]]<-v
     }
   }
+  if(masked)return(lapply(residues,function(r)as.list(vapply(r,as.double,numeric(1)))))
   bound<-bn(profile$bound)
   vapply(residues,function(r) {
     v<-bn("0");modulus<-one
@@ -63,10 +64,10 @@
   .vert_request(conns,call("vertModelDS",data=data,model=model,action=action,value=value,number=as.integer(number)))
 }
 
-.vert_cross_run <- function(conns,data,model,plan,direction,fraction) {
+.vert_cross_run <- function(conns,data,model,plan,direction,fraction,admission=FALSE) {
   sites<-names(conns);owner<-sites[direction];evaluator<-setdiff(sites,owner)
   invoke<-function(site,action,request=list(),number=0L,value=NULL)
-    .vert_model_call(conns[site],data,model,action,c(list(direction=direction),request),number,value)[[site]]
+    .vert_model_call(conns[site],data,model,action,c(list(direction=direction,admission=admission),request),number,value)[[site]]
   metrics<-list(keys=0,inputs=0,replies=0,relay_legs=0)
   relay<-function(reply,from,to,action,kind,number=0L) {
     bytes<-0;put<-0L
@@ -108,17 +109,28 @@
   for(l in seq_along(profile$t)) {
     relay(invoke(owner,"keys",number=l-1L),owner,evaluator,"accept-keys","keys",l-1L)
   }
-  for(i in seq_len(length(spec$Inputs)*ceiling(plan$n/8192)))
+  uploads<-profile$uploads
+  if(is.null(uploads))uploads<-length(spec$Inputs)*ceiling(plan$n/8192)
+  for(i in seq_len(uploads))
     relay(invoke(owner,"upload"),owner,evaluator,"add","inputs")
   left<-invoke(evaluator,"finish")
   right<-relay(left,evaluator,owner,"share","replies")
   checked<-FALSE
   on.exit(if(!checked)for(s in sites)try(invoke(s,"checked",list(valid=FALSE)),silent=TRUE))
-  totals<-.vert_open_cross(profile,left$parts,right$parts,right$alpha)
+  totals<-.vert_open_cross(profile,left$parts,right$parts,right$alpha,masked=admission)
   a<-setNames(lapply(sites,function(s)invoke(s,"checked",list(valid=TRUE))),sites)
   for(s in sites)relay(a[[s]],s,setdiff(sites,s),"ack","replies")
+  if(admission) {
+    verified<-invoke(owner,"verify-counts",list(residues=totals))
+    masks<-relay(verified,owner,evaluator,"reveal-counts","replies")
+    counts<-relay(masks,evaluator,owner,"unmask-counts","replies")
+    relay(counts,owner,evaluator,"receive-counts","replies")
+    completed<-setNames(lapply(sites,function(s)invoke(s,"finish-counts")),sites)
+    for(s in sites)relay(completed[[s]],s,setdiff(sites,s),"ack-counts","replies")
+    totals<-numeric()
+  }
   checked<-TRUE
-  names(totals)<-vapply(spec$Totals,`[[`,character(1),"Name")
+  if(!admission)names(totals)<-vapply(spec$Totals,`[[`,character(1),"Name")
   list(totals=totals,metrics=metrics,profile=profile,spec=spec)
 }
 
@@ -199,7 +211,7 @@
 .vert_gram_cache <- new.env(parent=emptyenv())
 
 .vert_protected_moments <- function(formula,data,datasources,subset=NULL,fraction=36L,weights=NULL,offset=NULL,
-                                    mode="gram",family="gaussian",retain=FALSE) {
+                                    mode="gram",family="gaussian",retain=FALSE,joint=TRUE,na.action="na.omit") {
   conns<-.dsvert_datasources(datasources)
   if(length(conns)!=2L)stop("This protected model stage requires two owners",call.=FALSE)
   if(!is.character(data)||length(data)!=1L)stop("Supply the aligned table name with data=",call.=FALSE)
@@ -222,20 +234,24 @@
   }
   retained<-FALSE
   on.exit(if(!retained)try(.vert_model_call(conns,data,model,"close"),silent=TRUE),add=TRUE)
-  prepared<-setNames(lapply(names(conns),function(s).vert_model_call(conns[s],data,model,"prepare",
-    list(expressions=unname(Filter(function(x)x$site==s,recipe$expressions)),subset=subset,family=family))[[s]]),names(conns))
+  subsets<-if(joint).vert_local_subsets(subset,schema) else NULL
+  prepared<-setNames(lapply(names(conns),function(s).vert_model_call(conns[s],data,model,if(joint)"prepare-joint" else "prepare",
+    list(expressions=unname(Filter(function(x)x$site==s,recipe$expressions)),
+      subset=if(joint)subsets[[s]] else subset,family=family,na.action=na.action))[[s]]),names(conns))
   columns<-.vert_expand_columns(recipe,prepared)
   p<-length(columns)-attr(recipe$terms,"response")+attr(recipe$terms,"intercept")
   if(p<1)stop("The model needs at least one parameter",call.=FALSE)
   if(mode=="gram")fraction<-max(fraction,36L+ceiling(log2(max(1,p/5))))
   signature<-digest::digest(list(data=data,revision=lapply(prepared,`[[`,"revision"),
-    alignment=prepared[[1]]$alignment,weights=weights,offset=offset,
+    alignment=prepared[[1]]$alignment,weights=weights,offset=offset,subset=subset,na.action=na.action,
     formula_offsets=lapply(recipe$expressions[attr(recipe$terms,"offset")],`[[`,"text")),algo="sha256")
   requested<-vapply(columns,`[[`,character(1),"name")
   definitions<-setNames(lapply(columns,function(col) {
     factors<-lapply(col$factors,function(a) {
       i<-match(a$id,vapply(recipe$expressions,`[[`,character(1),"id"));e<-recipe$expressions[[i]]
-      list(text=e$text,site=e$site,code=a$code,column=a$column,basis=prepared[[e$site]]$expressions[[e$id]])
+      meta<-prepared[[e$site]]$expressions[[e$id]]
+      list(text=e$text,site=e$site,code=a$code,column=a$column,
+        basis=list(factor=meta$factor,one=meta$one,two=meta$two,contrasts=meta$contrasts))
     })
     digest::digest(factors,algo="sha256")
   }),requested)
@@ -243,26 +259,45 @@
     p1<-list(session=session,alignment=prepared[[1]]$alignment,n=prepared[[1]]$n,keys=as.list(keys),
       columns=columns,parameters=p,formula=paste(deparse(recipe$formula),collapse=""),mode=mode)
     p1$family<-family
+    if(joint) {
+      p1$metadata<-do.call(c,unname(lapply(prepared,`[[`,"expressions")))
+      p1$expressions<-unname(recipe$expressions);p1$subsets<-subsets;p1$na.action<-na.action
+      p1$revisions<-lapply(prepared,`[[`,"revision")
+    }
     if(!is.null(recipe$weight)) {
       w<-recipe$expressions[[recipe$weight]];p1$weight<-list(id=w$id,site=w$site,code=1L,column=1L)
     }
     p1
   }
+  cohort<-digest::digest(list(expressions=recipe$expressions,subset=subset,na.action=na.action),algo="sha256")
   cached<-.vert_gram_cache[[signature]]
-  if(mode=="gram"&&!is.null(cached)&&all(requested%in%names(cached$center))&&attr(cached,"fraction")>=fraction&&
+  if(joint&&mode=="gram"&&!is.null(cached)&&identical(attr(cached,"cohort"),cohort)&&attr(cached,"fraction")>=fraction) {
+    attr(cached,"traffic")<-list(cached=TRUE,keys=0,inputs=0,replies=0,relay_legs=0)
+    return(list(moments=cached,recipe=recipe,columns=attr(cached,"columns"),prepared=attr(cached,"prepared")))
+  }
+  if(mode=="gram"&&!is.null(cached)&&cached$n==prepared[[1]]$n&&all(requested%in%names(cached$center))&&attr(cached,"fraction")>=fraction&&
       identical(attr(cached,"definitions")[requested],definitions)) {
-    .vert_model_call(conns,data,model,"plan",make_plan("",ds.vert.key(conns)))
+    if(!joint).vert_model_call(conns,data,model,"plan",make_plan("",ds.vert.key(conns)))
     attr(cached,"traffic")<-list(cached=TRUE,keys=0,inputs=0,replies=0,relay_legs=0)
     return(list(moments=cached,recipe=recipe,columns=columns,prepared=prepared))
   }
   f<-.vert_start(data,"model",conns)
   on.exit(if(!retained)try(.vert_request(conns,call("vertCloseDS",session=f$session)),silent=TRUE),add=TRUE)
   plan<-make_plan(f$session,f$keys)
+  admission<-if(joint).vert_joint_admission(conns,data,model,plan,prepared) else NULL
+  if(joint) {
+    prepared<-.vert_model_call(conns,data,model,"admitted")
+    columns<-.vert_expand_columns(recipe,prepared)
+    p<-length(columns)-attr(recipe$terms,"response")+attr(recipe$terms,"intercept")
+    requested<-vapply(columns,`[[`,character(1),"name")
+    plan<-make_plan(f$session,f$keys)
+  }
   .vert_model_call(conns,data,model,"plan",plan)
   if(mode=="gram")message("Computing model moments for ",plan$n," aligned people.")
   runs<-lapply(1:2,function(direction).vert_cross_run(conns,data,model,plan,direction,fraction))
   locals<-.vert_model_call(conns,data,model,"local")
   generic<-any(vapply(locals,function(x)isTRUE(x$generic),logical(1)))
+  n<-if(joint)locals[[1]]$n else plan$n
   center<-scale<-setNames(numeric(length(columns)),requested)
   g<-matrix(0,length(columns),length(columns),dimnames=list(requested,requested))
   if(!generic)for(z in locals) {
@@ -302,8 +337,8 @@
         abs(center[j])*errors[[paste0("mean:",i)]]+abs(center[i]*center[j])*errors[["mass"]]
       err[i,j]<-err[j,i]<-bound
     }
-    moments<-if(mode=="score-base")structure(list(n=plan$n,mass=mass,center=center,scatter=g),class="vert_score_moments") else
-      .vert_moments(plan$n,mass,center,g)
+    moments<-if(mode=="score-base")structure(list(n=n,mass=mass,center=center,scatter=g),class="vert_score_moments") else
+      .vert_moments(n,mass,center,g)
     attr(moments,"scatter.error")<-err
     raw_error<-g
     for(i in seq_along(columns))for(j in seq_len(i)) {
@@ -317,14 +352,18 @@
       .vert_moments(plan$n,plan$n,center,scatter)
   }
   attr(moments,"traffic")<-Reduce(function(x,y)Map(`+`,x,y),lapply(runs,`[[`,"metrics"))
-  attr(moments,"profiles")<-lapply(runs,`[[`,"profile")
+  if(joint)attr(moments,"traffic")<-Map(`+`,attr(moments,"traffic"),admission$traffic)
+  attr(moments,"profiles")<-c(admission$profiles,lapply(runs,`[[`,"profile"))
   # Cauchy-Schwarz: ||u||_1 <= n for vectors normalized to RMS one.
   # R's normalization rounding is accounted for by the conservative factor 2.
   attr(moments,"quantization")<-plan$n*(2^(-fraction+1)+2^(-2*fraction-2))
   attr(moments,"fraction")<-fraction
   attr(moments,"definitions")<-definitions
-  attr(moments,"log_weights")<-sum(vapply(locals,function(x)if(is.null(x$log_weights))0 else x$log_weights,numeric(1)))
+  attr(moments,"log_weights")<-if(generic&&joint&&"logweights"%in%names(values))values[["logweights"]] else
+    sum(vapply(locals,function(x)if(is.null(x$log_weights))0 else x$log_weights,numeric(1)))
   attr(moments,"weight_min")<-min(vapply(locals,function(x)if(is.null(x$weight_min))1 else x$weight_min,numeric(1)))
+  attr(moments,"cohort")<-cohort;attr(moments,"columns")<-columns;attr(moments,"prepared")<-prepared
+  attr(moments,"stage")<-if(joint)"joint admission (draft 3, steps 12-16)" else "complete aligned cohort (draft 3, step 17)"
   if(mode=="gram").vert_gram_cache[[signature]]<-moments
   retained<-isTRUE(retain)
   list(moments=moments,recipe=recipe,columns=columns,prepared=prepared,
@@ -363,4 +402,42 @@
   list(value=unname(values[index]),error=unname(errors[index]),function_error=function_error,
     profiles=lapply(runs,`[[`,"profile"),
     traffic=Reduce(function(x,y)Map(`+`,x,y),lapply(runs,`[[`,"metrics")))
+}
+
+.vert_joint_admission <- function(conns,data,model,plan,prepared) {
+  plan$counts<-lapply(prepared,`[[`,"counts")
+  .vert_model_call(conns,data,model,"admission-plan",plan)
+  runs<-lapply(1:2,function(direction).vert_cross_run(conns,data,model,plan,direction,0L,admission=TRUE))
+  decisions<-.vert_model_call(conns,data,model,"admit",list(direction=1L,admission=TRUE))
+  replies<-setNames(lapply(names(conns),function(site) {
+    other<-setdiff(names(conns),site)
+    .vert_model_call(conns[site],data,model,"confirm-admission",
+      list(direction=1L,admission=TRUE,message=decisions[[other]]$message))[[site]]
+  }),names(conns))
+  rule<-unique(unlist(lapply(replies,`[[`,"rule")));rule<-rule[nzchar(rule)]
+  if(length(rule)||!all(vapply(replies,function(z)isTRUE(z$admitted),logical(1))))
+    stop("Joint model refused: ",paste(rule,collapse=", "),call.=FALSE)
+  list(traffic=Reduce(function(x,y)Map(`+`,x,y),lapply(runs,`[[`,"metrics")),profiles=lapply(runs,`[[`,"profile"))
+}
+
+.vert_local_subsets <- function(subset,schemas) {
+  out<-setNames(vector("list",length(schemas)),names(schemas))
+  if(is.null(subset))return(out)
+  if(is.list(subset)) {
+    if(is.null(names(subset))||any(!names(subset)%in%names(schemas)))stop("Name each subset by its server",call.=FALSE)
+    for(site in names(subset))out[[site]]<-as.list(subset[[site]])
+    return(out)
+  }
+  if(!is.character(subset)||length(subset)!=1L)stop("Supply a server subset expression",call.=FALSE)
+  visit<-function(e) {
+    if(is.call(e)&&identical(e[[1]],quote(`(`)))return(visit(e[[2]]))
+    if(is.call(e)&&identical(e[[1]],quote(`&`)))return(c(visit(e[[2]]),visit(e[[3]])))
+    list(e)
+  }
+  for(e in visit(parse(text=subset)[[1]])) {
+    text<-paste(deparse(e),collapse="")
+    recipe<-.vert_model_recipe(stats::as.formula(paste0("~I(",text,")")),schemas)
+    part<-recipe$expressions[[1]];out[[part$site]]<-c(out[[part$site]],list(part$text))
+  }
+  out
 }

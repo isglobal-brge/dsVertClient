@@ -4,15 +4,16 @@
 ds.vert.glm <- function(formula, data=NULL, family=stats::gaussian(),
                         weights=NULL, subset=NULL, na.action=NULL, offset=NULL,
                         control=list(), datasources=NULL, ...) {
+  na.action<-.vert_na_action(na.action)
   if(is.character(family))family<-get(family,asNamespace("stats"))()
   if(is.function(family))family<-family()
   if(length(list(...)))stop("Unknown model argument",call.=FALSE)
   if(identical(family$family,"poisson")&&identical(family$link,"log")) {
-    out<-.vert_poisson(formula,data,weights,subset,offset,control,datasources)
+    out<-.vert_poisson(formula,data,weights,subset,offset,control,datasources,na.action)
     out$call<-match.call();return(out)
   }
   if(identical(family$family,"binomial")&&identical(family$link,"logit")) {
-    out<-.vert_binomial(formula,data,weights,subset,offset,control,datasources)
+    out<-.vert_binomial(formula,data,weights,subset,offset,control,datasources,na.action)
     out$call<-match.call();return(out)
   }
   if(!identical(family$family,"gaussian")||!identical(family$link,"identity"))
@@ -20,7 +21,7 @@ ds.vert.glm <- function(formula, data=NULL, family=stats::gaussian(),
   fraction<-36L
   traffic<-list(keys=0,inputs=0,replies=0,relay_legs=0)
   repeat {
-    value<-.vert_protected_moments(formula,data,datasources,subset,fraction,weights,offset)
+    value<-.vert_protected_moments(formula,data,datasources,subset,fraction,weights,offset,na.action=na.action)
     used<-attr(value$moments,"traffic")
     for(name in names(traffic))traffic[[name]]<-traffic[[name]]+used[[name]]
     fraction<-attr(value$moments,"fraction")
@@ -38,8 +39,12 @@ ds.vert.glm <- function(formula, data=NULL, family=stats::gaussian(),
   fit$family<-family;fit$call<-match.call();fit$terms<-terms;fit$formula<-value$recipe$formula
   fit$moments<-value$moments;fit$response<-columns[1];fit$predictors<-columns[-1]
   fit$intercept<-attr(terms,"intercept")==1L;fit$traffic<-traffic
-  fit$converged<-TRUE;fit$stage<-"complete aligned cohort (draft 3, step 17)"
+  fit$converged<-TRUE;fit$stage<-attr(value$moments,"stage")
   fit$aic<-fit$nobs*(log(2*pi*fit$deviance/fit$nobs)+1)+2*(fit$rank+1)-attr(value$moments,"log_weights")
+  if(!is.null(weights)&&fit$nobs<value$prepared[[1]]$n) {
+    fit$cohort.aic<-fit$aic;fit$aic<-NA_real_
+    fit$aic.reason<-"Base R zero-weight AIC requires a protected pre-weight cohort operation; cohort.aic describes the admitted positive-weight rows"
+  }
   fit$df.null<-fit$nobs-as.integer(fit$intercept)
   class(fit)<-c("dsvert_glm","glm","lm")
   fit
@@ -47,23 +52,26 @@ ds.vert.glm <- function(formula, data=NULL, family=stats::gaussian(),
 
 #' Correlation from protected centered moments
 #' @export
-ds.vert.cor <- function(data, variables=NULL, use="everything", method="pearson",datasources=NULL) {
+ds.vert.cor <- function(data, variables=NULL, use="everything", method="pearson",datasources=NULL,subset=NULL) {
   if(!identical(method,"pearson"))stop("Protected rank correlation is not implemented",call.=FALSE)
-  if(!use%in%c("everything","all.obs"))stop("Missing-value correlation requires joint admission",call.=FALSE)
+  if(!use%in%c("everything","all.obs","complete.obs","na.or.complete"))
+    stop("Pairwise correlation requires its per-pair admission operation",call.=FALSE)
   if(is.null(variables))stop("Select columns with variables=",call.=FALSE)
   f<-stats::reformulate(variables)
-  z<-.vert_protected_moments(f,data,datasources)
+  if(!is.null(subset)&&!use%in%c("complete.obs","na.or.complete"))
+    stop("Use complete.obs for a privately subsetted correlation",call.=FALSE)
+  z<-.vert_protected_moments(f,data,datasources,subset=subset,joint=use%in%c("complete.obs","na.or.complete"))
   out<-.vert_cor(z$moments,vapply(z$columns,`[[`,character(1),"name"))
-  attr(out,"traffic")<-attr(z$moments,"traffic");out
+  attr(out,"traffic")<-attr(z$moments,"traffic");attr(out,"nobs")<-z$moments$n;out
 }
 
 #' PCA from protected centered moments
 #' @export
-ds.vert.pca <- function(data, variables=NULL, center=TRUE, scale.=FALSE,datasources=NULL) {
+ds.vert.pca <- function(data, variables=NULL, center=TRUE, scale.=FALSE,datasources=NULL,subset=NULL,na.action=NULL) {
   if(is.null(variables))stop("Select columns with variables=",call.=FALSE)
-  z<-.vert_protected_moments(stats::reformulate(variables),data,datasources)
+  z<-.vert_protected_moments(stats::reformulate(variables),data,datasources,subset=subset,na.action=.vert_na_action(na.action))
   out<-.vert_pca(z$moments,vapply(z$columns,`[[`,character(1),"name"),center,scale.)
-  out$traffic<-attr(z$moments,"traffic");out
+  out$traffic<-attr(z$moments,"traffic");out$nobs<-z$moments$n;out
 }
 
 .vert_penalty_fit <- function(formula,data,lambda,alpha,standardize,datasources,...) {
@@ -110,3 +118,11 @@ confint.dsvert_glm <- function(object,parm,level=.95,...) {
   dimnames(out)<-list(names(object$coefficients)[parm],paste0(100*c((1-level)/2,(1+level)/2)," %"));out
 }
 coef.dsvert_penalized <- function(object,...)object$coefficients
+
+.vert_na_action <- function(action) {
+  if(is.null(action))action<-getOption("na.action","na.omit")
+  if(is.character(action)&&length(action)==1L&&action%in%c("na.omit","na.exclude","na.fail","na.pass"))return(action)
+  for(name in c("na.omit","na.exclude","na.fail","na.pass"))
+    if(identical(action,get(name,asNamespace("stats"))))return(name)
+  stop("Supply a named R missing-value action",call.=FALSE)
+}

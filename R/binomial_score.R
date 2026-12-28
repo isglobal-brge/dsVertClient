@@ -1,7 +1,7 @@
-.vert_binomial <- function(formula,data,weights,subset,offset,control,datasources) {
-  conns<-.dsvert_datasources(datasources);sites<-names(conns)
+.vert_binomial <- function(formula,data,weights,subset,offset,control,datasources,na.action="na.omit") {
+  conns<-.dsvert_datasources(datasources)
   base<-.vert_protected_moments(formula,data,conns,subset,fraction=40L,family="binomial",
-    weights=weights,offset=offset,mode="score-base",retain=TRUE)
+    weights=weights,offset=offset,mode="score-base",retain=TRUE,na.action=na.action)
   on.exit(try(.vert_model_call(conns,data,base$model,"close"),silent=TRUE),add=TRUE)
   on.exit(try(.vert_request(conns,call("vertCloseDS",session=base$plan$session)),silent=TRUE),add=TRUE)
   terms<-base$recipe$terms;intercept<-attr(terms,"intercept")==1L
@@ -34,28 +34,14 @@
   }
   # The response is binary in this stage. Fractional/grouped responses require
   # their separate protected binomial normalization constant.
-  expressions<-.vert_design_expressions(base)
   offsets<-c(attr(terms,"offset"),base$recipe$offset)
   yoffset<-yoffset_error<-0
-  offset_formula<-NULL
-  if(length(offsets)) {
-    schemas<-.vert_model_call(conns,data,base$model,"schema")
-    anchor<-setNames(vapply(sites,function(s)paste0("one(",s,"$",schemas[[s]]$columns[[1]],")"),character(1)),sites)
-    weight<-as.list(anchor)
-    if(!is.null(base$recipe$weight)) {
-      e<-base$recipe$expressions[[base$recipe$weight]];weight[[e$site]]<-.vert_qualified_expression(e$text,e$site)
-    }
-    expressions_offset<-vapply(offsets,function(i) {
-      e<-base$recipe$expressions[[i]];part<-weight
-      y<-expressions[[1]];part[[y$site]]<-paste0("(",part[[y$site]],")*(",y$text,")")
-      part[[e$site]]<-paste0("(",part[[e$site]],")*(",.vert_qualified_expression(e$text,e$site),")")
-      paste0("I(",part[[1]],"):I(",part[[2]],")")
-    },character(1))
-    offset_formula<-stats::as.formula(paste("~",paste(expressions_offset,collapse="+")))
-    z<-.vert_protected_moments(offset_formula,data,conns,
-      subset,fraction,mode="totals")
-    traffic<-Map(`+`,traffic,z$traffic);profiles[[length(profiles)+1L]]<-z$profiles;yoffset<-sum(z$totals);yoffset_error<-sum(z$error)
+  constants<-function() {
+    z<-.vert_score_pass(base,rep(0,length(design)),"constants",data,conns,fraction)
+    traffic<<-Map(`+`,traffic,z$traffic);profiles[[length(profiles)+1L]]<<-z$profiles
+    yoffset<<-sum(z$value);yoffset_error<<-sum(z$error)
   }
+  if(length(offsets))constants()
   start<-setNames(rep(0,length(design)),design)
   if(intercept)start[1]<-qlogis(m$center[response])
   if(any(!is.finite(start)))stop("A constant binomial outcome has no finite intercept estimate",call.=FALSE)
@@ -102,7 +88,7 @@
     message("Increasing logistic approximation and accumulation precision to meet the inference error budget.")
     old<-base
     base<-.vert_protected_moments(formula,data,conns,subset,fraction=fraction,family="binomial",
-      weights=weights,offset=offset,mode="score-base",retain=TRUE)
+      weights=weights,offset=offset,mode="score-base",retain=TRUE,na.action=na.action)
     .vert_model_call(conns,data,old$model,"close")
     .vert_request(conns,call("vertCloseDS",session=old$plan$session))
     if(!identical(lapply(base$prepared,`[[`,"revision"),lapply(old$prepared,`[[`,"revision"))||
@@ -110,11 +96,7 @@
     m<-base$moments;traffic<-Map(`+`,traffic,attr(m,"traffic"));profiles[[length(profiles)+1L]]<-attr(m,"profiles")
     xy<-m$scatter[predictors,response]+m$mass*m$center[predictors]*m$center[response]
     if(intercept)xy<-c("(Intercept)"=unname(m$mass*m$center[response]),xy)
-    if(!is.null(offset_formula)) {
-      z<-.vert_protected_moments(offset_formula,data,conns,subset,fraction,mode="totals")
-      traffic<-Map(`+`,traffic,z$traffic);profiles[[length(profiles)+1L]]<-z$profiles
-      yoffset<-sum(z$totals);yoffset_error<-sum(z$error)
-    }
+    if(length(offsets))constants()
   }
   fit<-list(coefficients=opt$coefficients,covariance=inverse,se=sqrt(diag(inverse)),deviance=deviance,
     null.deviance=unname(null),dispersion=1,df.residual=m$n-length(design),rank=length(design),nobs=m$n,
@@ -122,6 +104,6 @@
     iter=iterations_total,trials=trials_total,information.passes=information_passes,score.evaluations=evaluations,traffic=traffic,profiles=profiles,aic=deviance+2*length(design),df.null=m$n-as.integer(intercept),
     score.error=certificate$coef,se.error=certificate$se,deviance.error=deviance_error,
     error.scope="Analytic link approximation, protected quantization and optimizer residual; local moment arithmetic is not fully certified",
-    stage="complete aligned cohort (draft 3, step 17)")
+    stage=attr(m,"stage"))
   class(fit)<-c("dsvert_glm","glm","lm");fit
 }
