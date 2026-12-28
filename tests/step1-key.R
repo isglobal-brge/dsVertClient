@@ -1,0 +1,25 @@
+# Run after installing both packages; no service or protocol is mocked.
+library(DSI)
+library(DSLite)
+library(dsVertClient)
+root <- Sys.getenv("DSVERT_TEST_ROOT")
+stopifnot(nzchar(root))
+dir.create(root, recursive = TRUE, showWarnings = FALSE, mode = "0700")
+config <- DSLite::defaultDSConfiguration(include = "dsVert")
+config$options <- list()
+key_server <- DSLite::newDSLiteServer(tables = list(A = data.frame(id=1:10), B=data.frame(id=1:10)), config=config, strict=TRUE)
+builder <- DSI::newDSLoginBuilder()
+for (site in c("A", "B")) builder$append(server=site, url="key_server", table=site, driver="DSLiteDriver")
+conns <- DSI::datashield.login(builder$build(), assign=TRUE, symbol="D")
+aggregate <- DSI::dsAggregate
+testthat::local_mocked_bindings(dsAggregate=function(conn, expr, async=TRUE) {
+  site <- names(conns)[vapply(conns, identical, logical(1), y=conn)]
+  withr::with_envvar(c(DSVERT_STATE_DIR=file.path(root,site)), aggregate(conn,expr,async=async))
+}, .package="DSI")
+stopifnot(!any(file.exists(file.path(root,c("A","B"),"key"))))
+a <- ds.vert.key(conns)
+b <- ds.vert.key(conns)
+stopifnot(identical(a,b), length(unique(a))==2L, all(grepl("^[A-Za-z]{45}$", a)))
+stopifnot(all(file.exists(file.path(root,c("A","B"),"key"))))
+DSI::datashield.logout(conns)
+cat("PASS: DSLite discovery, lazy creation, persistence, independent service keys (6 assertions)\n")

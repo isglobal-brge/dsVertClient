@@ -136,3 +136,5 @@ importFrom(utils,
   head,
   tail
 )
+
+export(ds.vert.key)
