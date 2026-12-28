@@ -32,13 +32,16 @@
 
 # Safeguarded BFGS uses only the objective and score in its line search.
 # Curvature/information is requested once at the returned coefficients.
-.vert_bfgs <- function(evaluate,start,scale,tolerance=1e-10,maxit=100L) {
-  b<-start;current<-evaluate(b);h<-diag(1/pmax(scale,.Machine$double.eps),length(b));trials<-0L
+.vert_bfgs <- function(evaluate,start,scale,tolerance=1e-10,maxit=100L,curvature=1) {
+  if(length(curvature)!=1L||!is.finite(curvature)||curvature<=0)
+    stop("The initial optimizer scale must be positive and finite",call.=FALSE)
+  metric<-pmax(scale*curvature,.Machine$double.eps)
+  b<-start;current<-evaluate(b);h<-diag(1/metric,length(b));trials<-0L
   for(iter in seq_len(maxit)) {
     if(max(abs(current$gradient)/sqrt(pmax(scale,1)))<=tolerance)break
     direction<- -drop(h%*%current$gradient)
     if(sum(direction*current$gradient)>=0||any(!is.finite(direction))) {
-      h<-diag(1/pmax(scale,.Machine$double.eps),length(b));direction<- -drop(h%*%current$gradient)
+      h<-diag(1/metric,length(b));direction<- -drop(h%*%current$gradient)
     }
     slope<-sum(direction*current$gradient);step<-1
     repeat {
@@ -54,7 +57,7 @@
     if(curvature>sqrt(.Machine$double.eps)*sqrt(sum(s*s)*sum(change*change))) {
       rho<-1/curvature;v<-diag(1,length(b))-rho*tcrossprod(s,change)
       h<-v%*%h%*%t(v)+rho*tcrossprod(s)
-    } else h<-diag(1/pmax(scale,.Machine$double.eps),length(b))
+    } else h<-diag(1/metric,length(b))
     b<-b+s;current<-trial
   }
   list(coefficients=b,evaluation=current,iterations=iter,trials=trials,
@@ -134,10 +137,12 @@
   pairs<-unlist(lapply(seq_along(design),function(i)lapply(seq_len(i),function(j)c(i,j))),recursive=FALSE)
   iterations_total<-trials_total<-information_passes<-0L
   repeat {
-    opt<-.vert_bfgs(evaluate,start,scale,tolerance=epsilon,maxit=maxit)
+    opt<-.vert_bfgs(evaluate,start,scale,tolerance=epsilon,maxit=maxit,
+      curvature=if(m$center[response]>0)m$center[response] else 1)
     iterations_total<-iterations_total+opt$iterations;trials_total<-trials_total+opt$trials
     information_passes<-information_passes+1L
     if(!opt$converged)stop("The protected Poisson score did not converge",call.=FALSE)
+    message("Computing Poisson information at the final coefficients.")
     info<-.vert_score_pass(base,opt$coefficients,"information",data,conns,fraction)
     traffic<-Map(`+`,traffic,info$traffic);profiles[[length(profiles)+1L]]<-info$profiles
     h<-matrix(0,length(design),length(design),dimnames=list(names(design),names(design)))

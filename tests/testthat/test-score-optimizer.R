@@ -18,7 +18,9 @@ test_that("score-only BFGS agrees with weighted, offset GLMs", {
            error = rep(0, ncol(x)+1L))
     }
     got <- .vert_bfgs(evaluate, setNames(rep(0, ncol(x)), colnames(x)),
-                      colSums(x*x*d$w), tolerance = 1e-10)
+                      colSums(x*x*d$w), tolerance = 1e-10,
+                      curvature = if(family=="poisson") weighted.mean(y,d$w) else
+                        weighted.mean(y,d$w)*(1-weighted.mean(y,d$w)))
     expected <- glm(y ~ x + z, d, weights = w, offset = offset,
                     family = family, control = glm.control(epsilon = 1e-12))
     expect_true(got$converged)
