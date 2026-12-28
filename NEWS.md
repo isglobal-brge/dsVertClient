@@ -1,3 +1,14 @@
+# dsVert 2 step 2 (preparation; federated fits still unavailable)
+
+- Add internal numerical consumers of already released centered moments for
+  Gaussian fits, correlation, PCA, ridge and Gaussian lasso. The same moments
+  support subsequent column subsets without recomputing them.
+- Compare with plain R, including weights, offsets, factors, interactions,
+  missing-row selection, scaling, penalty optimality and 1,000 Gaussian seeds.
+- No protected cross-sum protocol or new server release is enabled. The two
+  requested cryptographic protections still require a complete construction;
+  numerical parity alone does not close that prerequisite.
+
 # dsVert 2 step 1 (development)
 
 - Service-native lazy keys; only public keys reach R and the analyst.
