@@ -54,6 +54,12 @@
 
 .vert_model_call <- function(conns,data,model,action,request=list(),number=0L,value=NULL) {
   if(is.null(value))value<-.vert_token(request)
+  if(action%in%c("pass","bands","series")&&nchar(value,type="bytes")>131072L) {
+    at<-seq.int(1L,nchar(value),by=131072L)
+    for(i in seq_along(at)).vert_request(conns,call("vertModelDS",data=data,model=model,action="argument",
+      value=substr(value,at[i],at[i]+131071L),number=as.integer(i)))
+    value<-""
+  }
   .vert_request(conns,call("vertModelDS",data=data,model=model,action=action,value=value,number=as.integer(number)))
 }
 
@@ -154,7 +160,7 @@
   if(response) {
     if(length(metadata(1)$one)!=1L||isTRUE(metadata(1)$factor))stop("The Gaussian response must be numeric",call.=FALSE)
     columns<-list(list(name=expr[[1]]$label,site=expr[[1]]$site,factors=list(list(id="e1",site=expr[[1]]$site,code=1L,column=1L))))
-    offsets<-c(attr(terms,"offset"),recipe$offset)
+    offsets<-if(identical(recipe$family,"gaussian"))c(attr(terms,"offset"),recipe$offset) else integer()
     if(length(offsets)) {
       components<-list(list(coef=1,factors=columns[[1]]$factors))
       for(i in offsets) {
@@ -193,7 +199,7 @@
 .vert_gram_cache <- new.env(parent=emptyenv())
 
 .vert_protected_moments <- function(formula,data,datasources,subset=NULL,fraction=36L,weights=NULL,offset=NULL,
-                                    mode="gram",family="gaussian") {
+                                    mode="gram",family="gaussian",retain=FALSE) {
   conns<-.dsvert_datasources(datasources)
   if(length(conns)!=2L)stop("This protected model stage requires two owners",call.=FALSE)
   if(!is.character(data)||length(data)!=1L)stop("Supply the aligned table name with data=",call.=FALSE)
@@ -202,7 +208,9 @@
   if(length(unique(vapply(schema,`[[`,character(1),"alignment")))!=1L)
     stop("The servers have different aligned cohorts",call.=FALSE)
   recipe<-.vert_model_recipe(formula,schema)
+  recipe$family<-family
   if(attr(recipe$terms,"response"))recipe$expressions[[1]]$role<-"response"
+  for(i in attr(recipe$terms,"offset"))recipe$expressions[[i]]$role<-"offset"
   for(role in c("weight","offset")) {
     extra<-if(role=="weight")weights else offset
     if(is.null(extra))next
@@ -212,12 +220,14 @@
     e<-r$expressions[[1]];e$id<-paste0("e",length(recipe$expressions)+1L);e$role<-role
     recipe$expressions[[length(recipe$expressions)+1L]]<-e;recipe[[role]]<-length(recipe$expressions)
   }
-  on.exit(try(.vert_model_call(conns,data,model,"close"),silent=TRUE),add=TRUE)
+  retained<-FALSE
+  on.exit(if(!retained)try(.vert_model_call(conns,data,model,"close"),silent=TRUE),add=TRUE)
   prepared<-setNames(lapply(names(conns),function(s).vert_model_call(conns[s],data,model,"prepare",
     list(expressions=unname(Filter(function(x)x$site==s,recipe$expressions)),subset=subset,family=family))[[s]]),names(conns))
   columns<-.vert_expand_columns(recipe,prepared)
   p<-length(columns)-attr(recipe$terms,"response")+attr(recipe$terms,"intercept")
   if(p<1)stop("The model needs at least one parameter",call.=FALSE)
+  if(mode=="gram")fraction<-max(fraction,36L+ceiling(log2(max(1,p/5))))
   signature<-digest::digest(list(data=data,revision=lapply(prepared,`[[`,"revision"),
     alignment=prepared[[1]]$alignment,weights=weights,offset=offset,
     formula_offsets=lapply(recipe$expressions[attr(recipe$terms,"offset")],`[[`,"text")),algo="sha256")
@@ -232,6 +242,7 @@
   make_plan<-function(session,keys) {
     p1<-list(session=session,alignment=prepared[[1]]$alignment,n=prepared[[1]]$n,keys=as.list(keys),
       columns=columns,parameters=p,formula=paste(deparse(recipe$formula),collapse=""),mode=mode)
+    p1$family<-family
     if(!is.null(recipe$weight)) {
       w<-recipe$expressions[[recipe$weight]];p1$weight<-list(id=w$id,site=w$site,code=1L,column=1L)
     }
@@ -245,7 +256,7 @@
     return(list(moments=cached,recipe=recipe,columns=columns,prepared=prepared))
   }
   f<-.vert_start(data,"model",conns)
-  on.exit(try(.vert_request(conns,call("vertCloseDS",session=f$session)),silent=TRUE),add=TRUE)
+  on.exit(if(!retained)try(.vert_request(conns,call("vertCloseDS",session=f$session)),silent=TRUE),add=TRUE)
   plan<-make_plan(f$session,f$keys)
   .vert_model_call(conns,data,model,"plan",plan)
   if(mode=="gram")message("Computing model moments for ",plan$n," aligned people.")
@@ -281,17 +292,30 @@
     mass<-values[["mass"]];center[]<-values[paste0("mean:",seq_along(columns))]/mass
     if(mode=="totals")return(list(totals=unname(values[paste0("mean:",seq_along(columns))]),
       error=unname(errors[paste0("mean:",seq_along(columns))]),
+      profiles=lapply(runs,`[[`,"profile"),
       traffic=Reduce(function(x,y)Map(`+`,x,y),lapply(runs,`[[`,"metrics"))))
     err<-g
     for(i in seq_along(columns))for(j in seq_len(i)) {
+      if(mode=="score-base"&&i!=j&&j!=1L)next
       name<-paste(i,j,sep=":");g[i,j]<-g[j,i]<-values[[name]]-mass*center[i]*center[j]
       bound<-errors[[name]]+abs(center[i])*errors[[paste0("mean:",j)]]+
         abs(center[j])*errors[[paste0("mean:",i)]]+abs(center[i]*center[j])*errors[["mass"]]
       err[i,j]<-err[j,i]<-bound
     }
-    moments<-.vert_moments(plan$n,mass,center,g)
+    moments<-if(mode=="score-base")structure(list(n=plan$n,mass=mass,center=center,scatter=g),class="vert_score_moments") else
+      .vert_moments(plan$n,mass,center,g)
     attr(moments,"scatter.error")<-err
-  } else moments<-.vert_moments(plan$n,plan$n,center,g*outer(scale,scale))
+    raw_error<-g
+    for(i in seq_along(columns))for(j in seq_len(i)) {
+      name<-paste(i,j,sep=":")
+      if(name%in%names(errors))raw_error[i,j]<-raw_error[j,i]<-errors[[name]]
+    }
+    attr(moments,"raw.error")<-list(first=setNames(errors[paste0("mean:",seq_along(columns))],requested),second=raw_error)
+  } else {
+    scatter<-g*outer(scale,scale)
+    moments<-if(mode=="score-base")structure(list(n=plan$n,mass=plan$n,center=center,scatter=scatter),class="vert_score_moments") else
+      .vert_moments(plan$n,plan$n,center,scatter)
+  }
   attr(moments,"traffic")<-Reduce(function(x,y)Map(`+`,x,y),lapply(runs,`[[`,"metrics"))
   attr(moments,"profiles")<-lapply(runs,`[[`,"profile")
   # Cauchy-Schwarz: ||u||_1 <= n for vectors normalized to RMS one.
@@ -301,6 +325,42 @@
   attr(moments,"definitions")<-definitions
   attr(moments,"log_weights")<-sum(vapply(locals,function(x)if(is.null(x$log_weights))0 else x$log_weights,numeric(1)))
   attr(moments,"weight_min")<-min(vapply(locals,function(x)if(is.null(x$weight_min))1 else x$weight_min,numeric(1)))
-  .vert_gram_cache[[signature]]<-moments
-  list(moments=moments,recipe=recipe,columns=columns,prepared=prepared)
+  if(mode=="gram").vert_gram_cache[[signature]]<-moments
+  retained<-isTRUE(retain)
+  list(moments=moments,recipe=recipe,columns=columns,prepared=prepared,
+    model=model,plan=plan)
+}
+
+.vert_score_pass <- function(base,coefficients,kind,data,conns,fraction,approximation=NULL) {
+  model<-paste0("pass-",paste(format(openssl::rand_bytes(16)),collapse=""))
+  on.exit(try(.vert_model_call(conns,data,model,"close"),silent=TRUE),add=TRUE)
+  request<-c(list(model=model,kind=kind,coefficients=as.list(coefficients)),approximation)
+  .vert_model_call(conns,data,base$model,"pass",request)
+  runs<-lapply(1:2,function(direction).vert_cross_run(conns,data,model,base$plan,direction,fraction))
+  locals<-.vert_model_call(conns,data,model,"local")
+  values<-errors<-numeric();qe<-base$plan$n*(2^(-fraction+1)+2^(-2*fraction-2))
+  for(run in runs) {
+    own<-names(conns)[vapply(base$plan$keys,identical,logical(1),y=run$spec$Owner)]
+    other<-setdiff(names(conns),own)
+    for(total in run$spec$Totals) {
+      name<-strsplit(total$Name,"#",fixed=TRUE)[[1]][1]
+      if(name=="count")next
+      index<-which(nzchar(unlist(total$Weights)))
+      a<-run$spec$Inputs[[index[1]]];b<-total$Weights[[index[1]]]
+      scale<-locals[[own]]$scales[[a]]*locals[[other]]$scales[[b]]
+      values[name]<-run$totals[[total$Name]]*scale;errors[name]<-length(index)*qe*scale+4*.Machine$double.eps*abs(values[name])
+    }
+  }
+  index<-as.character(seq_along(values))
+  function_error<-numeric()
+  if(!is.null(approximation))for(fun in names(approximation$series)) {
+    a<-locals[[1]];b<-locals[[2]]
+    ea<-unlist(a$function_error[[fun]]);eb<-unlist(b$function_error[[fun]])
+    aa<-unlist(a$function_amplitude[[fun]]);ab<-unlist(b$function_amplitude[[fun]])
+    function_error[fun]<-max(a$approximation[[fun]],b$approximation[[fun]])+
+      sum(ea*ab+eb*aa+ea*eb+12*.Machine$double.eps*(aa+ea)*(ab+eb))
+  }
+  list(value=unname(values[index]),error=unname(errors[index]),function_error=function_error,
+    profiles=lapply(runs,`[[`,"profile"),
+    traffic=Reduce(function(x,y)Map(`+`,x,y),lapply(runs,`[[`,"metrics")))
 }

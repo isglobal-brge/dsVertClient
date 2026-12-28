@@ -1,0 +1,21 @@
+source('tests/step1-fixture.R')
+set.seed(202628);n<-80L
+d<-data.frame(id=seq_len(n),x=rnorm(n),z=rnorm(n),y=rnorm(n))
+f<-step1_fixture(list(A=d[c('id','y','x')],B=d[c('id','z')]),Sys.getenv('DSVERT_TEST_ROOT'))
+ds.vert.align('D',id='id',datasources=f$conns)
+first<-ds.vert.glm(y~x+z,'D',datasources=f$conns)
+saved<-file.path(Sys.getenv('DSVERT_TEST_ROOT'),'fit.rds');saveRDS(first,saved)
+cached<-ds.vert.glm(y~x+z,'D',datasources=f$conns)
+stopifnot(cached$traffic$inputs==0,identical(coef(first),coef(cached)))
+env<-f$server$getSession(f$conns$A@sid)
+env$D$y<-env$D$y+.3*env$D$x;d$y<-d$y+.3*d$x
+changed<-ds.vert.glm(y~x+z,'D',datasources=f$conns)
+reference<-glm(y~x+z,data=d)
+stopifnot(changed$traffic$inputs>0,max(abs(coef(changed)-coef(reference)))<1e-8,
+          abs(coef(changed)['x']-coef(first)['x']-.3)<1e-8)
+old_path<-ds.vert.ridge(readRDS(saved),lambda=.1)
+stopifnot(old_path$traffic$inputs==0,identical(coef(old_path),coef(ds.vert.ridge(first,lambda=.1))))
+env$D$id<-rev(env$D$id)
+message<-tryCatch({ds.vert.glm(y~x+z,'D',datasources=f$conns);''},error=conditionMessage)
+stopifnot(grepl('identifier column changed',message,fixed=TRUE))
+f$cleanup();cat('PASS: source revision invalidates cache; saved moments remain an immutable snapshot; changed IDs require realignment\n')

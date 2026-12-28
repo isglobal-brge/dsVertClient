@@ -1,0 +1,33 @@
+# Canonical Poisson and binomial information changes by at most exp(B*r)
+# on a coefficient ball of radius r when every design row has norm <= B.
+.vert_glm_certificate <- function(m,h,inverse,gradient,score_error,information_error,
+                                  response,predictors,intercept) {
+  eps<-.Machine$double.eps;dimension<-nrow(h)
+  residual<-max(rowSums(abs(diag(1,dimension)-h%*%inverse)))+
+    (dimension*eps/(1-dimension*eps))*max(rowSums(abs(h)%*%abs(inverse)))
+  norm_inverse<-max(rowSums(abs(inverse)))/(1-residual)
+  information_error<-dimension*max(information_error)
+  lower<-1/norm_inverse-information_error
+  raw_error<-attr(m,"raw.error")
+  if(!is.null(raw_error)) {
+    xyerror<-raw_error$second[predictors,response]
+    if(intercept)xyerror<-c(raw_error$first[response],xyerror)
+  } else {
+    xyerror<-attr(m,"quantization")*sqrt(m$scatter[response,response]/m$n)*
+      sqrt(diag(m$scatter[predictors,predictors,drop=FALSE])/m$n)
+    if(intercept)xyerror<-c(0,xyerror)
+  }
+  g<-sqrt(sum((abs(gradient)+score_error+xyerror)^2))
+  radius<-2*g/lower
+  rows<-vapply(predictors,function(name)
+    (abs(m$center[name])+sqrt(m$scatter[name,name]/attr(m,"weight_min")))^2,numeric(1))
+  row_bound<-sqrt(sum(rows)+as.integer(intercept))
+  change<-expm1(row_bound*radius)*(max(rowSums(abs(h)))+information_error)+information_error
+  covariance_error<-norm_inverse^2*change/(1-norm_inverse*change)+norm_inverse*residual
+  variances<-diag(inverse)
+  se_error<-max(ifelse(variances>covariance_error,
+    covariance_error/(sqrt(variances)+sqrt(pmax(0,variances-covariance_error))),sqrt(covariance_error)))
+  valid<-is.finite(residual)&&residual<1&&lower>0&&is.finite(radius)&&radius*row_bound<=log(2)&&
+    radius<=1e-8&&norm_inverse*change<1&&is.finite(se_error)&&se_error<=1e-8
+  list(valid=isTRUE(valid),coef=radius,se=se_error,score=g,xy=xyerror)
+}
