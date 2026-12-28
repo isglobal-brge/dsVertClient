@@ -1,0 +1,31 @@
+# Independent service roots around real DSLite connections and native workers.
+step1_fixture <- function(parts, root) {
+  library(DSI);library(DSLite);library(dsVertClient)
+  roots<-setNames(file.path(root,names(parts)),names(parts))
+  keys<-vapply(roots,function(path)withr::with_envvar(c(DSVERT_STATE_DIR=path),
+    dsVert:::.callMpcTool("service-key",list(root=path))$key),character(1))
+  config<-DSLite::defaultDSConfiguration(include="dsVert");config$options<-list()
+  server<-DSLite::newDSLiteServer(tables=parts,config=config,strict=TRUE)
+  assign("step1_server",server,envir=.GlobalEnv)
+  builder<-DSI::newDSLoginBuilder()
+  for(s in names(parts))builder$append(server=s,url="step1_server",table=s,driver="DSLiteDriver")
+  conns<-DSI::datashield.login(builder$build(),assign=TRUE,symbol="D")
+  aggregate<-DSI::dsAggregate;assign_expr<-DSI::dsAssignExpr
+  metrics<-new.env();metrics$bytes<-0;metrics$calls<-0
+  site<-function(conn)names(conns)[vapply(conns,identical,logical(1),y=conn)]
+  invoke<-function(conn,expr,f,...) {
+    s<-site(conn);metrics$calls<-metrics$calls+1
+    metrics$bytes<-metrics$bytes+length(serialize(expr,NULL))
+    out<-withr::with_envvar(c(DSVERT_STATE_DIR=roots[[s]]),withr::with_options(
+      list(dsvert.trusted=unname(keys[setdiff(names(parts),s)])),f(conn,expr,...)))
+    metrics$bytes<-metrics$bytes+length(serialize(out,NULL));out
+  }
+  testthat::local_mocked_bindings(
+    dsAggregate=function(conn,expr,async=TRUE)invoke(conn,expr,aggregate,async=async),
+    dsAssignExpr=function(conn,symbol,expr,async=TRUE) {
+      s<-site(conn)
+      withr::with_envvar(c(DSVERT_STATE_DIR=roots[[s]]),withr::with_options(
+        list(dsvert.trusted=unname(keys[setdiff(names(parts),s)])),assign_expr(conn,symbol,expr,async=async)))
+    },.package="DSI",.env=globalenv())
+  list(conns=conns,server=server,roots=roots,keys=keys,metrics=metrics)
+}
