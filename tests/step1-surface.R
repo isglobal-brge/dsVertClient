@@ -13,5 +13,5 @@ commands<-regmatches(dispatch,gregexpr('case "[^"]+"',dispatch))[[1]]
 commands<-sub('case "([^"]+)"','\\1',commands)
 rsource<-paste(vapply(list.files(file.path(server,"R"),full.names=TRUE),function(p)paste(readLines(p,warn=FALSE),collapse="\n"),character(1)),collapse="\n")
 stopifnot(all(vapply(commands,function(name)grepl(paste0('"',name,'"'),rsource,fixed=TRUE),logical(1))))
-stopifnot(!any(grepl("psiPadded|TransportProbe|IdentityPk",methods)),length(commands)==5L)
+stopifnot(!any(grepl("psiPadded|TransportProbe|IdentityPk",methods)),length(commands)==6L)
 cat("PASS:",length(methods),"registered methods have client callers;",length(commands),"runtime commands have R callers;",length(exports),"exports use ds.vert.*\n")

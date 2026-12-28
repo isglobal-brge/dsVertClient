@@ -1,0 +1,40 @@
+source("tests/step1-fixture.R")
+set.seed(2026)
+n<-120L
+d<-data.frame(id=seq_len(n),x=rnorm(n),z=rnorm(n),w=rnorm(n))
+d$y<-1+2*d$x-.5*d$z+.25*d$w+rnorm(n)
+d$f<-factor(rep(c("a","b","c"),length.out=n));d$wt<-runif(n,.5,2);d$o<-rnorm(n,sd=.2)
+fixture<-step1_fixture(list(A=d[c("id","y","x","f")],B=d[c("id","z","w","wt","o")]),Sys.getenv("DSVERT_TEST_ROOT"))
+fed<-ds.vert.align("D",id="id",datasources=fixture$conns)
+start<-proc.time()[3];fixture$metrics$bytes<-0;fixture$metrics$calls<-0
+fit<-ds.vert.glm(y~x+z+w,data="D",datasources=fixture$conns)
+reference<-glm(y~x+z+w,data=d)
+stopifnot(max(abs(coef(fit)-coef(reference)))<1e-8,
+ max(abs(fit$se-sqrt(diag(vcov(reference)))))<1e-8,
+ abs(fit$deviance-deviance(reference))<1e-8*deviance(reference))
+print(c(seconds=proc.time()[3]-start,bytes=fixture$metrics$bytes,calls=fixture$metrics$calls))
+print(fit$traffic)
+print(max(abs(coef(fit)-coef(reference))))
+cr<-ds.vert.cor("D",c("x","z","w"),datasources=fixture$conns)
+stopifnot(max(abs(cr-cor(d[c("x","z","w")])))<1e-8,isTRUE(attr(cr,"traffic")$cached))
+pc<-ds.vert.pca("D",c("x","z","w"),datasources=fixture$conns)
+pr<-prcomp(d[c("x","z","w")])
+stopifnot(max(abs(pc$sdev-pr$sdev))<1e-8)
+ridge<-ds.vert.ridge(fit,lambda=c(0,.1))
+lasso<-ds.vert.lasso(fit,lambda=c(0,.1))
+stopifnot(max(abs(coef(ridge)[,1]-coef(reference)))<1e-8,
+ max(abs(coef(lasso)[,1]-coef(reference)))<1e-8)
+if(requireNamespace("glmnet",quietly=TRUE)) {
+ ref<-glmnet::glmnet(as.matrix(d[c("x","z","w")]),d$y,lambda=.1,thresh=1e-13)
+ stopifnot(max(abs(coef(lasso)[,2]-as.vector(coef(ref))))<1e-7)
+}
+stopifnot(inherits(summary(fit),"summary.glm"),nobs(fit)==n,identical(vcov(fit),fit$covariance))
+weighted<-ds.vert.glm(y~x*z+f+offset(o),data="D",weights="wt",datasources=fixture$conns)
+wr<-glm(y~x*z+f+offset(o),data=d,weights=wt)
+print(c(weighted_coef=max(abs(coef(weighted)-coef(wr))),
+ weighted_se=max(abs(weighted$se-sqrt(diag(vcov(wr))))),weighted_deviance=weighted$deviance-deviance(wr)))
+stopifnot(max(abs(coef(weighted)-coef(wr)))<1e-8,
+ max(abs(weighted$se-sqrt(diag(vcov(wr)))))<1e-8,
+ abs(weighted$deviance-deviance(wr))<1e-8*deviance(wr),abs(weighted$aic-AIC(wr))<1e-8)
+fixture$cleanup()
+cat("PASS: staged protected Gaussian, correlation, PCA, ridge and lasso; factors, cross-owner interactions, weights and offsets\n")

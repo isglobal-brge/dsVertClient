@@ -1,0 +1,306 @@
+# Exact unsigned bignum operations; conversion to double occurs only after the
+# complete batch (including its probe) has passed every consistency check.
+.vert_scaled_integer <- function(v,fraction,negative=FALSE) {
+  bn<-openssl::bignum
+  if(v==bn("0"))return(0)
+  drop<-max(0L,floor((nchar(as.character(v))-1)*log2(10))-52L)
+  divisor<-bn("2")^drop
+  while(v%/%divisor>bn("9007199254740991")) {drop<-drop+1L;divisor<-divisor*bn("2")}
+  q<-v%/%divisor;r<-v%%divisor
+  if(drop>0L&&(r*bn("2")>divisor||(r*bn("2")==divisor&&q%%bn("2")==bn("1"))))q<-q+bn("1")
+  value<-as.double(q)*2^(drop-2*fraction)
+  if(negative)-value else value
+}
+
+.vert_open_cross <- function(profile, left, right, alpha) {
+  bn<-openssl::bignum;one<-bn("1");two<-bn("2")
+  q<-lapply(profile$q,bn);t<-lapply(profile$t,bn);count<-as.integer(profile$outputs)
+  lanes<-length(t);residues<-replicate(count,list(),simplify=FALSE)
+  if(length(alpha)!=lanes)stop("Incomplete cross-sum check",call.=FALSE)
+  decode<-function(a,b,q,t) {
+    a<-bn(a);b<-bn(b)
+    if(a>=q||b>=q)stop("Invalid cross-sum contribution",call.=FALSE)
+    z<-((a+b)*t)%%q
+    if(z>q%/%two) (z%%t+t-q%%t)%%t else z%%t
+  }
+  for(l in seq_len(lanes)) {
+    a<-bn(as.character(alpha[[l]]))
+    if(a==bn("0")||a>=t[[l]])stop("Invalid consistency multiplier",call.=FALSE)
+    parts<-list(left$main[[l]],left$check[[l]],right$main[[l]],right$check[[l]])
+    if(any(lengths(parts)!=count+1L))stop("Incomplete cross-sum release",call.=FALSE)
+    for(i in seq_len(count+1L)) {
+      scale<-if(is.null(profile$scale))bn("1") else bn(profile$scale[[l]])
+      inv<-openssl::bignum_mod_inv(scale,t[[l]])
+      v<-(decode(parts[[1]][[i]],parts[[3]][[i]],q[[l]],t[[l]])*inv)%%t[[l]]
+      c<-(decode(parts[[2]][[i]],parts[[4]][[i]],q[[l]],t[[l]])*inv)%%t[[l]]
+      if(c!=(v*a)%%t[[l]])stop("Cross-sum consistency check failed",call.=FALSE)
+      if(i<=count)residues[[i]][[l]]<-v
+    }
+  }
+  bound<-bn(profile$bound)
+  vapply(residues,function(r) {
+    v<-bn("0");modulus<-one
+    for(l in seq_len(lanes)) {
+      d<-((r[[l]]+t[[l]]-v%%t[[l]])*openssl::bignum_mod_inv(modulus%%t[[l]],t[[l]]))%%t[[l]]
+      v<-v+d*modulus;modulus<-modulus*t[[l]]
+    }
+    if(modulus<=two*bound)stop("Insufficient cross-sum integer capacity",call.=FALSE)
+    negative<-v>modulus%/%two
+    if(negative)v<-modulus-v
+    if(v>bound)stop("Cross-sum result exceeds its bound",call.=FALSE)
+    .vert_scaled_integer(v,profile$fraction,negative)
+  },numeric(1))
+}
+
+.vert_model_call <- function(conns,data,model,action,request=list(),number=0L,value=NULL) {
+  if(is.null(value))value<-.vert_token(request)
+  .vert_request(conns,call("vertModelDS",data=data,model=model,action=action,value=value,number=as.integer(number)))
+}
+
+.vert_cross_run <- function(conns,data,model,plan,direction,fraction) {
+  sites<-names(conns);owner<-sites[direction];evaluator<-setdiff(sites,owner)
+  invoke<-function(site,action,request=list(),number=0L,value=NULL)
+    .vert_model_call(conns[site],data,model,action,c(list(direction=direction),request),number,value)[[site]]
+  metrics<-list(keys=0,inputs=0,replies=0,relay_legs=0)
+  relay<-function(reply,from,to,action,kind,number=0L) {
+    bytes<-0;put<-0L
+    send<-function(value) {
+      bytes<<-bytes+nchar(value,type="bytes")
+      for(at in seq.int(1L,nchar(value),by=131072L)) {
+        put<<-put+1L
+        invoke(to,"put",number=put,value=substr(value,at,at+131071L))
+      }
+    }
+    if(!is.null(reply$blocks)) {
+      for(i in seq_len(reply$blocks)) {
+        send(invoke(from,"get",number=i)$value)
+      }
+      result<-invoke(to,action,number=number)
+    } else if(nchar(reply$message,type="bytes")>131072L) {
+      send(reply$message)
+      result<-invoke(to,action,number=number)
+    } else {
+      bytes<-nchar(reply$message,type="bytes")
+      result<-invoke(to,action,list(message=reply$message),number=number)
+    }
+    metrics[[kind]]<<-metrics[[kind]]+bytes
+    metrics$relay_legs<<-metrics$relay_legs+2*bytes
+    result
+  }
+  begun<-lapply(sites,function(s)invoke(s,"begin",list(fraction=fraction)));names(begun)<-sites
+  started<-proc.time()[3]
+  while(any(vapply(begun,function(x)isTRUE(x$pending),logical(1)))) {
+    if(proc.time()[3]-started>30)stop("A previous verification is still pending; ask the server administrators to review the interrupted check",call.=FALSE)
+    Sys.sleep(.05)
+    for(s in names(begun)[vapply(begun,function(x)isTRUE(x$pending),logical(1))])
+      begun[[s]]<-invoke(s,"begin",list(fraction=fraction))
+  }
+  if(!identical(begun[[1]]$profile,begun[[2]]$profile)||!identical(begun[[1]]$spec,begun[[2]]$spec))
+    stop("Owners did not agree on the cross-sum plan",call.=FALSE)
+  for(s in sites)relay(begun[[s]],s,setdiff(sites,s),"confirm","replies")
+  profile<-begun[[owner]]$profile;spec<-begun[[owner]]$spec
+  for(l in seq_along(profile$t)) {
+    relay(invoke(owner,"keys",number=l-1L),owner,evaluator,"accept-keys","keys",l-1L)
+  }
+  for(i in seq_len(length(spec$Inputs)*ceiling(plan$n/8192)))
+    relay(invoke(owner,"upload"),owner,evaluator,"add","inputs")
+  left<-invoke(evaluator,"finish")
+  right<-relay(left,evaluator,owner,"share","replies")
+  checked<-FALSE
+  on.exit(if(!checked)for(s in sites)try(invoke(s,"checked",list(valid=FALSE)),silent=TRUE))
+  totals<-.vert_open_cross(profile,left$parts,right$parts,right$alpha)
+  a<-setNames(lapply(sites,function(s)invoke(s,"checked",list(valid=TRUE))),sites)
+  for(s in sites)relay(a[[s]],s,setdiff(sites,s),"ack","replies")
+  checked<-TRUE
+  names(totals)<-vapply(spec$Totals,`[[`,character(1),"Name")
+  list(totals=totals,metrics=metrics,profile=profile,spec=spec)
+}
+
+.vert_model_recipe <- function(formula, schemas) {
+  if(is.character(formula))formula<-stats::as.formula(formula,env=baseenv())
+  if(!inherits(formula,"formula"))stop("Supply a formula",call.=FALSE)
+  terms<-stats::terms(formula)
+  expressions<-as.list(attr(terms,"variables"))[-1L]
+  source<-function(e) {
+    if(is.symbol(e)) {
+      name<-as.character(e);sites<-names(schemas)[vapply(schemas,function(x)name%in%x$columns,logical(1))]
+      if(length(sites)!=1L)stop("Column ",name," is missing or ambiguous; use server$column",call.=FALSE)
+      return(list(site=sites,text=name))
+    }
+    if(is.call(e)&&identical(e[[1]],quote(`$`))) {
+      s<-as.character(e[[2]]);v<-as.character(e[[3]])
+      if(!s%in%names(schemas)||!v%in%schemas[[s]]$columns)stop("Unknown qualified column",call.=FALSE)
+      return(list(site=s,text=v))
+    }
+    if(is.atomic(e))return(list(site=character(),text=deparse(e)))
+    if(!is.call(e))stop("Invalid formula expression",call.=FALSE)
+    args<-lapply(as.list(e)[-1L],source);sites<-unique(unlist(lapply(args,`[[`,"site")))
+    if(length(sites)>1L)stop("A transformed expression must be local to one owner",call.=FALSE)
+    values<-lapply(args,function(x)parse(text=x$text)[[1]])
+    names(values)<-names(as.list(e)[-1L])
+    list(site=sites,text=paste(deparse(as.call(c(list(e[[1]]),values))),collapse=""))
+  }
+  expr<-lapply(seq_along(expressions),function(i) {
+    s<-source(expressions[[i]]);if(!length(s$site))s$site<-names(schemas)[1]
+    c(list(id=paste0("e",i),label=paste(deparse(expressions[[i]]),collapse="")),s)
+  })
+  list(formula=formula,terms=terms,expressions=expr)
+}
+
+.vert_expand_columns <- function(recipe, prepared) {
+  expr<-recipe$expressions;terms<-recipe$terms
+  metadata<-function(i)prepared[[expr[[i]]$site]]$expressions[[expr[[i]]$id]]
+  columns<-list();response<-attr(terms,"response")
+  if(response) {
+    if(length(metadata(1)$one)!=1L||isTRUE(metadata(1)$factor))stop("The Gaussian response must be numeric",call.=FALSE)
+    columns<-list(list(name=expr[[1]]$label,site=expr[[1]]$site,factors=list(list(id="e1",site=expr[[1]]$site,code=1L,column=1L))))
+    offsets<-c(attr(terms,"offset"),recipe$offset)
+    if(length(offsets)) {
+      components<-list(list(coef=1,factors=columns[[1]]$factors))
+      for(i in offsets) {
+        if(isTRUE(metadata(i)$factor)||length(metadata(i)$one)!=1L)stop("Offsets must be numeric columns",call.=FALSE)
+        components[[length(components)+1L]]<-list(coef=-1,factors=list(
+          list(id=expr[[i]]$id,site=expr[[i]]$site,code=1L,column=1L)))
+      }
+      columns[[1]]$components<-components
+    }
+  }
+  f<-attr(terms,"factors")
+  if(length(f)&&attr(terms,"intercept")==0L) {
+    factors<-which(vapply(seq_along(expr),function(i)isTRUE(metadata(i)$factor),logical(1)))
+    for(j in seq_len(ncol(f))) {
+      candidates<-intersect(which(f[,j]!=0),factors)
+      if(length(candidates)) {f[candidates[1],j]<-2L;break}
+    }
+  }
+  if(length(f))for(j in seq_len(ncol(f))) {
+    rows<-which(f[,j]!=0)
+    sites<-unique(vapply(expr[rows],`[[`,character(1),"site"))
+    choices<-lapply(rows,function(i)seq_along(metadata(i)[[if(f[i,j]==1L)"one" else "two"]]))
+    grid<-expand.grid(choices)
+    for(k in seq_len(nrow(grid))) {
+      names<-vapply(seq_along(rows),function(a) {
+        i<-rows[a];paste0(expr[[i]]$label,metadata(i)[[if(f[i,j]==1L)"one" else "two"]][[grid[k,a]]])
+      },character(1))
+      columns[[length(columns)+1L]]<-list(name=paste(names,collapse=":"),site=if(length(sites)==1L)sites else "joint",
+        factors=lapply(seq_along(rows),function(a)list(id=expr[[rows[a]]]$id,site=expr[[rows[a]]]$site,
+          code=as.integer(f[rows[a],j]),column=as.integer(grid[k,a]))))
+    }
+  }
+  columns
+}
+
+.vert_gram_cache <- new.env(parent=emptyenv())
+
+.vert_protected_moments <- function(formula,data,datasources,subset=NULL,fraction=36L,weights=NULL,offset=NULL,
+                                    mode="gram",family="gaussian") {
+  conns<-.dsvert_datasources(datasources)
+  if(length(conns)!=2L)stop("This protected model stage requires two owners",call.=FALSE)
+  if(!is.character(data)||length(data)!=1L)stop("Supply the aligned table name with data=",call.=FALSE)
+  model<-paste0("model-",paste(format(openssl::rand_bytes(16)),collapse=""))
+  schema<-.vert_model_call(conns,data,model,"schema")
+  if(length(unique(vapply(schema,`[[`,character(1),"alignment")))!=1L)
+    stop("The servers have different aligned cohorts",call.=FALSE)
+  recipe<-.vert_model_recipe(formula,schema)
+  if(attr(recipe$terms,"response"))recipe$expressions[[1]]$role<-"response"
+  for(role in c("weight","offset")) {
+    extra<-if(role=="weight")weights else offset
+    if(is.null(extra))next
+    if(is.numeric(extra)&&length(extra)==1L)extra<-as.character(extra)
+    if(!is.character(extra)||length(extra)!=1L)stop("Use a server expression for ",role,call.=FALSE)
+    r<-.vert_model_recipe(stats::as.formula(paste("~ I(",extra,")")),schema)
+    e<-r$expressions[[1]];e$id<-paste0("e",length(recipe$expressions)+1L);e$role<-role
+    recipe$expressions[[length(recipe$expressions)+1L]]<-e;recipe[[role]]<-length(recipe$expressions)
+  }
+  on.exit(try(.vert_model_call(conns,data,model,"close"),silent=TRUE),add=TRUE)
+  prepared<-setNames(lapply(names(conns),function(s).vert_model_call(conns[s],data,model,"prepare",
+    list(expressions=unname(Filter(function(x)x$site==s,recipe$expressions)),subset=subset,family=family))[[s]]),names(conns))
+  columns<-.vert_expand_columns(recipe,prepared)
+  p<-length(columns)-attr(recipe$terms,"response")+attr(recipe$terms,"intercept")
+  if(p<1)stop("The model needs at least one parameter",call.=FALSE)
+  signature<-digest::digest(list(data=data,revision=lapply(prepared,`[[`,"revision"),
+    alignment=prepared[[1]]$alignment,weights=weights,offset=offset,
+    formula_offsets=lapply(recipe$expressions[attr(recipe$terms,"offset")],`[[`,"text")),algo="sha256")
+  requested<-vapply(columns,`[[`,character(1),"name")
+  definitions<-setNames(lapply(columns,function(col) {
+    factors<-lapply(col$factors,function(a) {
+      i<-match(a$id,vapply(recipe$expressions,`[[`,character(1),"id"));e<-recipe$expressions[[i]]
+      list(text=e$text,site=e$site,code=a$code,column=a$column,basis=prepared[[e$site]]$expressions[[e$id]])
+    })
+    digest::digest(factors,algo="sha256")
+  }),requested)
+  make_plan<-function(session,keys) {
+    p1<-list(session=session,alignment=prepared[[1]]$alignment,n=prepared[[1]]$n,keys=as.list(keys),
+      columns=columns,parameters=p,formula=paste(deparse(recipe$formula),collapse=""),mode=mode)
+    if(!is.null(recipe$weight)) {
+      w<-recipe$expressions[[recipe$weight]];p1$weight<-list(id=w$id,site=w$site,code=1L,column=1L)
+    }
+    p1
+  }
+  cached<-.vert_gram_cache[[signature]]
+  if(mode=="gram"&&!is.null(cached)&&all(requested%in%names(cached$center))&&attr(cached,"fraction")>=fraction&&
+      identical(attr(cached,"definitions")[requested],definitions)) {
+    .vert_model_call(conns,data,model,"plan",make_plan("",ds.vert.key(conns)))
+    attr(cached,"traffic")<-list(cached=TRUE,keys=0,inputs=0,replies=0,relay_legs=0)
+    return(list(moments=cached,recipe=recipe,columns=columns,prepared=prepared))
+  }
+  f<-.vert_start(data,"model",conns)
+  on.exit(try(.vert_request(conns,call("vertCloseDS",session=f$session)),silent=TRUE),add=TRUE)
+  plan<-make_plan(f$session,f$keys)
+  .vert_model_call(conns,data,model,"plan",plan)
+  if(mode=="gram")message("Computing model moments for ",plan$n," aligned people.")
+  runs<-lapply(1:2,function(direction).vert_cross_run(conns,data,model,plan,direction,fraction))
+  locals<-.vert_model_call(conns,data,model,"local")
+  generic<-any(vapply(locals,function(x)isTRUE(x$generic),logical(1)))
+  center<-scale<-setNames(numeric(length(columns)),requested)
+  g<-matrix(0,length(columns),length(columns),dimnames=list(requested,requested))
+  if(!generic)for(z in locals) {
+    i<-as.integer(unlist(z$index));center[i]<-unlist(z$means);scale[i]<-unlist(z$scales)
+    if(length(i))g[i,i]<-matrix(unlist(z$scatter),length(i),length(i),byrow=TRUE)
+  }
+  if(!generic)for(run in runs)for(k in names(run$totals))if(k!="count") {
+    i<-as.integer(strsplit(k,":",fixed=TRUE)[[1]])
+    g[i[1],i[2]]<-g[i[2],i[1]]<-run$totals[[k]]
+  }
+  if(generic) {
+    values<-errors<-numeric();qe<-plan$n*(2^(-fraction+1)+2^(-2*fraction-2))
+    for(run in runs) {
+      own<-names(plan$keys)[vapply(plan$keys,identical,logical(1),y=run$spec$Owner)]
+      other<-setdiff(names(plan$keys),own)
+      for(total in run$spec$Totals) {
+        input<-which(nzchar(unlist(total$Weights)))
+        a<-run$spec$Inputs[[input]];b<-total$Weights[[input]]
+        s<-locals[[own]]$scales[[a]]*locals[[other]]$scales[[b]]
+        name<-strsplit(total$Name,"#",fixed=TRUE)[[1]][1]
+        if(!name%in%names(values)){values[name]<-0;errors[name]<-0}
+        values[name]<-values[name]+run$totals[[total$Name]]*s+
+          plan$n*locals[[own]]$means[[a]]*locals[[other]]$means[[b]]
+        errors[name]<-errors[name]+qe*s
+      }
+    }
+    mass<-values[["mass"]];center[]<-values[paste0("mean:",seq_along(columns))]/mass
+    if(mode=="totals")return(list(totals=unname(values[paste0("mean:",seq_along(columns))]),
+      error=unname(errors[paste0("mean:",seq_along(columns))]),
+      traffic=Reduce(function(x,y)Map(`+`,x,y),lapply(runs,`[[`,"metrics"))))
+    err<-g
+    for(i in seq_along(columns))for(j in seq_len(i)) {
+      name<-paste(i,j,sep=":");g[i,j]<-g[j,i]<-values[[name]]-mass*center[i]*center[j]
+      bound<-errors[[name]]+abs(center[i])*errors[[paste0("mean:",j)]]+
+        abs(center[j])*errors[[paste0("mean:",i)]]+abs(center[i]*center[j])*errors[["mass"]]
+      err[i,j]<-err[j,i]<-bound
+    }
+    moments<-.vert_moments(plan$n,mass,center,g)
+    attr(moments,"scatter.error")<-err
+  } else moments<-.vert_moments(plan$n,plan$n,center,g*outer(scale,scale))
+  attr(moments,"traffic")<-Reduce(function(x,y)Map(`+`,x,y),lapply(runs,`[[`,"metrics"))
+  attr(moments,"profiles")<-lapply(runs,`[[`,"profile")
+  # Cauchy-Schwarz: ||u||_1 <= n for vectors normalized to RMS one.
+  # R's normalization rounding is accounted for by the conservative factor 2.
+  attr(moments,"quantization")<-plan$n*(2^(-fraction+1)+2^(-2*fraction-2))
+  attr(moments,"fraction")<-fraction
+  attr(moments,"definitions")<-definitions
+  attr(moments,"log_weights")<-sum(vapply(locals,function(x)if(is.null(x$log_weights))0 else x$log_weights,numeric(1)))
+  attr(moments,"weight_min")<-min(vapply(locals,function(x)if(is.null(x$weight_min))1 else x$weight_min,numeric(1)))
+  .vert_gram_cache[[signature]]<-moments
+  list(moments=moments,recipe=recipe,columns=columns,prepared=prepared)
+}

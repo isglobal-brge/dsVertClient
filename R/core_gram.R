@@ -1,7 +1,7 @@
 # Aggregate-only numerical layer for the next core. These functions accept
 # already released moments, never rows or connections. They do not authorize a
-# release. The public federation methods remain stopped until the protected
-# cross-sum protocol is available.
+# release. The protected federation producer performs admission and supplies
+# these moments only after complete cross-sum verification.
 
 .vert_moments <- function(n, mass, center, scatter) {
   if (!is.numeric(n) || length(n) != 1L || !is.finite(n) || n < 1 ||

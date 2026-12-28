@@ -4,12 +4,9 @@
 \alias{ds.vert.aliases}
 \alias{ds.vert.is_aligned}
 \alias{ds.vert.desc}
-\alias{ds.vert.cor}
-\alias{ds.vert.pca}
 \alias{ds.vert.chisq}
 \alias{ds.vert.fisher}
 \alias{ds.vert.chisq_cross}
-\alias{ds.vert.glm}
 \alias{ds.vert.cox}
 \alias{ds.vert.coxph}
 \alias{ds.vert.nb}
@@ -20,7 +17,6 @@
 \alias{ds.vert.glmm}
 \alias{ds.vert.ipw}
 \alias{ds.vert.mi}
-\alias{ds.vert.lasso}
 \alias{ds.vert.lasso_iter}
 \alias{ds.vert.lasso_proximal}
 \alias{ds.vert.lasso_1step}
@@ -35,23 +31,11 @@ ds.vert.is_aligned(newobj = "D", datasources = NULL, ...)
 
 ds.vert.desc(data_name, datasources = NULL, ...)
 
-ds.vert.cor(data_name, variables = NULL, datasources = NULL, ...)
-
-ds.vert.pca(data_name = NULL, variables = NULL, datasources = NULL, ...)
-
 ds.vert.chisq(data_name, var1, var2, datasources = NULL, ...)
 
 ds.vert.fisher(data_name, var1, var2, datasources = NULL, ...)
 
 ds.vert.chisq_cross(data, var1, var2, datasources = NULL, ...)
-
-ds.vert.glm(
-  formula,
-  data = NULL,
-  precision = c("auto", "high", "fast"),
-  datasources = NULL,
-  ...
-)
 
 ds.vert.cox(
   formula,
@@ -116,8 +100,6 @@ ds.vert.mi(
   datasources = NULL,
   ...
 )
-
-ds.vert.lasso(fit, lambda_1, ...)
 
 ds.vert.lasso_iter(
   formula,

@@ -1,3 +1,11 @@
+# dsVert 2 step 2c (staged)
+
+- Connect Gaussian GLM, correlation, PCA, ridge and Gaussian lasso to the authenticated cross-sum core.
+- Support complete aligned data, factors, local transforms, cross-owner interactions, positive weights and offsets. Cache immutable released moments for later column subsets.
+- Decode and verify all CRT/check/probe lanes before returning statistics; adapt protected quantization precision using Gram perturbation bounds.
+- Record input, key, reply and relay bytes. Add installed-package references and the six-case step-1 harness benchmark.
+- Missing values and subsets still require joint admission; numerical certificates currently cover protected accumulation, not all local floating-point arithmetic.
+
 # dsVert 2 step 2 (preparation; federated fits still unavailable)
 
 - Add internal numerical consumers of already released centered moments for

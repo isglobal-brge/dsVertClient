@@ -106,27 +106,9 @@ ds.vert.desc <- function(data_name, datasources = NULL, ...) {
 
 #' @rdname ds.vert.aliases
 #' @export
-ds.vert.cor <- function(data_name, variables = NULL,
-                        datasources = NULL, ...) {
-  stop("This family requires the new dsVert computation core; alignment and saved row orders are available now", call. = FALSE)
-  datasources <- .dsvert_datasources(datasources)
-  out <- ds.vertCor(data_name = data_name, variables = variables,
-                    datasources = datasources, ...)
-  .dsvert_set_frontdoor(out, "ds.vert.cor", "ds.vertCor",
-                        length(datasources))
-}
 
 #' @rdname ds.vert.aliases
 #' @export
-ds.vert.pca <- function(data_name = NULL, variables = NULL,
-                        datasources = NULL, ...) {
-  stop("This family requires the new dsVert computation core; alignment and saved row orders are available now", call. = FALSE)
-  datasources <- .dsvert_datasources(datasources)
-  out <- ds.vertPCA(data_name = data_name, variables = variables,
-                    datasources = datasources, ...)
-  .dsvert_set_frontdoor(out, "ds.vert.pca", "ds.vertPCA",
-                        length(datasources))
-}
 
 #' @rdname ds.vert.aliases
 #' @export
@@ -164,21 +146,6 @@ ds.vert.chisq_cross <- function(data, var1, var2,
 
 #' @rdname ds.vert.aliases
 #' @export
-ds.vert.glm <- function(formula, data = NULL,
-                        precision = c("auto", "high", "fast"),
-                        datasources = NULL, ...) {
-  stop("This family requires the new dsVert computation core; alignment and saved row orders are available now", call. = FALSE)
-  precision <- match.arg(precision)
-  datasources <- .dsvert_datasources(datasources)
-  args <- .dsvert_apply_binomial_precision(
-    c(list(formula = formula, data = data, datasources = datasources),
-      list(...)),
-    precision = precision)
-  out <- do.call(ds.vertGLM, args)
-  out <- .dsvert_set_frontdoor(out, "ds.vert.glm", "ds.vertGLM",
-                               length(datasources))
-  .dsvert_add_policy(out, precision = precision)
-}
 
 #' @rdname ds.vert.aliases
 #' @export
@@ -353,10 +320,6 @@ ds.vert.mi <- function(formula, data = NULL, impute_columns = NULL,
 
 #' @rdname ds.vert.aliases
 #' @export
-ds.vert.lasso <- function(fit, lambda_1, ...) {
-  .dsvert_route_result(ds.vertLASSO(fit = fit, lambda_1 = lambda_1, ...),
-                       "ds.vert.lasso", "ds.vertLASSO")
-}
 
 #' @rdname ds.vert.aliases
 #' @export
