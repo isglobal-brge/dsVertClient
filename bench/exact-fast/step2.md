@@ -56,7 +56,4 @@ timings and parity errors are computed from **synthetic plaintext** moments
 and stored in separately named columns. `protected_fit_*` fields stay NA,
 with status `not_implemented`. They must not be interpreted as zero-cost fits.
 
-The retained step-2 run driver, environment, process-tree RSS watchdog logs,
-CSV results and exact reproduction paths are under `scratch/step2` in the
-workspace. The requested implementation report is
-`/workspace/astra/dsvert-step2-report.md`.
+Run `tests/step2-gram-benchmark.R` to reproduce these cells.
