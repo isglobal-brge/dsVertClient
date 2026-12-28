@@ -46,3 +46,104 @@
   success<-TRUE
   list(session=session,keys=keys,data=data,id=id,plan=plan)
 }
+
+.vert_untoken <- function(value) {
+  value<-chartr("-_","+/",value)
+  value<-paste0(value,strrep("=",(4-nchar(value)%%4)%%4))
+  jsonlite::fromJSON(rawToChar(jsonlite::base64_dec(value)),simplifyVector=FALSE)
+}
+
+.vert_exchange <- function(conns, session, requests) {
+  out<-setNames(vector("list",length(conns)),names(conns))
+  for (site in names(conns)) {
+    value<-.vert_token(requests[[site]])
+    if(nchar(value,type="bytes")>131072L) {
+      starts<-seq.int(1,nchar(value),by=131072L)
+      for(i in seq_along(starts)) .vert_request(conns[site],call("vertAlignDS",session=session,
+        mode="put",number=as.integer(i),value=substr(value,starts[i],starts[i]+131071L)))
+      value<-""
+    }
+    result<-.vert_request(conns[site],call("vertAlignDS",session=session,value=value))[[site]]
+    if(!is.null(result$blocks)) {
+      blocks<-lapply(seq_len(result$blocks),function(i).vert_request(conns[site],
+        call("vertAlignDS",session=session,mode="get",number=as.integer(i)))[[site]]$value)
+      result$value<-paste0(blocks,collapse="")
+    }
+    out[[site]]<-.vert_untoken(result$value)
+  }
+  out
+}
+
+.vert_confirm_alignment <- function(f,conns,receipts,step) {
+  sites<-names(conns)
+  requests<-setNames(lapply(sites,function(to) {
+    from<-setdiff(sites,to)
+    list(Action="ack",Step=step,Messages=setNames(lapply(from,function(s)
+      receipts[[s]]$messages[[f$keys[[to]]]]),f$keys[from]))
+  }),sites)
+  out<-.vert_exchange(conns,f$session,requests)
+  all(vapply(out,function(x)isTRUE(x$valid),logical(1)))
+}
+
+#' Match people across recognised DataSHIELD servers
+#' @param data Table name, per-server map, or a saved alignment object.
+#' @param id Identifier column name or per-server map.
+#' @param newobj Destination name for the aligned data on each server.
+#' @param datasources DataSHIELD connections.
+#' @return An alignment object suitable for saveRDS(), containing sealed row orders.
+#' @export
+ds.vert.align <- function(data, id=NULL, newobj=NULL, datasources=NULL) {
+  if(is.null(datasources))datasources<-DSI::datashield.connections_find()
+  sites<-names(datasources);saved<-if(inherits(data,"dsvert_alignment"))data else NULL
+  if(!is.null(saved)) {
+    current<-ds.vert.key(datasources)
+    previous<-names(saved$keys)[match(current,saved$keys)]
+    previous[is.na(previous)]<-sites[is.na(previous)]
+    data<-setNames(unname(saved$data[previous]),sites)
+    id<-setNames(unname(saved$id[previous]),sites)
+  }
+  if(is.null(id))stop("Supply the identifier column with id=",call.=FALSE)
+  message("Checking that every server recognises all the others.")
+  f<-.vert_start(data,id,datasources)
+  on.exit(try(.vert_request(datasources,call("vertCloseDS",session=f$session)),silent=TRUE),add=TRUE)
+  if(is.null(newobj))newobj<-if(is.null(saved))paste0(unname(f$data[[1]]),"_aligned") else saved$newobj
+  if(!is.character(newobj)||length(newobj)!=1L||is.na(newobj)||!grepl("^[A-Za-z][A-Za-z0-9._]*$",newobj))stop("newobj must be a table name",call.=FALSE)
+  exchange<-function(requests,conns=datasources).vert_exchange(conns,f$session,requests)
+  all_requests<-function(action)setNames(lapply(sites,function(s)list(Action=action)),sites)
+  requests<-setNames(lapply(sites,function(s)list(Action="prepare",Ticket=
+    if(is.null(saved)||is.null(saved$parts[[f$keys[[s]]]]))"" else saved$parts[[f$keys[[s]]]])),sites)
+  prepared<-exchange(requests)
+  reused<-all(vapply(prepared,function(x)isTRUE(x$reused),logical(1)))
+  if(reused)reused<-.vert_confirm_alignment(f,datasources,prepared,"saved")
+  if(!reused) {
+    if(!is.null(saved))message("The saved alignment no longer matches these servers or identifier columns; matching people again.")
+    message("Matching people; the number in common is visible.")
+    order_sites<-names(f$keys)[order(f$keys,method="radix")];k<-length(order_sites)
+    packets<-exchange(all_requests("mask"))
+    for(hop in seq_len(k-1L)) {
+      requests<-setNames(vector("list",k),order_sites)
+      for(i in seq_len(k)) {
+        owner<-order_sites[i];to<-order_sites[(i-1L+hop)%%k+1L]
+        requests[[to]]<-list(Action="forward",Owner=f$keys[[owner]],Hop=hop,Message=packets[[owner]]$message)
+      }
+      forwarded<-exchange(requests)
+      packets<-setNames(lapply(seq_len(k),function(i)forwarded[[order_sites[(i-1L+hop)%%k+1L]]]),order_sites)
+    }
+    requests<-setNames(lapply(sites,function(s)list(Action="finish",Message=packets[[s]]$message)),sites)
+    finished<-exchange(requests)
+    collector<-order_sites[1];others<-order_sites[-1]
+    collected<-exchange(setNames(list(list(Action="collect",Messages=setNames(lapply(others,function(s)finished[[s]]$message),f$keys[others]))),collector),datasources[collector])[[collector]]
+    requests<-setNames(lapply(others,function(s)list(Action="select",Message=collected$messages[[f$keys[[s]]]])),others)
+    exchange(requests,datasources[others])
+    receipts<-exchange(all_requests("receipt"))
+    .vert_confirm_alignment(f,datasources,receipts,"aligned")
+  } else message("Reusing the saved row order with fresh session keys.")
+  tickets<-exchange(all_requests("ticket"))
+  counts<-vapply(tickets,function(x)as.integer(x$n),integer(1))
+  if(length(unique(counts))!=1L)stop("Servers returned different common counts",call.=FALSE)
+  DSI::datashield.assign.expr(datasources,symbol=newobj,expr=call("vertAlignedDS",session=f$session),async=FALSE)
+  parts<-setNames(lapply(tickets,function(x)x$ticket),f$keys)
+  message("Aligned ",counts[[1]]," people.")
+  structure(list(version=2L,data=f$data,id=f$id,keys=f$keys,parts=parts,n=counts[[1]],
+    newobj=newobj,reused=reused),class="dsvert_alignment")
+}

@@ -1,0 +1,22 @@
+source("tests/step1-fixture.R")
+args<-commandArgs(TRUE);n<-as.integer(args[1]);k<-as.integer(args[2]);root<-args[3]
+set.seed(28)
+parts<-setNames(lapply(seq_len(k),function(i) {
+  d<-data.frame(id=sample(seq_len(n)),value=seq_len(n)+i/10)
+  names(d)[2]<-paste0("x",i);d
+}),LETTERS[seq_len(k)])
+fixture<-step1_fixture(parts,file.path(root,"services"))
+start<-proc.time()[3];fed<-ds.vert.align("D",id="id",datasources=fixture$conns);seconds<-unname(proc.time()[3]-start)
+bytes<-fixture$metrics$bytes;calls<-fixture$metrics$calls
+frames<-lapply(fixture$server$getSessionIds(),function(s)get("D_aligned",envir=fixture$server$getSession(s)))
+stopifnot(all(vapply(frames,function(x)identical(x$id,frames[[1]]$id),logical(1))))
+got<-Reduce(function(x,y)merge(x,y,by="id"),frames);expected<-Reduce(function(x,y)merge(x,y,by="id"),parts)
+stopifnot(isTRUE(all.equal(got,expected,check.attributes=FALSE)))
+path<-file.path(root,"alignment.rds");saveRDS(fed,path,compress=FALSE)
+fixture$metrics$bytes<-0;fixture$metrics$calls<-0
+start<-proc.time()[3];again<-ds.vert.align(readRDS(path),datasources=fixture$conns);reuse_seconds<-unname(proc.time()[3]-start)
+stopifnot(again$reused,again$n==n)
+result<-data.frame(n=n,owners=k,seconds,bytes,calls,reuse_seconds,
+  reuse_bytes=fixture$metrics$bytes,reuse_calls=fixture$metrics$calls,ticket_bytes=file.info(path)$size)
+write.csv(result,file.path(root,"result.csv"),row.names=FALSE);print(result)
+fixture$cleanup()

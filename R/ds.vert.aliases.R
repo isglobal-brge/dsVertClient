@@ -85,15 +85,6 @@ NULL
 
 #' @rdname ds.vert.aliases
 #' @export
-ds.vert.align <- function(data_name, id_col, newobj = "D_aligned",
-                          datasources = NULL, ...) {
-  datasources <- .dsvert_datasources(datasources)
-  out <- ds.psiAlign(data_name = data_name, id_col = id_col, newobj = newobj,
-                     datasources = datasources, ...)
-  .dsvert_set_frontdoor(out, "ds.vert.align", "ds.psiAlign",
-                        length(datasources))
-}
-
 #' @rdname ds.vert.aliases
 #' @export
 ds.vert.is_aligned <- function(newobj = "DA", datasources = NULL, ...) {
