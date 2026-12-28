@@ -1,6 +1,6 @@
 .vert_token <- function(value) {
   gsub("[\r\n=]", "", chartr("+/", "-_", jsonlite::base64_enc(charToRaw(
-    as.character(jsonlite::toJSON(value, auto_unbox=TRUE, null="null"))))))
+    as.character(jsonlite::toJSON(value, auto_unbox=TRUE, null="null", digits=17))))))
 }
 
 # Only fixed-schema dsVert endpoints use this relay; their errors contain no rows.
