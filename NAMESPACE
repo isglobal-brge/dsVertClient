@@ -138,3 +138,4 @@ importFrom(utils,
 )
 
 export(ds.vert.key)
+export(ds.vert.trusted)
