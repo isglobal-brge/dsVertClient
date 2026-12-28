@@ -126,11 +126,11 @@ ds.vert.contrast(fit, K, m = NULL)
 \item{data_name, data, formula, datasources}{Aligned data-frame symbol (or model
 \code{formula}) and the DataSHIELD connections.}
 
-\item{id_col, newobj}{Record-identifier column and output symbol for alignment.}
+\item{newobj}{Aligned table symbol.}
 
 \item{...}{Further arguments forwarded to the backend.}
 
-\item{variables, var1, var2}{Column selections for descriptive / bivariate routes.}
+\item{var1, var2}{Column selections for bivariate routes.}
 
 \item{precision, method, ring, verbose}{Binomial-sigmoid precision preset,
 estimator/route selector, fixed-point ring, and progress flag.}
@@ -147,7 +147,7 @@ tolerance for the iterative fits.}
 \item{fit, reduced, full, parm, level, null, K}{Inference-helper inputs (fitted
 object, nested models, parameter, confidence level, null value, class count).}
 
-\item{lambda, lambda_1, lambda_grid}{Penalty or penalty grid for the LASSO routes.}
+\item{lambda, lambda_grid}{Penalty or penalty grid for the LASSO routes.}
 }
 \description{
 These wrappers provide a compact, formula-style public surface while keeping

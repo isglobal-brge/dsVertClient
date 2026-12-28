@@ -8,8 +8,8 @@
 #'
 #' @param data_name,data,formula,datasources Aligned data-frame symbol (or model
 #'   \code{formula}) and the DataSHIELD connections.
-#' @param id_col,newobj Record-identifier column and output symbol for alignment.
-#' @param variables,var1,var2 Column selections for descriptive / bivariate routes.
+#' @param newobj Aligned table symbol.
+#' @param var1,var2 Column selections for bivariate routes.
 #' @param cluster_col Grouping column for the mixed-model routes.
 #' @param precision,method,ring,verbose Binomial-sigmoid precision preset,
 #'   estimator/route selector, fixed-point ring, and progress flag.
@@ -17,7 +17,7 @@
 #'   tolerance for the iterative fits.
 #' @param outcome_formula,propensity_formula Outcome and propensity models (IPW).
 #' @param impute_columns,m Columns to impute and number of imputations (MI).
-#' @param lambda,lambda_1,lambda_grid Penalty or penalty grid for the LASSO routes.
+#' @param lambda,lambda_grid Penalty or penalty grid for the LASSO routes.
 #' @param fit,reduced,full,parm,level,null,K Inference-helper inputs (fitted
 #'   object, nested models, parameter, confidence level, null value, class count).
 #' @param ... Further arguments forwarded to the backend.
