@@ -637,7 +637,6 @@
   "k2IknpBaseSenderChoicesDS", "k2IknpBaseReceiverEncryptDS",
   "k2IknpReceiverExtendDS", "k2IknpSenderEncryptDS",
   "mpcTypedSourceProbeDS",
-  "psiPaddedRelayExchangeDS",
   "exactGCTransportInitDS", "exactGCBindPeersDS",
   "exactGCChisqProductPrepareDS", "exactGCVecmulClaimInputsDS",
   "exactGCVecmulStartDS", "exactGCVecmulValidityDS",

@@ -2,6 +2,7 @@
 % Please edit documentation in R/ds.vertStandardization.R
 \name{ds.vertDirectStandardization}
 \alias{ds.vertDirectStandardization}
+\alias{ds.vert.direct_standardization}
 \title{Direct standardization of aggregate stratum-specific rates}
 \usage{
 ds.vertDirectStandardization(

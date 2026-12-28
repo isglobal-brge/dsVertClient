@@ -2,7 +2,6 @@
 % Please edit documentation in R/ds.vert.aliases.R
 \name{ds.vert.aliases}
 \alias{ds.vert.aliases}
-\alias{ds.vert.align}
 \alias{ds.vert.is_aligned}
 \alias{ds.vert.desc}
 \alias{ds.vert.cor}
@@ -32,9 +31,7 @@
 \alias{ds.vert.contrast}
 \title{Public ds.vert.* API aliases}
 \usage{
-ds.vert.align(data_name, id_col, newobj = "D_aligned", datasources = NULL, ...)
-
-ds.vert.is_aligned(newobj = "DA", datasources = NULL, ...)
+ds.vert.is_aligned(newobj = "D", datasources = NULL, ...)
 
 ds.vert.desc(data_name, datasources = NULL, ...)
 

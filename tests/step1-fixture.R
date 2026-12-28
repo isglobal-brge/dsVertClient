@@ -4,6 +4,8 @@ step1_fixture <- function(parts, root) {
   roots<-setNames(file.path(root,names(parts)),names(parts))
   keys<-vapply(roots,function(path)withr::with_envvar(c(DSVERT_STATE_DIR=path),
     dsVert:::.callMpcTool("service-key",list(root=path))$key),character(1))
+  policy<-new.env();policy$trusted<-setNames(lapply(names(parts),function(s)
+    unname(keys[setdiff(names(parts),s)])),names(parts))
   config<-DSLite::defaultDSConfiguration(include="dsVert");config$options<-list()
   server<-DSLite::newDSLiteServer(tables=parts,config=config,strict=TRUE)
   assign("step1_server",server,envir=.GlobalEnv)
@@ -18,7 +20,7 @@ step1_fixture <- function(parts, root) {
     s<-site(conn);metrics$calls<-metrics$calls+1
     metrics$bytes<-metrics$bytes+length(serialize(expr,NULL))
     out<-withr::with_envvar(c(DSVERT_STATE_DIR=roots[[s]]),withr::with_options(
-      list(dsvert.trusted=unname(keys[setdiff(names(parts),s)])),f(conn,expr,...)))
+      list(dsvert.trusted=policy$trusted[[s]]),f(conn,expr,...)))
     out
   }
   testthat::local_mocked_bindings(
@@ -30,8 +32,8 @@ step1_fixture <- function(parts, root) {
       s<-site(conn)
       metrics$calls<-metrics$calls+1;metrics$bytes<-metrics$bytes+length(serialize(expr,NULL))
       withr::with_envvar(c(DSVERT_STATE_DIR=roots[[s]]),withr::with_options(
-        list(dsvert.trusted=unname(keys[setdiff(names(parts),s)])),assign_expr(conn,symbol,expr,async=async)))
+        list(dsvert.trusted=policy$trusted[[s]]),assign_expr(conn,symbol,expr,async=async)))
     },.package="DSI",.env=scope)
-  list(conns=conns,server=server,roots=roots,keys=keys,metrics=metrics,
+  list(conns=conns,server=server,roots=roots,keys=keys,metrics=metrics,policy=policy,
     cleanup=function() { DSI::datashield.logout(conns);withr::deferred_run(scope) })
 }

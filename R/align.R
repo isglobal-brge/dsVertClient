@@ -35,8 +35,15 @@
   keys<-vapply(h,function(x)x$key,character(1))
   plan<-list(purpose="alignment",open="common-count",members=lapply(sites,function(s)
     list(key=keys[[s]],connection=s,data=data[[s]],id=id[[s]])))
-  bound<-.vert_request(conns,call("vertBindDS",session=session,
-    hellos=.vert_token(unname(lapply(h,function(x)x$hello))),plan=.vert_token(plan)))
+  bound<-tryCatch(.vert_request(conns,call("vertBindDS",session=session,
+    hellos=.vert_token(unname(lapply(h,function(x)x$hello))),plan=.vert_token(plan))),
+    error=function(e) {
+      message<-conditionMessage(e)
+      for(site in sites)message<-gsub(paste0("Public key ",keys[[site]]),
+        paste0("Connection ",encodeString(site,quote="'")," (public key ",keys[[site]],")"),
+        message,fixed=TRUE)
+      stop(message,call.=FALSE)
+    })
   expr<-setNames(lapply(sites,function(to) {
     from<-setdiff(sites,to)
     messages<-setNames(lapply(from,function(s)bound[[s]]$messages[[keys[[to]]]]),keys[from])

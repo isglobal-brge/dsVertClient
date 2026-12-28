@@ -5,7 +5,7 @@ parts<-setNames(lapply(seq_len(k),function(i) {
   d<-data.frame(id=sample(seq_len(n)),value=seq_len(n)+i/10)
   names(d)[2]<-paste0("x",i);d
 }),LETTERS[seq_len(k)])
-fixture<-step1_fixture(parts,file.path(root,"services"))
+fixture<-step1_fixture(parts,Sys.getenv("DSVERT_TEST_SERVICES_ROOT",unset=file.path(root,"services")))
 start<-proc.time()[3];fed<-ds.vert.align("D",id="id",datasources=fixture$conns);seconds<-unname(proc.time()[3]-start)
 bytes<-fixture$metrics$bytes;calls<-fixture$metrics$calls
 frames<-lapply(fixture$server$getSessionIds(),function(s)get("D_aligned",envir=fixture$server$getSession(s)))

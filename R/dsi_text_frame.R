@@ -411,8 +411,7 @@
   decoded
 }
 
-.DSVERT_DSI_TEXT_REMOTE_FORMALS <- list(
-  psiPaddedRelayExchangeDS = "request_json")
+.DSVERT_DSI_TEXT_REMOTE_FORMALS <- list()
 
 .dsvert_dsi_text_call_method <- function(expression) {
   if (!is.call(expression) || !is.symbol(expression[[1L]])) return("")

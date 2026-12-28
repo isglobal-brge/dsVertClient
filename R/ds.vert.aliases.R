@@ -87,11 +87,12 @@ NULL
 #' @export
 #' @rdname ds.vert.aliases
 #' @export
-ds.vert.is_aligned <- function(newobj = "DA", datasources = NULL, ...) {
+ds.vert.is_aligned <- function(newobj = "D", datasources = NULL, ...) {
   datasources <- .dsvert_datasources(datasources)
-  out <- ds.isPsiAligned(newobj = newobj, datasources = datasources, ...)
-  .dsvert_set_frontdoor(out, "ds.vert.is_aligned", "ds.isPsiAligned",
-                        length(datasources))
+  out <- .vert_request(datasources, call("vertStatusDS",data=newobj))
+  same <- all(vapply(out,function(x)isTRUE(x$aligned),logical(1))) &&
+    length(unique(vapply(out,function(x)x$alignment,character(1))))==1L
+  list(aligned=same,n_common=if(same)out[[1]]$n else NA_integer_)
 }
 
 #' @rdname ds.vert.aliases
@@ -107,6 +108,7 @@ ds.vert.desc <- function(data_name, datasources = NULL, ...) {
 #' @export
 ds.vert.cor <- function(data_name, variables = NULL,
                         datasources = NULL, ...) {
+  stop("This family requires the new dsVert computation core; alignment and saved row orders are available now", call. = FALSE)
   datasources <- .dsvert_datasources(datasources)
   out <- ds.vertCor(data_name = data_name, variables = variables,
                     datasources = datasources, ...)
@@ -118,6 +120,7 @@ ds.vert.cor <- function(data_name, variables = NULL,
 #' @export
 ds.vert.pca <- function(data_name = NULL, variables = NULL,
                         datasources = NULL, ...) {
+  stop("This family requires the new dsVert computation core; alignment and saved row orders are available now", call. = FALSE)
   datasources <- .dsvert_datasources(datasources)
   out <- ds.vertPCA(data_name = data_name, variables = variables,
                     datasources = datasources, ...)
@@ -151,6 +154,7 @@ ds.vert.fisher <- function(data_name, var1, var2,
 #' @export
 ds.vert.chisq_cross <- function(data, var1, var2,
                                 datasources = NULL, ...) {
+  stop("This family requires the new dsVert computation core; alignment and saved row orders are available now", call. = FALSE)
   datasources <- .dsvert_datasources(datasources)
   out <- ds.vertChisqCross(data = data, var1 = var1, var2 = var2,
                            datasources = datasources, ...)
@@ -163,6 +167,7 @@ ds.vert.chisq_cross <- function(data, var1, var2,
 ds.vert.glm <- function(formula, data = NULL,
                         precision = c("auto", "high", "fast"),
                         datasources = NULL, ...) {
+  stop("This family requires the new dsVert computation core; alignment and saved row orders are available now", call. = FALSE)
   precision <- match.arg(precision)
   datasources <- .dsvert_datasources(datasources)
   args <- .dsvert_apply_binomial_precision(
@@ -180,6 +185,7 @@ ds.vert.glm <- function(formula, data = NULL,
 ds.vert.cox <- function(formula, data = NULL,
                         method = c("profile", "discrete"),
                         datasources = NULL, ...) {
+  stop("This family requires the new dsVert computation core; alignment and saved row orders are available now", call. = FALSE)
   method <- match.arg(method)
   datasources <- .dsvert_datasources(datasources)
   if (identical(method, "profile")) {
@@ -210,6 +216,7 @@ ds.vert.coxph <- function(formula, data = NULL, ...) {
 ds.vert.nb <- function(formula, data = NULL,
                        method = "accurate",
                        datasources = NULL, ...) {
+  stop("This family requires the new dsVert computation core; alignment and saved row orders are available now", call. = FALSE)
   method <- match.arg(method, "accurate")
   datasources <- .dsvert_datasources(datasources)
   K <- length(datasources)
@@ -225,6 +232,7 @@ ds.vert.nb <- function(formula, data = NULL,
 #' @export
 ds.vert.multinom <- function(formula, data = NULL,
                              datasources = NULL, ...) {
+  stop("This family requires the new dsVert computation core; alignment and saved row orders are available now", call. = FALSE)
   datasources <- .dsvert_datasources(datasources)
   out <- ds.vertMultinom(formula = formula, data = data,
                          datasources = datasources, ...)
@@ -236,6 +244,7 @@ ds.vert.multinom <- function(formula, data = NULL,
 #' @export
 ds.vert.ordinal <- function(formula, data = NULL,
                             datasources = NULL, ...) {
+  stop("This family requires the new dsVert computation core; alignment and saved row orders are available now", call. = FALSE)
   datasources <- .dsvert_datasources(datasources)
   out <- ds.vertOrdinal(formula = formula, data = data,
                         datasources = datasources, ...)
@@ -249,6 +258,7 @@ ds.vert.lmm <- function(formula, data = NULL, cluster_col,
                         max_iter = 30L, inner_iter = 50L,
                         max_outer = 30L, tol = NULL, ring = NULL,
                         verbose = TRUE, datasources = NULL, ...) {
+  stop("This family requires the new dsVert computation core; alignment and saved row orders are available now", call. = FALSE)
   extra <- list(...)
   if (length(extra)) {
     arg_names <- names(extra)
@@ -278,6 +288,7 @@ ds.vert.lmm <- function(formula, data = NULL, cluster_col,
 ds.vert.gee <- function(formula, data = NULL,
                         precision = c("auto", "high", "fast"),
                         datasources = NULL, ...) {
+  stop("This family requires the new dsVert computation core; alignment and saved row orders are available now", call. = FALSE)
   precision <- match.arg(precision)
   datasources <- .dsvert_datasources(datasources)
   args <- .dsvert_apply_binomial_precision(
@@ -295,6 +306,7 @@ ds.vert.gee <- function(formula, data = NULL,
 ds.vert.glmm <- function(formula, data = NULL, cluster_col,
                          method = "pql",
                          datasources = NULL, ...) {
+  stop("This family requires the new dsVert computation core; alignment and saved row orders are available now", call. = FALSE)
   method <- match.arg(method, "pql")
   datasources <- .dsvert_datasources(datasources)
   out <- ds.vertGLMM(formula = formula, data = data,
@@ -310,6 +322,7 @@ ds.vert.glmm <- function(formula, data = NULL, cluster_col,
 ds.vert.ipw <- function(outcome_formula, propensity_formula, data = NULL,
                         precision = c("auto", "high", "fast"),
                         datasources = NULL, ...) {
+  stop("This family requires the new dsVert computation core; alignment and saved row orders are available now", call. = FALSE)
   precision <- match.arg(precision)
   datasources <- .dsvert_datasources(datasources)
   args <- .dsvert_apply_binomial_precision(
@@ -329,6 +342,7 @@ ds.vert.ipw <- function(outcome_formula, propensity_formula, data = NULL,
 #' @export
 ds.vert.mi <- function(formula, data = NULL, impute_columns = NULL,
                        datasources = NULL, ...) {
+  stop("This family requires the new dsVert computation core; alignment and saved row orders are available now", call. = FALSE)
   datasources <- .dsvert_datasources(datasources)
   out <- ds.vertMI(formula = formula, data = data,
                    impute_columns = impute_columns,
@@ -349,6 +363,7 @@ ds.vert.lasso <- function(fit, lambda_1, ...) {
 ds.vert.lasso_iter <- function(formula, data = NULL,
                                method = c("auto", "accurate", "fast"),
                                ...) {
+  stop("This family requires the new dsVert computation core; alignment and saved row orders are available now", call. = FALSE)
   method <- match.arg(method)
   args <- c(list(formula = formula, data = data), list(...))
   if (is.null(args$exact_non_gaussian)) {

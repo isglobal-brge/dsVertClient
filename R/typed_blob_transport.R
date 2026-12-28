@@ -188,15 +188,15 @@
       scope = "typed-blob ticket"))
   }
   if (!is.na(chunk_bytes) &&
-      chunk_bytes > .DSVERT_DSI_PROBE_ABSOLUTE_MAX) {
+      chunk_bytes > .DSVERT_DSI_MAX_BYTES) {
     stop(.dsvert_client_resource_oversize(
       requested_bytes = chunk_bytes,
-      capacity_bytes = .DSVERT_DSI_PROBE_ABSOLUTE_MAX,
+      capacity_bytes = .DSVERT_DSI_MAX_BYTES,
       scope = "typed-blob immutable frame"))
   }
   if (!scalar_ascii(ticket, "^[A-Za-z0-9_-]+$", 32L * 1024L) ||
       !scalar_ascii(chunk, "^[A-Za-z0-9_-]+$",
-                    .DSVERT_DSI_PROBE_ABSOLUTE_MAX) ||
+                    .DSVERT_DSI_MAX_BYTES) ||
       !scalar_ascii(
         session_id,
         "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",

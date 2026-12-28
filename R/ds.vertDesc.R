@@ -142,7 +142,9 @@ ds.vertDesc <- function(data_name,
         quantile_status = "not_run")
 
       # Quantiles via histogram interpolation --------------------------
-      if (is.na(moments$mean) || moments$n_total < 2L ||
+      if (!length(probs)) {
+        row$quantile_status <- "not_requested"
+      } else if (is.na(moments$mean) || moments$n_total < 2L ||
           !is.finite(moments$sd) || moments$sd <= 0) {
         for (qn in q_names) row[[qn]] <- NA_real_
         row$quantile_status <- "insufficient_variation"

@@ -4,12 +4,11 @@
 #' @export
 ds.vert.key <- function(datasources = NULL) {
   if (is.null(datasources)) datasources <- DSI::datashield.connections_find()
-  out <- .dsvert_aggregate_strict(datasources, call("vertKeyDS"),
-    operation = "read server public keys")
+  out <- .vert_request(datasources, call("vertKeyDS"))
   keys <- vapply(out, function(x) x$key, character(1))
   attr(keys, "storage") <- lapply(out, function(x) x$storage)
   if (any(vapply(out, function(x) isTRUE(x$replaced), logical(1))))
-    message("A copied key was replaced. Ask the other administrators to register the new public key.")
+    message("A lost or copied service key was replaced. Ask the other administrators to register the new public key and start fresh logins.")
   keys
 }
 
@@ -20,8 +19,7 @@ ds.vert.key <- function(datasources = NULL) {
 ds.vert.trusted <- function(datasources = NULL) {
   if (is.null(datasources)) datasources <- DSI::datashield.connections_find()
   own <- ds.vert.key(datasources)
-  lists <- .dsvert_aggregate_strict(datasources, call("vertTrustedDS"),
-    operation = "read registered public keys")
+  lists <- .vert_request(datasources, call("vertTrustedDS"))
   rows <- lapply(names(lists), function(site) {
     known <- as.character(lists[[site]])
     peers <- unique(c(unname(own), known))

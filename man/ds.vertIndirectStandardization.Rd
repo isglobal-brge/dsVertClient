@@ -2,6 +2,7 @@
 % Please edit documentation in R/ds.vertStandardization.R
 \name{ds.vertIndirectStandardization}
 \alias{ds.vertIndirectStandardization}
+\alias{ds.vert.indirect_standardization}
 \title{Indirect standardization from aggregate observed and expected events}
 \usage{
 ds.vertIndirectStandardization(

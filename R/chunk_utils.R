@@ -1,3 +1,4 @@
+.DSVERT_DSI_MAX_BYTES <- 8 * 1024^2
 #' @title Acknowledged Chunking for DataSHIELD Transport
 #' @description Utilities for sending large payloads through DataSHIELD's
 #'   R expression parser with fixed transfer geometry and typed acknowledgements.
@@ -68,7 +69,7 @@ NULL
     safe_ascii(store_function, "^mpcStoreBlobDS$", 32L) &&
     safe_ascii(key, "^[A-Za-z0-9._-]+$", 255L) &&
     safe_ascii(chunk, "^[A-Za-z0-9+/_=-]+$",
-               .DSVERT_DSI_PROBE_ABSOLUTE_MAX) &&
+               .DSVERT_DSI_MAX_BYTES) &&
     safe_ascii(session_id, "^[A-Za-z0-9._-]+$", 128L) &&
     integer_scalar(n_chunks, 1L, 4096L) &&
     integer_scalar(chunk_index, 1L, n_chunks)
@@ -109,7 +110,7 @@ NULL
   }
   if (!is.numeric(size) || length(size) != 1L || is.na(size) ||
       !is.finite(size) || size != floor(size) || size < 1 ||
-      size > .DSVERT_DSI_PROBE_ABSOLUTE_MAX) {
+      size > .DSVERT_DSI_MAX_BYTES) {
     stop("option 'dsvert.chunk_size' must be one positive integer no larger than 8 MiB",
          call. = FALSE)
   }
