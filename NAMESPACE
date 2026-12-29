@@ -117,3 +117,7 @@ S3method(nobs,dsvert_lmer)
 S3method(logLik,dsvert_lmer)
 S3method(print,dsvert_lmer)
 importFrom(stats,logLik)
+
+S3method(logLik,dsvert_negbin)
+S3method(summary,dsvert_negbin)
+export(ds.vert.glm.nb)

@@ -45,7 +45,9 @@ ds.vert.cox(
 
 ds.vert.coxph(formula, data = NULL, ...)
 
-ds.vert.nb(formula, data = NULL, method = "accurate", datasources = NULL, ...)
+ds.vert.nb(formula, data = NULL, weights = NULL, subset = NULL,
+  na.action = NULL, offset = NULL, control = list(), init.theta = NULL,
+  datasources = NULL, ...)
 
 ds.vert.multinom(formula, data = NULL, datasources = NULL, ...)
 
@@ -99,6 +101,7 @@ ds.vert.wald(fit, parm, null = 0)
 ds.vert.contrast(fit, K, m = NULL)
 }
 \arguments{
+\item{init.theta}{Optional positive initial negative-binomial dispersion.}
 \item{data_name, data, formula, datasources}{Aligned data-frame symbol (or model
 \code{formula}) and the DataSHIELD connections.}
 

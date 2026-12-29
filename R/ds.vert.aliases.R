@@ -177,19 +177,13 @@ ds.vert.coxph <- function(formula, data = NULL, ...) {
 
 #' @rdname ds.vert.aliases
 #' @export
-ds.vert.nb <- function(formula, data = NULL,
-                       method = "accurate",
+ds.vert.nb <- function(formula, data = NULL, weights=NULL, subset=NULL,
+                       na.action=NULL, offset=NULL, control=list(), init.theta=NULL,
                        datasources = NULL, ...) {
-  stop("This family requires the new dsVert computation core; alignment and saved row orders are available now", call. = FALSE)
-  method <- match.arg(method, "accurate")
-  datasources <- .dsvert_datasources(datasources)
-  K <- length(datasources)
-  route <- "ds.vertNBFullRegTheta"
-  fit <- ds.vertNBFullRegTheta(
-    formula = formula, data = data, variant = "full_reg_nd",
-    datasources = datasources, ...)
-  fit <- .dsvert_set_frontdoor(fit, "ds.vert.nb", route, K)
-  .dsvert_add_policy(fit, method = method)
+  if(length(list(...)))stop("Unknown negative-binomial argument",call.=FALSE)
+  out<-.vert_nb(formula,data,weights,subset,offset,control,datasources,
+    .vert_na_action(na.action),init.theta)
+  out$call<-match.call();out
 }
 
 #' @rdname ds.vert.aliases

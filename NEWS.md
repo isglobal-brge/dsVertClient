@@ -1,3 +1,8 @@
+# dsVert 2 catalogue A (development; comparisons in progress)
+
+- Add the two-owner negative-binomial score consumer on admitted separable factors, with full-Gram BFGS initialization, final information checks, theta and SE.theta. `ds.vert.glm.nb` follows the R counterpart's name; `ds.vert.nb` uses the same implementation. The former method selector is replaced by ordinary model arguments.
+- Return expected beta covariance, conditional observed theta information, deviance, log-likelihood and AIC. The inherited numerical scope excludes some local floating-point arithmetic. See the server catalogue design note for the tight plain-R theta-information reference and the scenario register for completion status.
+
 # dsVert 2 step 2g (development; incomplete)
 
 - Avoid general string escaping for complete ASCII relay frames; retain R's literal encoder for all other strings and the existing strict server parser. Installed tests cover control characters, Unicode and large fragments.
