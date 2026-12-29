@@ -16,6 +16,8 @@
   # while the matrix error bound grows with dimension. The certificate below
   # independently decides whether this proposal is sufficient.
   information_tolerance<-min(1e-8,1e-9*sqrt(m$n/1000)*20/length(design))
+  gram_bound<-.vert_design_gram_bound(m,base$columns,intercept)
+  if(!is.null(gram_bound))information_tolerance<-min(1e-7,1e-8*sqrt(m$n/1000))
   score_budget<-1e-6
   profiles<-list(attr(base$moments,"profiles"))
   series<-function(beta,kind) {
@@ -98,16 +100,18 @@
       information_passes<-information_passes+1L
       info<-run(opt$coefficients,"information")
       information_scale<-vapply(pairs,function(ij)sqrt(scale[ij[1]]*scale[ij[2]]),numeric(1))
-      approximation_error<-information_scale*info$function_error["information"]
       h<-matrix(0,length(design),length(design),dimnames=list(design,design))
       for(k in seq_along(pairs)){ij<-pairs[[k]];h[ij[1],ij[2]]<-h[ij[2],ij[1]]<-info$value[k]}
       inverse<-.vert_inverse(h)
-      certify<-function(error).vert_glm_certificate(m,h,inverse,opt$evaluation$gradient,opt$evaluation$error[-1],
-        error,response,predictors,intercept,row_bound)
-      certificate<-certify(info$error+approximation_error)
+      certify<-function(function_error) {
+        norm<-if(is.null(gram_bound))NULL else length(design)*max(info$error)+gram_bound*function_error
+        .vert_glm_certificate(m,h,inverse,opt$evaluation$gradient,opt$evaluation$error[-1],
+          info$error+information_scale*function_error,response,predictors,intercept,row_bound,norm)
+      }
+      certificate<-certify(info$function_error["information"])
       # This counterfactual is only a refinement decision. Only the complete
       # certificate above can authorize returning a result.
-      if(certificate$valid||!certify(info$error+information_scale*info$function_rounding["information"])$valid)break
+      if(certificate$valid||!certify(info$function_rounding["information"])$valid)break
       information_tolerance<-information_tolerance/16
       message("Refining the logistic information approximation to meet the inference error budget.")
     }
@@ -125,6 +129,7 @@
     if(!identical(lapply(base$prepared,`[[`,"revision"),lapply(old$prepared,`[[`,"revision"))||
        !identical(base$columns,old$columns))stop("Model data changed during the fit; restart the analysis",call.=FALSE)
     m<-base$moments;traffic<-Map(`+`,traffic,attr(m,"traffic"));profiles[[length(profiles)+1L]]<-attr(m,"profiles")
+    gram_bound<-.vert_design_gram_bound(m,base$columns,intercept)
     xy<-m$scatter[predictors,response]+m$mass*m$center[predictors]*m$center[response]
     if(intercept)xy<-c("(Intercept)"=unname(m$mass*m$center[response]),xy)
     if(length(offsets))constants()

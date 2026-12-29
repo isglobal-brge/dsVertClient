@@ -1,12 +1,15 @@
 # Canonical Poisson and binomial information changes by at most exp(B*r)
 # on a coefficient ball of radius r when every design row has norm <= B.
 .vert_glm_certificate <- function(m,h,inverse,gradient,score_error,information_error,
-                                  response,predictors,intercept,row_bound=NULL) {
+                                  response,predictors,intercept,row_bound=NULL,information_norm=NULL) {
   eps<-.Machine$double.eps;dimension<-nrow(h)
   residual<-max(rowSums(abs(diag(1,dimension)-h%*%inverse)))+
     (dimension*eps/(1-dimension*eps))*max(rowSums(abs(h)%*%abs(inverse)))
   norm_inverse<-max(rowSums(abs(inverse)))/(1-residual)
-  information_error<-dimension*max(information_error)
+  if(is.null(information_norm))information_norm<-dimension*max(information_error)
+  if(length(information_norm)!=1L||!is.finite(information_norm)||information_norm<0)
+    stop("Invalid information error bound",call.=FALSE)
+  information_error<-information_norm
   lower<-1/norm_inverse-information_error
   raw_error<-attr(m,"raw.error")
   if(!is.null(raw_error)) {
@@ -34,4 +37,31 @@
   valid<-is.finite(residual)&&residual<1&&lower>0&&is.finite(radius)&&radius*row_bound<=log(2)&&
     radius<=1e-8&&norm_inverse*change<1&&is.finite(se_error)&&se_error<=1e-8
   list(valid=isTRUE(valid),coef=radius,se=se_error,score=g,xy=xyerror)
+}
+
+# A uniform row-weight error perturbs information by X' diag(e) X. The
+# concatenated design's squared operator norm is bounded by the sum of its
+# local blocks' squared norms. The generic producer omits these off-diagonals.
+.vert_design_gram_bound <- function(m,columns,intercept) {
+  if(!is.null(attr(m,"raw.error")))return(NULL)
+  columns<-columns[-1L]
+  if(any(vapply(columns,function(x)x$site=="joint",logical(1))))return(NULL)
+  sites<-names(attr(m,"prepared"))
+  if(!length(sites))return(NULL)
+  bound<-0
+  for(site in sites) {
+    selected<-vapply(Filter(function(x)x$site==site,columns),`[[`,character(1),"name")
+    block<-abs(m$scatter[selected,selected,drop=FALSE])+
+      m$mass*outer(abs(m$center[selected]),abs(m$center[selected]))
+    if(intercept&&site==sites[1L]) {
+      first<-m$mass*abs(m$center[selected])
+      block<-rbind(c(m$mass,first),cbind(first,block))
+    }
+    if(nrow(block))bound<-bound+max(rowSums(block))
+  }
+  operations<-8*(m$n+length(columns)+length(sites)+1)
+  if(operations*.Machine$double.eps>=1)return(NULL)
+  bound<-bound/(1-operations*.Machine$double.eps)
+  if(!is.finite(bound)||bound<0)return(NULL)
+  bound
 }

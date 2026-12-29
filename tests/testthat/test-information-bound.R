@@ -1,0 +1,40 @@
+test_that("local Gram bounds cover full-design row-weight perturbations", {
+  set.seed(319)
+  for(n in c(31L,1000L))for(p in c(2L,9L)) {
+    x<-matrix(rnorm(n*p),n,p);colnames(x)<-paste0("x",seq_len(p))
+    x[,1]<-x[,1]+5
+    owner<-rep(c("A","B","C"),length.out=p)
+    center<-colMeans(x);scatter<-crossprod(sweep(x,2,center))
+    # Cross-owner blocks are absent in the score-base producer.
+    for(i in seq_len(p))for(j in seq_len(p))if(owner[i]!=owner[j])scatter[i,j]<-0
+    m<-list(n=n,mass=n,center=center,scatter=scatter)
+    attr(m,"prepared")<-list(A=list(),B=list(),C=list())
+    columns<-c(list(list(name="y",site="A")),lapply(seq_len(p),function(i)list(name=colnames(x)[i],site=owner[i])))
+    for(intercept in c(FALSE,TRUE)) {
+      design<-if(intercept)cbind(1,x) else x
+      bound<-.vert_design_gram_bound(m,columns,intercept)
+      expect_gte(bound,max(eigen(crossprod(design),symmetric=TRUE,only.values=TRUE)$values))
+      delta<-runif(n,-1e-5,1e-5)
+      perturbation<-crossprod(design,delta*design)
+      expect_gte(1e-5*bound,max(abs(eigen(perturbation,symmetric=TRUE,only.values=TRUE)$values)))
+    }
+    attr(m,"raw.error")<-list()
+    expect_null(.vert_design_gram_bound(m,columns,TRUE))
+  }
+})
+
+test_that("a spectral information bound covers diagonal covariance changes", {
+  set.seed(943);n<-1000L
+  x<-cbind(1,matrix(rnorm(n*4),n,4));y<-rnorm(n)
+  data<-cbind(y=y,x[,-1]);colnames(data)<-c("y",paste0("x",1:4))
+  m<-list(n=n,mass=n,center=colMeans(data),scatter=crossprod(scale(data,scale=FALSE)))
+  attr(m,"quantization")<-0;attr(m,"weight_min")<-1
+  truth<-.25*crossprod(x);delta<-1e-10
+  h<-truth+crossprod(x,x*runif(n,-delta,delta))
+  inverse<-solve(h)
+  bound<-delta*max(rowSums(abs(crossprod(x))))
+  z<-.vert_glm_certificate(m,h,inverse,rep(0,5),rep(0,5),rep(0,15),
+    "y",paste0("x",1:4),TRUE,max(sqrt(rowSums(x*x))),bound)
+  expect_true(z$valid)
+  expect_gte(z$se,max(abs(sqrt(diag(inverse))-sqrt(diag(solve(truth))))))
+})

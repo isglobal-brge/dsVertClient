@@ -2,6 +2,7 @@
 
 - Use a decreasing certified logistic score approximation budget and evaluate a potential converged point at the final budget before accepting it. Offset null models keep their full approximation accuracy.
 - Use coarse local design-row norm bands in the logistic inference certificate, starting accumulation at 40 fractional bits with automatic refinement. Select information accuracy separately, refining only that approximation when its error is the limiting contribution. Preserve the final coefficient, SE and deviance acceptance checks.
+- Bound uniform information-link error with the already available local Gram blocks in complete unweighted models. Keep entrywise quantization bounds and the existing weighted/joint fallback; the final certificate still decides whether precision or approximation must increase.
 - Add benchmark accounting for DSI bytes, worker elapsed time, strict DSLite translation and pass metadata. These changes do not deliver the keyed chain, session-wide encrypted-column reuse or the missing likelihood families.
 
 # dsVert 2 step 2d (development; incomplete)
