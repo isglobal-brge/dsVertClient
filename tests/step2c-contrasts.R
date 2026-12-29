@@ -1,0 +1,16 @@
+source('tests/step1-fixture.R')
+set.seed(20261230);n<-90L
+D<-data.frame(id=seq_len(n),x=rnorm(n),z=rnorm(n),f=factor(rep(c('a','b','c'),n/3)),y=rnorm(n))
+attr(D$f,'contrasts')<-contr.sum(3)
+f<-step1_fixture(list(A=D[c('id','y','x','f')],B=D[c('id','z')]),Sys.getenv('DSVERT_TEST_ROOT'))
+invisible(ds.vert.align('D',id='id',datasources=f$conns))
+reference<-glm(y~x+z+f,data=D)
+fit<-ds.vert.glm(y~x+z+f,'D',datasources=f$conns)
+stopifnot(identical(names(coef(fit)),names(coef(reference))),max(abs(coef(fit)-coef(reference)))<1e-8,
+ max(abs(fit$se-sqrt(diag(vcov(reference)))))<1e-8)
+print(c(coef=max(abs(coef(fit)-coef(reference))),se=max(abs(fit$se-sqrt(diag(vcov(reference)))))))
+staged<-dsVertClient:::.vert_protected_moments(y~x+z+f,'D',f$conns,joint=FALSE)
+columns<-vapply(staged$columns,`[[`,character(1),'name')
+s<-dsVertClient:::.vert_gaussian(staged$moments,columns[1],columns[-1],TRUE)
+stopifnot(identical(names(s$coefficients),names(coef(reference))),max(abs(s$coefficients-coef(reference)))<1e-8)
+f$cleanup();cat('PASS: unnamed custom contrast matrices retain all columns in joint and staged fits\n')
