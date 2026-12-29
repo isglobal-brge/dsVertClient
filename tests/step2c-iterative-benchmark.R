@@ -1,11 +1,15 @@
 source('tests/step1-fixture.R')
-args<-commandArgs(TRUE);family<-args[1];n<-as.integer(args[2]);p<-as.integer(args[3]);root<-args[4]
+args<-commandArgs(TRUE);family<-args[1];n<-as.integer(args[2]);p<-as.integer(args[3]);root<-args[4];owners<-if(length(args)>4L)as.integer(args[5]) else 2L
 set.seed(20261228+n+p)
 x<-matrix(rnorm(n*p),n,p);colnames(x)<-paste0('x',seq_len(p));b<-(-1)^seq_len(p)*.4/sqrt(p)
 eta<-.2+drop(x%*%b)
 y<-if(family=='poisson')rpois(n,exp(eta)) else rbinom(n,1,plogis(eta))
 d<-data.frame(id=seq_len(n),y=y,x);left<-seq_len(ceiling(p/2));right<-setdiff(seq_len(p),left)
 parts<-list(A=d[c('id','y',colnames(x)[left])],B=d[sample.int(n),c('id',colnames(x)[right])])
+if(owners!=2L)parts<-setNames(lapply(seq_len(owners),function(k) {
+ columns<-colnames(x)[(seq_len(p)-1L)%%owners==k-1L]
+ d[sample.int(n),c('id',if(k==1L)'y',columns),drop=FALSE]
+}),LETTERS[seq_len(owners)])
 f<-step1_fixture(parts,root);a<-ds.vert.align('D',id='id',datasources=f$conns)
 formula<-reformulate(colnames(x),response='y')
 reference_fit<-glm(formula,data=d,family=family,control=glm.control(epsilon=1e-14))
@@ -17,8 +21,19 @@ reference_default<-list(coefficients=coef(reference_default_fit),se=sqrt(diag(vc
 rm(reference_fit,reference_default_fit,x,b,eta,y,d,left,right,parts)
 invisible(gc())
 for(name in c('bytes','calls','request_bytes','reply_bytes'))f$metrics[[name]]<-0
-start<-proc.time()[3];fit<-ds.vert.glm(formula,'D',family=family,datasources=f$conns);seconds<-proc.time()[3]-start
-row<-data.frame(n=n,p=p,owners=2,model=family,seconds=seconds,bytes=f$metrics$bytes,
+if(Sys.getenv('DSVERT_PROFILE')=='1')Rprof(file.path(root,'profile.out'),interval=.01)
+error<-NULL
+start<-proc.time()[3];fit<-tryCatch(ds.vert.glm(formula,'D',family=family,datasources=f$conns),error=function(e){error<<-conditionMessage(e);NULL});seconds<-proc.time()[3]-start
+if(Sys.getenv('DSVERT_PROFILE')=='1') {
+ Rprof(NULL);pr<-summaryRprof(file.path(root,'profile.out'))
+ write.csv(pr$by.total,file.path(root,'profile-total.csv'));write.csv(pr$by.self,file.path(root,'profile-self.csv'))
+}
+if(is.null(fit)) {
+ write.csv(data.frame(n=n,p=p,owners=owners,model=family,seconds=seconds,bytes=f$metrics$bytes,
+  calls=f$metrics$calls,status='failed',error=error),file.path(root,'failure.csv'),row.names=FALSE)
+ f$cleanup();stop(error,call.=FALSE)
+}
+row<-data.frame(n=n,p=p,owners=owners,model=family,seconds=seconds,bytes=f$metrics$bytes,
  request_bytes=f$metrics$request_bytes,reply_bytes=f$metrics$reply_bytes,calls=f$metrics$calls,
  keys=fit$traffic$keys,inputs=fit$traffic$inputs,replies=fit$traffic$replies,relay_legs=fit$traffic$relay_legs,
  coefficient_error=max(abs(coef(fit)-reference$coefficients)),se_error=max(abs(fit$se-reference$se)),

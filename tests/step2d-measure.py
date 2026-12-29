@@ -5,7 +5,7 @@ parser.add_argument('--root',type=pathlib.Path,required=True)
 parser.add_argument('--library',type=pathlib.Path,required=True)
 parser.add_argument('--owners',type=int,choices=(2,3),required=True)
 parser.add_argument('--cpu',type=int,required=True)
-parser.add_argument('--models',nargs='+',choices=('gram','lmer','mi'),default=['gram'])
+parser.add_argument('--models',nargs='+',choices=('gram','lmer','mi','poisson','binomial'),default=['gram'])
 parser.add_argument('--rows',nargs='+',type=int,default=[1000,10000,100000])
 parser.add_argument('--predictors',nargs='+',type=int,default=[5,20])
 a=parser.parse_args();source=pathlib.Path(__file__).resolve().parent
@@ -17,7 +17,8 @@ for model in a.models:
   for p in a.predictors:
    case=root/f'{model}-{n}-{p}-{a.owners}'
    case.mkdir(exist_ok=False)
-   main='step2d-benchmark.R' if model=='gram' else 'step2d-grouped-benchmark.R'
+   iterative=model in ('poisson','binomial')
+   main='step2c-iterative-benchmark.R' if iterative else ('step2d-benchmark.R' if model=='gram' else 'step2d-grouped-benchmark.R')
    files=[]
    for name in ('step1-fixture.R','step2d-reference.R',main):
     target=case/name;text=(source/name).read_text()
@@ -29,7 +30,8 @@ for model in a.models:
    (case/'manifest.json').write_text(json.dumps({str(f):hashlib.sha256(f.read_bytes()).hexdigest() for f in files},indent=2))
    command=['taskset','-c',str(a.cpu),'Rscript',str(case/main)]
    if model!='gram':command.append(model)
-   command += [str(n),str(p),str(a.owners),str(case)]
+   command += [str(n),str(p)]
+   command += [str(case),str(a.owners)] if iterative else [str(a.owners),str(case)]
    started=time.monotonic();peak=0;limit=2*1024**3;stopped=False
    with (case/'run.log').open('w') as log:
     proc=subprocess.Popen(command,env=env,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
