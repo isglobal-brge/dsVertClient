@@ -75,32 +75,36 @@
   invoke<-function(site,action,request=list(),number=0L,value=NULL)
     .vert_model_call(conns[site],data,model,action,c(list(direction=direction,admission=admission),request),number,value)[[site]]
   metrics<-list(keys=0,inputs=0,replies=0,relay_legs=0)
+  # rly 1.7.8 uses substring(text, position) with R's default last=1e6.
+  # Keep a complete DSLite expression below that boundary, without changing
+  # its strict translator. Remote connectors retain their established frame.
+  frame<-if(all(vapply(conns[sites],inherits,logical(1),what="DSLiteConnection")))786432L else 131072L
   relay<-function(reply,from,to,action,kind,number=0L) {
     bytes<-0;put<-0L
-    send<-function(value) {
+    # Final fragments stay in the existing opaque encoding and travel with
+    # the consuming operation, avoiding another request and base64 layer.
+    tail<-frame
+    send<-function(value,last=FALSE) {
       bytes<<-bytes+nchar(value,type="bytes")
-      for(at in seq.int(1L,nchar(value),by=131072L)) {
+      size<-nchar(value,type="bytes");start<-1L
+      while(size-start+1L>if(last)tail else 0L) {
+        take<-min(frame,size-start+1L-if(last)tail else 0L)
         put<<-put+1L
-        invoke(to,"put",number=put,value=substr(value,at,at+131071L))
+        invoke(to,"put",number=put,value=substr(value,start,start+take-1L))
+        start<-start+take
       }
+      if(last)invoke(to,paste0(action,"-last"),number=number,value=substr(value,start,size))
     }
     if(!is.null(reply$blocks)) {
       for(i in seq_len(reply$blocks)) {
-        send(invoke(from,"get",number=i)$value)
+        result<-send(invoke(from,"get",number=i)$value,last=i==reply$blocks)
       }
-      result<-invoke(to,action,number=number)
-    } else if(nchar(reply$message,type="bytes")>131072L) {
-      send(reply$message)
-      result<-invoke(to,action,number=number)
-    } else {
-      bytes<-nchar(reply$message,type="bytes")
-      result<-invoke(to,action,list(message=reply$message),number=number)
-    }
+    } else result<-send(reply$message,last=TRUE)
     metrics[[kind]]<<-metrics[[kind]]+bytes
     metrics$relay_legs<<-metrics$relay_legs+2*bytes
     result
   }
-  begun<-lapply(sites,function(s)invoke(s,"begin",list(fraction=fraction)));names(begun)<-sites
+  begun<-.vert_model_call(conns[sites],data,model,"begin",list(direction=direction,admission=admission,fraction=fraction))
   started<-proc.time()[3]
   while(any(vapply(begun,function(x)isTRUE(x$pending),logical(1)))) {
     if(proc.time()[3]-started>30)stop("A previous verification is still pending; ask the server administrators to review the interrupted check",call.=FALSE)
@@ -124,7 +128,7 @@
   checked<-FALSE
   on.exit(if(!checked)for(s in sites)try(invoke(s,"checked",list(valid=FALSE)),silent=TRUE))
   totals<-.vert_open_cross(profile,left$parts,right$parts,right$alpha,masked=admission)
-  a<-setNames(lapply(sites,function(s)invoke(s,"checked",list(valid=TRUE))),sites)
+  a<-.vert_model_call(conns[sites],data,model,"checked",list(direction=direction,admission=admission,valid=TRUE))
   for(s in sites)relay(a[[s]],s,setdiff(sites,s),"ack","replies")
   if(admission) {
     verified<-invoke(owner,"verify-counts",list(residues=totals))
@@ -247,9 +251,11 @@
   retained<-FALSE
   on.exit(if(!retained)try(.vert_model_call(conns,data,model,"close"),silent=TRUE),add=TRUE)
   subsets<-if(joint).vert_local_subsets(subset,schema) else NULL
-  prepared<-setNames(lapply(names(conns),function(s).vert_model_call(conns[s],data,model,if(joint)"prepare-joint" else "prepare",
-    list(expressions=unname(Filter(function(x)x$site==s,recipe$expressions)),
-      subset=if(joint)subsets[[s]] else subset,family=family,na.action=na.action))[[s]]),names(conns))
+  preparation<-setNames(lapply(names(conns),function(s)call("vertModelDS",data=data,model=model,
+    action=if(joint)"prepare-joint" else "prepare",value=.vert_token(
+      list(expressions=unname(Filter(function(x)x$site==s,recipe$expressions)),
+        subset=if(joint)subsets[[s]] else subset,family=family,na.action=na.action)))),names(conns))
+  prepared<-.vert_request(conns,preparation)
   columns<-.vert_expand_columns(recipe,prepared)
   p<-length(columns)-attr(recipe$terms,"response")+attr(recipe$terms,"intercept")
   if(p<1)stop("The model needs at least one parameter",call.=FALSE)
