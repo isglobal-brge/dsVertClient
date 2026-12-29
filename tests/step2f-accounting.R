@@ -38,12 +38,11 @@ step2f_accounting <- function(fixture,root) {
     .GlobalEnv$.step2f_account$direction<-direction
     .step2f_started<-proc.time()[3]
   }),exit=quote({
-    .step2f_result<-returnValue();.step2f_a<-.GlobalEnv$.step2f_account
-    if(is.list(.step2f_result)&&!is.null(.step2f_result$profile)) {
-      .step2f_spec<-.step2f_result$spec
+    .step2f_a<-.GlobalEnv$.step2f_account
+    if(exists("profile",inherits=FALSE)&&exists("spec",inherits=FALSE)) {
       .step2f_a$runs[[length(.step2f_a$runs)+1L]]<-list(phase=.step2f_a$phase,pass=.step2f_a$pass,
-        direction=direction,seconds=unname(proc.time()[3]-.step2f_started),profile=.step2f_result$profile,
-        metrics=.step2f_result$metrics,inputs=length(.step2f_spec$Inputs),outputs=length(.step2f_spec$Totals))
+        direction=direction,seconds=unname(proc.time()[3]-.step2f_started),profile=profile,
+        metrics=metrics,inputs=length(spec$Inputs),outputs=length(spec$Totals))
     }
     .step2f_a$direction<-0L
   }))
@@ -54,9 +53,9 @@ step2f_accounting <- function(fixture,root) {
       proc.time()[3]-.step2f_started)
   }))
   trace(".model_product_spec",where=asNamespace("dsVert"),print=FALSE,exit=quote({
-    .step2f_spec<-returnValue();.step2f_a<-.GlobalEnv$.step2f_account
+    .step2f_a<-.GlobalEnv$.step2f_account
     if(state$site==names(state$plan$keys)[direction]) {
-      .step2f_kinds<-vapply(.step2f_spec$Inputs,function(id) {
+      .step2f_kinds<-vapply(inputs,function(id) {
         p<-state$products[[id]]
         if(is.null(p))"column/product" else paste(p$fun,length(p$indices),sep=":columns=")
       },character(1))
