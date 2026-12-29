@@ -10,9 +10,9 @@ ds.vert.glm(formula, data = NULL, family = stats::gaussian(),
   weights = NULL, subset = NULL, na.action = NULL, offset = NULL,
   control = list(), datasources = NULL, ...)
 ds.vert.cor(data, variables = NULL, use = "everything", method = "pearson",
-  datasources = NULL)
+  datasources = NULL, subset = NULL)
 ds.vert.pca(data, variables = NULL, center = TRUE, scale. = FALSE,
-  datasources = NULL)
+  datasources = NULL, subset = NULL, na.action = NULL)
 ds.vert.ridge(formula, data = NULL, lambda, standardize = TRUE,
   datasources = NULL, ...)
 ds.vert.lasso(formula, data = NULL, lambda, standardize = TRUE,
@@ -24,10 +24,11 @@ ds.vert.lasso(formula, data = NULL, lambda, standardize = TRUE,
 \item{lambda}{Nonnegative penalty values.}
 \item{family}{A family object or family name.}
 \item{weights,offset}{Local server expressions supplied as strings.}
-\item{subset,na.action}{Reserved for joint cohort admission. The staged producer requires complete aligned observations.}
+\item{subset}{A local logical expression, a conjunction of local expressions across owners, or a list of expressions named by server.}
+\item{na.action}{The named R action \code{na.omit} or \code{na.exclude}; NULL uses the client R option. Other joint missingness actions remain unfinished.}
 \item{control}{Optimizer control values.}
 \item{variables}{Columns to include in correlation or PCA.}
-\item{use,method}{This stage supports complete-data Pearson correlation.}
+\item{use,method}{Pearson correlation with complete data, or joint complete cases through \code{use="complete.obs"}. Pairwise admission remains unfinished.}
 \item{center,scale.}{PCA centering and scaling.}
 \item{standardize}{Apply the penalty in standardized predictor units.}
 \item{datasources}{DataSHIELD connections.}
@@ -35,7 +36,7 @@ ds.vert.lasso(formula, data = NULL, lambda, standardize = TRUE,
 }
 \description{Fits models from authorized aggregate moments. Gaussian models
 support factors, local transformations, cross-owner interactions, positive
-weights and offsets. The Gaussian ridge objective
+weights and offsets, with private complete-case and subset masks. The Gaussian ridge objective
 is RSS/(2*n) + lambda*sum(theta^2)/2, with an unpenalized intercept. The lasso
 counterpart uses lambda*sum(abs(theta)). A supplied protected Gaussian fit
 reuses its released moments without new protected computation.}
@@ -43,15 +44,14 @@ reuses its released moments without new protected computation.}
 convergence information and measured relay traffic. Correlation returns a
 matrix; PCA returns loadings and component deviations; ridge and lasso return
 coefficient matrices and penalty paths.}
-\details{The current producer is the staged complete-aligned-cohort path in
-draft 3, step 17. Its candidate cryptographic profile requires outside review
+\details{Joint admission implements draft 3 steps 12--16 before model shares; the complete-cohort step-17 path is retained. The candidate cryptographic profile requires outside review
 before use with real data. No individual residuals, fitted values or PCA scores
 are returned. Poisson and binary logistic models use score-only BFGS and
 information at the final coefficients, with resident local design columns,
-positive weights and offsets. Logistic currently requires binary responses
+nonnegative weights and offsets. Logistic currently requires binary responses
 and integer weights; cross-owner design interactions and grouped binomial
 responses are unfinished. Its link approximation uses analytic Chebyshev
 remainder bounds and directed MPFR coefficient-residual bounds. The reported
 numerical bounds cover protected accumulation, link approximation and
 optimizer residuals as applicable; they do not yet certify all local
-floating-point arithmetic.}
+floating-point arithmetic. A numeric expression that might become binary only after the other owner's private mask remains refused pending the specified joint category operation. Filtered weighted Gaussian fits leave standard AIC unavailable because the current counts cannot distinguish R's zero-weight behavior; \code{cohort.aic} separately describes admitted positive-weight rows. These limitations are not complete R compatibility.}
