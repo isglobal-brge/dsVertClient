@@ -49,7 +49,7 @@ step2f_accounting <- function(fixture,root) {
   trace(".callMpcTool",where=asNamespace("dsVert"),print=FALSE,tracer=quote({
     .step2f_started<-proc.time()[3]
   }),exit=quote({
-    .GlobalEnv$.step2f_account$record("worker",if(command=="cross")input_data$Action else command,
+    .GlobalEnv$.step2f_account$record("worker",if(command%in%c("cross","chain"))input_data$Action else command,
       proc.time()[3]-.step2f_started)
   }))
   trace(".model_product_spec",where=asNamespace("dsVert"),print=FALSE,exit=quote({
