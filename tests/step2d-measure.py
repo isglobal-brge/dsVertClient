@@ -38,6 +38,7 @@ for model in a.models:
      for quote in ('"', "'"):
       text=text.replace(f'source({quote}tests/{dependency}{quote})',f'source({json.dumps(str(case/dependency))})')
     target.write_text(text);files.append(target)
+   files.append(pathlib.Path(__file__).resolve())
    files += [library/'dsVert/R/dsVert.rdb',library/'dsVertClient/R/dsVertClient.rdb',
      library/'dsVert/bin/linux-amd64/dsvert-mpc',library/'dsVert/libs/dsVert.so']
    (case/'manifest.json').write_text(json.dumps({str(f):hashlib.sha256(f.read_bytes()).hexdigest() for f in files},indent=2))
@@ -45,25 +46,28 @@ for model in a.models:
    if model!='gram':command.append(model)
    command += [str(n),str(p)]
    command += [str(case),str(a.owners)] if iterative else [str(a.owners),str(case)]
-   started=time.monotonic();peak=0;limit=2*1024**3;stopped=False
+   started=time.monotonic();peak=0;peak_processes=[];limit=2*1024**3;stopped=False
    with (case/'run.log').open('w') as log:
     proc=subprocess.Popen(command,env=env,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
     while proc.poll() is None:
-     snapshots={}
+     snapshots={};process_names={}
      for path in pathlib.Path('/proc').glob('[0-9]*/status'):
       try:
        d=dict(line.split(':',1) for line in path.read_text().splitlines() if ':' in line)
        snapshots[int(path.parent.name)]=(int(d['PPid']),int(d.get('VmRSS','0 kB').split()[0]))
+       process_names[int(path.parent.name)]=d.get('Name','').strip()
       except (OSError,ValueError,KeyError):pass
      processes={proc.pid}
      while True:
       before=len(processes);processes.update(pid for pid,(parent,rss) in snapshots.items() if parent in processes)
       if len(processes)==before:break
-     rss=sum(snapshots.get(pid,(0,0))[1] for pid in processes)*1024;peak=max(peak,rss)
+     rss=sum(snapshots.get(pid,(0,0))[1] for pid in processes)*1024
+     if rss>peak:
+      peak=rss;peak_processes=[dict(pid=pid,name=process_names.get(pid,''),rss_bytes=snapshots.get(pid,(0,0))[1]*1024) for pid in sorted(processes)]
      if rss>limit:stopped=True;os.killpg(proc.pid,signal.SIGKILL)
      time.sleep(.1)
     result=dict(n=n,p=p,owners=a.owners,model=model,cpu=a.cpu,cpu_affinity=affinity,
-      requested_native_workers=a.native_workers,peak_rss_bytes=peak,
+      requested_native_workers=a.native_workers,peak_rss_bytes=peak,peak_processes=peak_processes,
       limit_bytes=limit,stopped=stopped,exit_code=proc.returncode,
       process_seconds=time.monotonic()-started,command=command,library=env['R_LIBS_USER'])
     (case/'resources.json').write_text(json.dumps(result,indent=2));print(json.dumps(result),flush=True)

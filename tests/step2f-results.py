@@ -59,7 +59,7 @@ for library in sorted(root.glob("*lib")):
 (root / "snapshots.json").write_text(json.dumps(snapshots, indent=2))
 
 final_prefixes = tuple(args.final_prefixes)
-final = [row for row in measurements if row["case"].split("/")[0] in final_prefixes]
+final = [row for row in measurements if row["case"].split("/")[0] in final_prefixes and not row["superseded"]]
 indexed = {}
 for row in final:
     key = (row["model"], int(row["n"]), int(row["p"]), int(row["owners"]))
@@ -86,7 +86,7 @@ for model, n, p, owners in grid:
         name = "gram" if model == "gaussian" else model
         for prefix in final_prefixes:
             case = root / prefix / f"{name}-{n}-{p}-{owners}"
-            if not case.is_dir():
+            if not case.is_dir() or (case / "superseded.json").exists():
                 continue
             finished = (case / "resources.json").exists()
             out.update(case=str(case.relative_to(root)), status="failed" if finished else "running")
