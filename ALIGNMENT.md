@@ -1,4 +1,4 @@
-# People matching in dsVert 2, step 1
+# People matching in dsVert 2
 
 ```r
 keys <- ds.vert.key(conns)
@@ -16,6 +16,6 @@ The source table is preserved. The assigned table defaults to `D_aligned`; suppo
 
 The sealed object works after a lost login and after changes to other columns. Identifier changes, missing parts, different participating keys or incompatible parts require fresh matching. Every reuse establishes new authenticated session keys. The object contains no one-use random masks or session secrets.
 
-Supported on the new matching: descriptive moments/histograms, same-owner Fisher and chi-square tests, aggregate-only epidemiology/standardization, and existing local inference/penalty helpers on already released fit summaries. Federated GLM, Cox, NB, ordinal, multinomial, LMM/GLMM, GEE, iterative LASSO, IPW, MI, correlation, PCA and cross-owner tables wait for the new core and report this plainly. No old transport is silently selected.
+Supported after matching: descriptive moments/histograms, same-owner Fisher and chi-square tests, aggregate epidemiology/standardization, and the implemented model families. Gaussian GLM, correlation, PCA, ridge and lasso use protected moments and support complete cohorts across wider owner rosters. Poisson and binary logistic models currently require two owners. Limited Gaussian mixed models use `ds.vert.lmer`; local imputation uses `ds.vert.mi`. See their help and the server's scenario register for the exact supported inputs. Cox, NB, ordinal, multinomial, GLMM, Gaussian GEE, non-Gaussian penalized fits, IPW and general cross-owner tables remain unfinished. No old transport is silently selected.
 
 See the server package's SECURITY.md for disclosure, collector visibility, persistent-storage requirements, current memory limits and unvalidated deployment boundaries. This is an intermediate implementation, not a production release.

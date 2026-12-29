@@ -28,6 +28,7 @@ Imports:
     jsonlite,
     methods,
     openssl,
+    reformulas,
     stats,
     utils
 Suggests:
@@ -42,7 +43,6 @@ Suggests:
     opalr,
     survival,
     lme4,
-    reformulas,
     MASS,
     nnet,
     glmnet,

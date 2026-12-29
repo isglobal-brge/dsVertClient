@@ -11,12 +11,9 @@
 #' @param newobj Aligned table symbol.
 #' @param var1,var2 Column selections for bivariate routes.
 #' @param cluster_col Grouping column for the mixed-model routes.
-#' @param precision,method,ring,verbose Binomial-sigmoid precision preset,
-#'   estimator/route selector, fixed-point ring, and progress flag.
-#' @param max_iter,inner_iter,max_outer,tol Iteration caps and convergence
-#'   tolerance for the iterative fits.
+#' @param precision,method Precision preset and estimator selector.
 #' @param outcome_formula,propensity_formula Outcome and propensity models (IPW).
-#' @param impute_columns,m Columns to impute and number of imputations (MI).
+#' @param m Null values for a contrast.
 #' @param lambda,lambda_grid Penalty or penalty grid for the LASSO routes.
 #' @param fit,reduced,full,parm,level,null,K Inference-helper inputs (fitted
 #'   object, nested models, parameter, confidence level, null value, class count).

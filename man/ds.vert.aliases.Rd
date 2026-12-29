@@ -108,17 +108,13 @@ ds.vert.contrast(fit, K, m = NULL)
 
 \item{var1, var2}{Column selections for bivariate routes.}
 
-\item{precision, method, ring, verbose}{Binomial-sigmoid precision preset,
-estimator/route selector, fixed-point ring, and progress flag.}
+\item{precision, method}{Precision preset and estimator selector.}
 
 \item{cluster_col}{Grouping column for the mixed-model routes.}
 
-\item{max_iter, inner_iter, max_outer, tol}{Iteration caps and convergence
-tolerance for the iterative fits.}
-
 \item{outcome_formula, propensity_formula}{Outcome and propensity models (IPW).}
 
-\item{impute_columns, m}{Columns to impute and number of imputations (MI).}
+\item{m}{Null values for a contrast.}
 
 \item{fit, reduced, full, parm, level, null, K}{Inference-helper inputs (fitted
 object, nested models, parameter, confidence level, null value, class count).}
