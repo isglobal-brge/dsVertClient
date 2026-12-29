@@ -1,6 +1,6 @@
 .vert_nb <- function(formula,data,weights,subset,offset,control,datasources,na.action,init.theta=NULL) {
   conns<-.dsvert_datasources(datasources)
-  base<-.vert_protected_moments(formula,data,conns,subset,fraction=44L,family="negative.binomial",
+  base<-.vert_protected_moments(formula,data,conns,subset,fraction=52L,family="negative.binomial",
     weights=weights,offset=offset,mode="score-gram",retain=TRUE,na.action=na.action)
   on.exit(try(.vert_model_call(conns,data,base$model,"close"),silent=TRUE),add=TRUE)
   on.exit(try(.vert_request(conns,call("vertCloseDS",session=base$plan$session)),silent=TRUE),add=TRUE)
@@ -14,7 +14,8 @@
   y_error<-if(is.null(raw_error))0 else raw_error$first[response]
   xy_error<-if(is.null(raw_error))rep(0,p) else c(if(intercept)y_error,raw_error$second[predictors,response])
   scale<-c(diag(gram),mass);traffic<-attr(m,"traffic");profiles<-list(attr(m,"profiles"))
-  fraction<-44L;tolerance<-1e-12;row_bound<-0;evaluations<-0L;iterations<-0L;coefficient_goal<-1e-10
+  fraction<-52L;tolerance<-1e-14;row_bound<-0;evaluations<-0L;iterations<-0L;coefficient_goal<-1e-11;last_inverse<-NULL
+  previous_error<-Inf;stagnant<-0L
   maxit<-if(is.null(control$maxit))100L else control$maxit
   start<-setNames(rep(0,p+1L),c(design,"log(theta)"))
   if(intercept)start[1]<-log(max(m$center[response],.Machine$double.eps))
@@ -29,6 +30,8 @@
     approx<-c(args,list(kind=kind,radius=radius,tolerance=tolerance))
     series<-.vert_model_call(conns[1],data,base$model,"series",approx)[[1]]$series
     z<-.vert_score_pass(base,beta,kind,data,conns,fraction,list(theta=theta,radius=radius,tolerance=tolerance,series=series))
+    predictor_error<-sum(vapply(bands,function(x)if(is.null(x$predictor_error))0 else x$predictor_error,numeric(1)))
+    z$function_error<-z$function_error+c(mean=.25,information=.25,softplus=1)[names(z$function_error)]*predictor_error
     traffic<<-Map(`+`,traffic,z$traffic);profiles[[length(profiles)+1L]]<<-z$profiles
     z$radius<-sum(unlist(radius));z
   }
@@ -38,7 +41,8 @@
     gradient<-v[1L+seq_len(p)]-xy
     gt<-theta*(v[k]+v[k+3L])-v[k+1L]+ysum
     value<-v[1]-sum(b[seq_len(p)]*xy)+ysum*log(theta)-v[k+2L]-sum(v[k+4:5])
-    egrad<-e[1L+seq_len(p)]+(ysum+theta*mass)*row_bound*z$function_error["mean"]+xy_error
+    score_scale<-sqrt(diag(gram))*(sqrt(m$scatter[response,response]+mass*m$center[response]^2)+theta*sqrt(mass))
+    egrad<-e[1L+seq_len(p)]+score_scale*z$function_error["mean"]+xy_error
     et<-theta*(e[k]+e[k+3L]+mass*z$function_error["softplus"])+e[k+1L]+(ysum+theta*mass)*z$function_error["mean"]+y_error
     ev<-e[1]+(ysum+theta*mass)*z$function_error["softplus"]+e[k+2L]+sum(e[k+4:5])+sum(abs(b[seq_len(p)])*xy_error)+abs(log(theta))*y_error
     list(value=value,gradient=c(gradient,gt),error=c(ev,egrad,et),radius=z$radius,
@@ -47,9 +51,16 @@
   }
   pairs<-unlist(lapply(seq_len(p),function(i)lapply(seq_len(i),function(j)c(i,j))),recursive=FALSE);np<-length(pairs)
   unpack<-function(v) {h<-matrix(0,p,p,dimnames=list(design,design));for(k in seq_along(pairs)){ij<-pairs[[k]];h[ij[1],ij[2]]<-h[ij[2],ij[1]]<-v[k]};h}
+  inverse_bound<-function(h,inverse) {
+    dim<-nrow(h);eps<-.Machine$double.eps
+    residual<-max(rowSums(abs(diag(1,dim)-h%*%inverse)))+
+      dim*eps/(1-dim*eps)*max(rowSums(abs(h)%*%abs(inverse)))
+    list(norm=if(residual<1)max(rowSums(abs(inverse)))/(1-residual) else Inf,residual=residual)
+  }
   repeat {
     theta<-exp(start[p+1]);curvature<-max(1e-4,theta*m$center[response]/(theta+m$center[response]))
     initial<-matrix(0,p+1,p+1);initial[seq_len(p),seq_len(p)]<-.vert_inverse(gram)/curvature;initial[p+1,p+1]<-1/mass
+    if(!is.null(last_inverse))initial<-last_inverse
     opt<-.vert_bfgs(evaluate,start,scale,maxit=maxit,initial_inverse=initial,
       stop_test=function(b,z,h)2*max(rowSums(abs(h)))*sqrt(sum(z$gradient^2))<coefficient_goal||
         sqrt(sum(z$gradient^2))<=2*sqrt(sum(z$error[-1]^2)))
@@ -66,7 +77,8 @@
     h<-rbind(cbind(hbeta,cross),c(cross,htheta));inverse<-.vert_inverse(h)
     information_error<-(p+1)*max(e)+(p+1)*(ysum+theta*mass)*max(1,row_bound)^2*
       max(z$function_error)+8*theta^2*e[length(e)]
-    lower<-1/max(rowSums(abs(inverse)))-information_error
+    inverse_error<-inverse_bound(h,inverse)
+    lower<-1/inverse_error$norm-information_error
     g<-sqrt(sum((abs(score0$gradient)+score0$error[-1])^2));radius<-2*g/lower
     # Conservative third-derivative envelope on the candidate coefficient ball.
     # For integer y, polygamma differences telescope; t^j |difference| is
@@ -78,7 +90,8 @@
     # Bound covariance drift from the certified root ball and factor error.
     change<-p*theta*max(e[np+seq_len(np)])+p*theta*mass*row_bound^2*z$function_error["mean"]+
       max(rowSums(abs(expected)))*expm1((1+row_bound)*radius)
-    norm<-max(rowSums(abs(covariance)));cov_error<-norm^2*change/(1-norm*change)
+    expected_error<-inverse_bound(expected,covariance);norm<-expected_error$norm
+    cov_error<-if(norm*change<1)norm^2*change/(1-norm*change)+norm*expected_error$residual else Inf
     se_error<-max(cov_error/(sqrt(diag(covariance))+sqrt(pmax(0,diag(covariance)-cov_error))))
     theta_change<-(ysum+theta*mass)*(row_bound+16)*radius*exp(3*radius)
     theta_total_error<-e[k+2*p+1]+2*theta*e[k+2*p+2]+theta^2*e[k+2*p+3]+score0$intercept_error+
@@ -88,9 +101,30 @@
     theta_se_error<-if(theta_info>theta_info_error)theta_info_error/(sqrt(theta_info)*sqrt(theta_info-theta_info_error)*(sqrt(theta_info)+sqrt(theta_info-theta_info_error))) else Inf
     if(valid&&is.finite(se_error)&&se_error<=1e-8&&is.finite(theta_se_error)&&theta_se_error<=1e-8&&
        score0$error[1]+g*radius<=1e-8*max(1,abs(score0$value)))break
-    fraction<-fraction+4L;tolerance<-tolerance/16;start<-b;coefficient_goal<-coefficient_goal/16
-    if(tolerance<1e-15)stop("The negative-binomial numerical certificate needs tighter local arithmetic",call.=FALSE)
-    message("Refining negative-binomial precision to meet the inference error budget.")
+    error_ratio<-max(radius*max(1,theta),se_error,theta_se_error)/1e-8
+    stagnant<-if(is.finite(previous_error)&&error_ratio>=.9*previous_error)stagnant+1L else 0L
+    previous_error<-error_ratio
+    if(stagnant>=2L)stop("The negative-binomial numerical certificate needs tighter local arithmetic",call.=FALSE)
+    fraction<-fraction+4L;tolerance<-tolerance/16;start<-b;coefficient_goal<-coefficient_goal/16;last_inverse<-inverse
+    message("Refining negative-binomial precision to meet the inference error budget (coefficient bound ",
+      signif(radius,3),", SE bound ",signif(se_error,3),", theta SE bound ",signif(theta_se_error,3),").")
+    # XY is part of the score's error budget too. Refining only link passes
+    # would leave the original moment error as an irreducible stopping floor.
+    old<-base
+    base<-.vert_protected_moments(formula,data,conns,subset,fraction=fraction,family="negative.binomial",
+      weights=weights,offset=offset,mode="score-gram",retain=TRUE,na.action=na.action)
+    .vert_model_call(conns,data,old$model,"close")
+    .vert_request(conns,call("vertCloseDS",session=old$plan$session))
+    if(!identical(lapply(base$prepared,`[[`,"revision"),lapply(old$prepared,`[[`,"revision"))||
+       !identical(base$columns,old$columns))stop("Model data changed during the fit; restart the analysis",call.=FALSE)
+    m<-base$moments;mass<-m$mass;ysum<-mass*m$center[response]
+    traffic<-Map(`+`,traffic,attr(m,"traffic"));profiles[[length(profiles)+1L]]<-attr(m,"profiles")
+    xy<-m$scatter[predictors,response]+mass*m$center[predictors]*m$center[response]
+    gram<-m$scatter[predictors,predictors,drop=FALSE]+mass*outer(m$center[predictors],m$center[predictors])
+    if(intercept){xy<-c(ysum,xy);first<-mass*m$center[predictors];gram<-rbind(c(mass,first),cbind(first,gram))}
+    scale<-c(diag(gram),mass);raw_error<-attr(m,"raw.error")
+    y_error<-if(is.null(raw_error))0 else raw_error$first[response]
+    xy_error<-if(is.null(raw_error))rep(0,p) else c(if(intercept)y_error,raw_error$second[predictors,response])
   }
   deviance<-2*(score0$value-score0$saturated)
   null_start<-b;null_start[seq_len(p)]<-0

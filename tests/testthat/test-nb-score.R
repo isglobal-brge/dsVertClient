@@ -1,4 +1,5 @@
-test_that("joint NB score and inference agree with MASS", {
+test_that("NB inference and real factor error bounds agree with MASS", {
+  skip_if_not_installed("dsVert")
   set.seed(614);n<-1000L
   d<-data.frame(x=rnorm(n),z=rnorm(n),w=runif(n,.5,2),o=rnorm(n,sd=.1))
   d$z<-.7*d$x+sqrt(1-.7^2)*d$z
@@ -11,11 +12,24 @@ test_that("joint NB score and inference agree with MASS", {
   base<-list(moments=m,recipe=list(terms=terms(y~x+z+offset(o))),
     columns=lapply(c('y','x','z'),function(name)list(name=name)),model='test',plan=list(session='test',n=n))
   conns<-list(A='a',B='b')
+  srv<-function(name)getFromNamespace(name,"dsVert")
+  col<-function(name,site,id)list(name=name,site=site,factors=list(list(id=id,site=site,code=1L,column=1L)))
+  plan<-list(formula="y~x+z+offset(o)",keys=list(A="A",B="B"),parameters=3L,
+    columns=list(col("y","A","e1"),col("x","A","e2"),col("z","B","e3")),weight=list(id="e5",site="B",code=1L,column=1L))
+  parents<-setNames(lapply(c("A","B"),function(site) {
+    a<-new.env(parent=emptyenv());a$id<-"test";a$n<-n;a$site<-site;a$family<-"negative.binomial";a$done<-1:2;a$plan<-plan
+    values<-if(site=="A")list(e1=y,e2=d$x) else list(e3=d$z,e4=d$o,e5=w)
+    a$expressions<-lapply(values,function(v)list(one=matrix(v,ncol=1),two=matrix(v,ncol=1)))
+    a$roles<-if(site=="A")list(e1="response",e2="predictor") else list(e3="predictor",e4="offset",e5="weight")
+    a
+  }),c("A","B"))
+  # Synthetic plaintext totals isolate the consumer; certified factors and their
+  # runtime error budgets are the real server implementation.
   testthat::local_mocked_bindings(
     .dsvert_datasources=function(...)conns,.vert_protected_moments=function(...)base,.vert_request=function(...)list(),
     .vert_model_call=function(conns,data,model,action,request=list(),...) {
-      if(action=='bands')return(list(A=list(radius=4,design_radius=8),B=list(radius=4,design_radius=8)))
-      if(action=='series')return(list(A=list(series=list())))
+      if(action=='bands')return(lapply(parents[names(conns)],function(a)srv('.model_score_bands')(a,request)))
+      if(action=='series')return(list(A=srv('.model_score_series')(parents$A,request)))
       list()
     },
     .vert_score_pass=function(base,coefficients,kind,data,conns,fraction,approximation=NULL) {
@@ -28,7 +42,13 @@ test_that("joint NB score and inference agree with MASS", {
         c(pack(crossprod(x,x*(w*(y+t)*q*(1-q)))),pack(crossprod(x,x*(w*q))),
           drop(crossprod(x,w*q)),drop(crossprod(x,w*(y+t)*q*(1-q))),
           sum(w*(y+t)*q*(1-q)),sum(w*q),sum(w*(trigamma(t)-trigamma(y+t))))
-      list(value=value,error=rep(0,length(value)),function_error=c(mean=0,softplus=0,information=0),traffic=traffic,profiles=list())
+      request<-c(list(coefficients=coefficients,kind=kind),approximation)
+      parts<-lapply(parents,function(a)srv('.model_link_factors')(a,request,srv('.model_link_predictor')(a,request),names(approximation$series)))
+      fe<-vapply(names(approximation$series),function(fun) {
+        a<-parts[[1]];b<-parts[[2]];aa<-a$amplitudes[[fun]];ab<-b$amplitudes[[fun]];ea<-a$errors[[fun]];eb<-b$errors[[fun]]
+        a$approximation[[fun]]+sum(ea*ab+eb*aa+ea*eb+12*.Machine$double.eps*(aa+ea)*(ab+eb))
+      },numeric(1))
+      list(value=value,error=rep(1e-8*2^(44-fraction),length(value)),function_error=fe,traffic=traffic,profiles=list())
     },.package='dsVertClient')
   fit<-.vert_nb(y~x+z+offset(o),'D','w',NULL,NULL,list(),conns,'na.omit')
   ref<-MASS::glm.nb(y~x+z+offset(o),data=d,weights=w,control=glm.control(epsilon=1e-13,maxit=100))
