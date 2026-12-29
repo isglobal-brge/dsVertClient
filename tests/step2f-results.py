@@ -13,6 +13,10 @@ import pathlib
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("root", type=pathlib.Path)
+parser.add_argument("--final-prefixes", nargs="+", default=[
+    "current-gram-two", "current-gram-three", "current-poisson",
+    "inference-logistic", "inference-large"],
+    help="Explicit final snapshot directories; other measurements remain attempts only")
 args = parser.parse_args()
 root = args.root.resolve(strict=True)
 
@@ -52,8 +56,7 @@ for library in sorted(root.glob("*lib")):
     }
 (root / "snapshots.json").write_text(json.dumps(snapshots, indent=2))
 
-final_prefixes = ("current-gram-two", "current-gram-three", "current-poisson",
-                  "inference-logistic", "inference-large")
+final_prefixes = tuple(args.final_prefixes)
 final = [row for row in measurements if row["case"].split("/")[0] in final_prefixes]
 indexed = {}
 for row in final:
