@@ -8,6 +8,7 @@ import argparse, hashlib, json, os, pathlib, signal, subprocess, time
 parser=argparse.ArgumentParser()
 parser.add_argument('--root',type=pathlib.Path,required=True)
 parser.add_argument('--library',type=pathlib.Path,required=True)
+parser.add_argument('--scratch-root',type=pathlib.Path)
 parser.add_argument('--owners',type=int,choices=range(2,11),required=True)
 parser.add_argument('--cpu',type=int,required=True)
 parser.add_argument('--native-workers',type=int,choices=(1,2),default=1)
@@ -41,12 +42,15 @@ for model in a.models:
    files.append(pathlib.Path(__file__).resolve())
    files += [library/'dsVert/R/dsVert.rdb',library/'dsVertClient/R/dsVertClient.rdb',
      library/'dsVert/bin/linux-amd64/dsvert-mpc',library/'dsVert/libs/dsVert.so']
+   client_native=library/'dsVertClient/libs/dsVertClient.so'
+   if client_native.exists():files.append(client_native)
    (case/'manifest.json').write_text(json.dumps({str(f):hashlib.sha256(f.read_bytes()).hexdigest() for f in files},indent=2))
    command=['taskset','-c',','.join(map(str,affinity)),'Rscript',str(case/main)]
    if model!='gram':command.append(model)
    command += [str(n),str(p)]
    command += [str(case),str(a.owners)] if iterative else [str(a.owners),str(case)]
    started=time.monotonic();peak=0;peak_processes=[];limit=2*1024**3;stopped=False
+   scratch_peak=0;scratch_next=0;stop_reason=None
    with (case/'run.log').open('w') as log:
     proc=subprocess.Popen(command,env=env,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
     while proc.poll() is None:
@@ -64,10 +68,21 @@ for model in a.models:
      rss=sum(snapshots.get(pid,(0,0))[1] for pid in processes)*1024
      if rss>peak:
       peak=rss;peak_processes=[dict(pid=pid,name=process_names.get(pid,''),rss_bytes=snapshots.get(pid,(0,0))[1]*1024) for pid in sorted(processes)]
-     if rss>limit:stopped=True;os.killpg(proc.pid,signal.SIGKILL)
+     if a.scratch_root and time.monotonic()>=scratch_next:
+      scratch_bytes=0;scratch_next=time.monotonic()+1
+      for item in a.scratch_root.rglob('*'):
+       try:
+        if item.is_file():scratch_bytes+=item.stat().st_size
+       except FileNotFoundError:pass
+      scratch_peak=max(scratch_peak,scratch_bytes)
+      if scratch_bytes>1800000000:stopped=True;stop_reason='scratch headroom'
+     if rss>limit:stopped=True;stop_reason='process memory'
+     if stopped:
+      try:os.killpg(proc.pid,signal.SIGKILL)
+      except ProcessLookupError:pass
      time.sleep(.1)
     result=dict(n=n,p=p,owners=a.owners,model=model,cpu=a.cpu,cpu_affinity=affinity,
       requested_native_workers=a.native_workers,peak_rss_bytes=peak,peak_processes=peak_processes,
-      limit_bytes=limit,stopped=stopped,exit_code=proc.returncode,
+      limit_bytes=limit,stopped=stopped,stop_reason=stop_reason,scratch_peak_bytes=scratch_peak,exit_code=proc.returncode,
       process_seconds=time.monotonic()-started,command=command,library=env['R_LIBS_USER'])
     (case/'resources.json').write_text(json.dumps(result,indent=2));print(json.dumps(result),flush=True)

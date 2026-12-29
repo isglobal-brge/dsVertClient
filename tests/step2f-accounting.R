@@ -4,6 +4,7 @@
 step2f_accounting <- function(fixture,root) {
   a<-new.env(parent=emptyenv());a$phase<-"base";a$pass<-0L;a$direction<-0L
   a$events<-list();a$runs<-list();a$vectors<-list();a$requests<-0L
+  a$started<-proc.time()[3];a$checkpoint<-a$started
   record<-function(type,operation,seconds=0,bytes=0) {
     a$events[[length(a$events)+1L]]<-data.frame(phase=a$phase,pass=a$pass,direction=a$direction,
       type=type,operation=operation,seconds=unname(seconds),bytes=bytes)
@@ -23,6 +24,15 @@ step2f_accounting <- function(fixture,root) {
     }
     record(type,operation,seconds,bytes)
     if(type=="request")a$requests<-a$requests+1L
+    # Preserve metadata for a run stopped by the resource watchdog.
+    now<-proc.time()[3]
+    if(type=="reply"&&now-a$checkpoint>=30) {
+      events<-do.call(rbind,a$events)
+      write.csv(events,file.path(root,"events-partial.csv"),row.names=FALSE)
+      write.csv(data.frame(seconds=unname(now-a$started),phase=a$phase,pass=a$pass,
+        calls=a$requests,bytes=sum(events$bytes)),file.path(root,"progress.csv"),row.names=FALSE)
+      a$checkpoint<-now
+    }
   }
   ns<-asNamespace("dsVertClient")
   trace(".vert_score_pass",where=ns,print=FALSE,tracer=quote({
