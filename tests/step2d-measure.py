@@ -1,17 +1,28 @@
-"""One-core installed-package benchmark with a process-tree RSS watchdog."""
+"""Installed-package benchmark with CPU pinning and a process-tree RSS watchdog.
+
+One core is the default. A separate native bonus run can request two workers
+with --native-workers 2 --extra-cpus B C D, granting four CPUs so the runtime's
+half-allowance policy permits two. R/BLAS still uses one thread.
+"""
 import argparse, hashlib, json, os, pathlib, signal, subprocess, time
 parser=argparse.ArgumentParser()
 parser.add_argument('--root',type=pathlib.Path,required=True)
 parser.add_argument('--library',type=pathlib.Path,required=True)
 parser.add_argument('--owners',type=int,choices=(2,3),required=True)
 parser.add_argument('--cpu',type=int,required=True)
+parser.add_argument('--native-workers',type=int,choices=(1,2),default=1)
+parser.add_argument('--extra-cpus',nargs='*',type=int,default=[])
 parser.add_argument('--models',nargs='+',choices=('gram','lmer','mi','poisson','binomial'),default=['gram'])
 parser.add_argument('--rows',nargs='+',type=int,default=[1000,10000,100000])
 parser.add_argument('--predictors',nargs='+',type=int,default=[5,20])
 a=parser.parse_args();source=pathlib.Path(__file__).resolve().parent
+affinity=sorted(set([a.cpu]+a.extra_cpus))
+if (a.native_workers==1 and len(affinity)!=1) or (a.native_workers==2 and len(affinity)!=4):
+ parser.error('Use exactly one CPU for the baseline, or four allowed CPUs for the two-worker native bonus')
 root=a.root.resolve();library=a.library.resolve();root.mkdir(parents=True,exist_ok=True)
 env=os.environ.copy();env['R_LIBS_USER']=str(library)+':'+env.get('R_LIBS_USER','')
-for key in ('GOMAXPROCS','OPENBLAS_NUM_THREADS','OMP_NUM_THREADS','MKL_NUM_THREADS'):env[key]='1'
+env['GOMAXPROCS']=str(a.native_workers)
+for key in ('OPENBLAS_NUM_THREADS','OMP_NUM_THREADS','MKL_NUM_THREADS'):env[key]='1'
 for model in a.models:
  for n in a.rows:
   for p in a.predictors:
@@ -30,7 +41,7 @@ for model in a.models:
    files += [library/'dsVert/R/dsVert.rdb',library/'dsVertClient/R/dsVertClient.rdb',
      library/'dsVert/bin/linux-amd64/dsvert-mpc',library/'dsVert/libs/dsVert.so']
    (case/'manifest.json').write_text(json.dumps({str(f):hashlib.sha256(f.read_bytes()).hexdigest() for f in files},indent=2))
-   command=['taskset','-c',str(a.cpu),'Rscript',str(case/main)]
+   command=['taskset','-c',','.join(map(str,affinity)),'Rscript',str(case/main)]
    if model!='gram':command.append(model)
    command += [str(n),str(p)]
    command += [str(case),str(a.owners)] if iterative else [str(a.owners),str(case)]
@@ -51,7 +62,8 @@ for model in a.models:
      rss=sum(snapshots.get(pid,(0,0))[1] for pid in processes)*1024;peak=max(peak,rss)
      if rss>limit:stopped=True;os.killpg(proc.pid,signal.SIGKILL)
      time.sleep(.1)
-    result=dict(n=n,p=p,owners=a.owners,model=model,cpu=a.cpu,peak_rss_bytes=peak,
+    result=dict(n=n,p=p,owners=a.owners,model=model,cpu=a.cpu,cpu_affinity=affinity,
+      requested_native_workers=a.native_workers,peak_rss_bytes=peak,
       limit_bytes=limit,stopped=stopped,exit_code=proc.returncode,
       process_seconds=time.monotonic()-started,command=command,library=env['R_LIBS_USER'])
     (case/'resources.json').write_text(json.dumps(result,indent=2));print(json.dumps(result),flush=True)
