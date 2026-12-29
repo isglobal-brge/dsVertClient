@@ -307,19 +307,6 @@ ds.vert.ipw <- function(outcome_formula, propensity_formula, data = NULL,
 
 #' @rdname ds.vert.aliases
 #' @export
-ds.vert.mi <- function(formula, data = NULL, impute_columns = NULL,
-                       datasources = NULL, ...) {
-  stop("This family requires the new dsVert computation core; alignment and saved row orders are available now", call. = FALSE)
-  datasources <- .dsvert_datasources(datasources)
-  out <- ds.vertMI(formula = formula, data = data,
-                   impute_columns = impute_columns,
-                   datasources = datasources, ...)
-  .dsvert_set_frontdoor(out, "ds.vert.mi", "ds.vertMI",
-                        length(datasources))
-}
-
-#' @rdname ds.vert.aliases
-#' @export
 
 #' @rdname ds.vert.aliases
 #' @export

@@ -2,18 +2,18 @@
 #' @description Fit a GLM on vertically partitioned DataSHIELD data with
 #'   multiple imputation of missing values. Imputations stay on the
 #'   server holding the missing variable (via
-#'   \code{dsvertImputeColumnDS}); the client only ever sees the
+#'   its local imputation routine); the client only ever sees the
 #'   \eqn{M} pooled coefficient vectors and covariance matrices and
 #'   applies Rubin's rules client-side.
 #'
 #'   Protocol for each of \eqn{m = 1..M}:
 #'     1. On every server holding a column with missingness, call
-#'        \code{dsvertImputeDatasetDS} with seed \eqn{s_m}. The server
+#'        \code{vertImputedDS} with seed \eqn{s_m}. The server
 #'        draws a local imputation using a Bayesian-ridge model
 #'        conditional on the other complete-case columns available on
 #'        that server. Each round assigns a separate working data frame
 #'        with the original column names and unchanged row alignment.
-#'     2. Run \code{\link{ds.vertGLM}} on the imputed data, collect
+#'     2. Run \code{\link{ds.vert.glm}} on the imputed data, collect
 #'        \code{beta_m} and \code{Cov(beta_m)}.
 #'     3. Client accumulates \eqn{(\beta_m, \mathrm{Cov}_m)}.
 #'
@@ -29,11 +29,8 @@
 #'   missingness that should be imputed (on whichever server holds
 #'   them). Per-server column presence is auto-detected.
 #' @param m Number of imputations (default 20).
-#' @param max_iter Inner \code{ds.vertGLM} \code{max_iter}.
-#' @param tol Convergence tolerance for inner fits.
+#' @param control Controls for the protected GLM fits.
 #' @param family GLM family.
-#' @param lambda L2 regularisation for inner fits.
-#' @param verbose Print progress.
 #' @param datasources DataSHIELD connection object.
 #' @param intercept_only Allow local posterior predictive draws, or refuse when no local predictor is available.
 #' @param seed RNG seed (default 1L). Each round and variable receives a distinct deterministic seed.
@@ -43,11 +40,10 @@
 #'   information), \code{m}, \code{family}, \code{fits} (list of the M
 #'   inner \code{ds.glm} fits).
 #' @export
-ds.vertMI <- function(formula, data = NULL, impute_columns = NULL,
-                      m = 20L, family = "gaussian",
-                      max_iter = 50L, tol = 1e-4, lambda = 0,
-                      verbose = TRUE, datasources = NULL, seed = 1L,
-                      intercept_only = c("aggregate", "error")) {
+ds.vert.mi <- function(formula, data = NULL, impute_columns = NULL,
+                       m = 20L, family = "gaussian", control = list(),
+                       datasources = NULL, seed = 1L,
+                       intercept_only = c("aggregate", "error")) {
   intercept_only <- match.arg(intercept_only)
   if (is.null(datasources)) datasources <- DSI::datashield.connections_find()
   server_names <- names(datasources)
@@ -55,62 +51,56 @@ ds.vertMI <- function(formula, data = NULL, impute_columns = NULL,
     stop("impute_columns required: name at least one column with missingness",
          call. = FALSE)
   }
+  if(length(m)!=1L||!is.numeric(m)||!is.finite(m)||m!=floor(m)||m<2L)
+    stop("m must be an integer >= 2",call.=FALSE)
+  if(length(seed)!=1L||!is.numeric(seed)||!is.finite(seed)||seed!=floor(seed)||
+     seed<0||seed+m*length(impute_columns)+length(impute_columns)>.Machine$integer.max)
+    stop("Supply a nonnegative seed whose imputation sequence fits an R integer",call.=FALSE)
+  if(is.character(formula))formula<-stats::as.formula(formula,env=baseenv())
   m <- as.integer(m)
   if (m < 2L) stop("m must be >= 2", call. = FALSE)
 
-  # Auto-detect which server holds each impute_column.
-  col_locs <- list()
-  for (srv in server_names) {
-    ci <- which(server_names == srv)
-    cols <- tryCatch(
-      .dsvert_aggregate_strict(datasources[ci],
-        call(name = "dsvertColNamesDS", data_name = data))[[1]]$columns,
-      error = function(e) character(0))
-    for (v in intersect(impute_columns, cols)) col_locs[[v]] <- srv
+  # Schema discovery rejects ambiguous names before changing server data.
+  schema<-.vert_model_call(datasources,data,"imputation-schema","schema")
+  if(!is.character(impute_columns)||anyNA(impute_columns)||anyDuplicated(impute_columns))
+    stop("Select distinct columns to impute",call.=FALSE)
+  for(v in impute_columns) {
+    holders<-vapply(schema,function(s)v%in%s$columns,logical(1))
+    if(sum(holders)!=1L)stop("Imputation column ",v," is missing or ambiguous",call.=FALSE)
   }
-  missing_vars <- setdiff(impute_columns, names(col_locs))
-  if (length(missing_vars) > 0L) {
-    stop("impute_columns not found on any server: ",
-         paste(missing_vars, collapse = ", "), call. = FALSE)
-  }
-
-  if (verbose) {
-    message(sprintf("[ds.vertMI] M=%d imputations, variables: %s",
-                     m, paste(impute_columns, collapse = ", ")))
-  }
-
-  fits <- vector("list", m)
-  imputation_log <- list()
-  for (mi in seq_len(m)) {
-    if (verbose) message(sprintf("[ds.vertMI] Imputation round %d/%d", mi, m))
-    working_name <- paste0("dsvert_mi_", gsub("-", "", .mpc_session_id()))
-    .dsvert_assign_strict(datasources, working_name,
-      call(name = "dsvertImputeDatasetDS", data_name = data,
-        columns = impute_columns, predictors = all.vars(formula),
-        seed = as.integer(seed + mi * length(impute_columns)),
-        allow_intercept_only = identical(intercept_only, "aggregate")),
-      operation = "Create imputed analysis data")
-    summaries <- .dsvert_aggregate_strict(datasources,
-      call(name = "dsvertImputationInfoDS", data_name = working_name))
-    for (srv in server_names) for (v in names(summaries[[srv]])) {
-      info <- summaries[[srv]][[v]]
-      imputation_log[[length(imputation_log) + 1L]] <- data.frame(
-        round = mi, variable = v, server = srv,
-        n_imputed = info$n_imputed, n_observed = info$n_observed,
-        method = info$method, n_predictors = info$n_predictors,
-        intercept_only = info$intercept_only, stringsAsFactors = FALSE)
+  fits<-vector("list",m);imputation_log<-list()
+  run<-function(mi) {
+    working_name<-paste0("dsvert_mi_",paste(format(openssl::rand_bytes(12)),collapse=""))
+    on.exit(suppressWarnings(try(DSI::datashield.rm(datasources,working_name),silent=TRUE)))
+    request<-list(columns=as.list(impute_columns),predictors=as.list(all.vars(formula)),
+      seed=as.integer(seed+mi*length(impute_columns)),
+      allow_intercept_only=identical(intercept_only,"aggregate"))
+    failures<-list()
+    tryCatch(DSI::datashield.assign.expr(datasources,symbol=working_name,
+      expr=.vert_call_text(call("vertImputedDS",data=data,value=.vert_token(request))),async=FALSE,
+      errors.print=FALSE,error=function(site,message)failures[[site]]<<-message),
+      error=function(e){if(!length(failures))stop(e)})
+    if(length(failures))stop(paste(paste0(names(failures),": ",unlist(failures)),collapse="\n"),call.=FALSE)
+    summaries<-.vert_model_call(datasources,working_name,"imputation-info","imputation")
+    for(srv in server_names)for(v in names(summaries[[srv]])) {
+      info<-summaries[[srv]][[v]]
+      imputation_log[[length(imputation_log)+1L]]<<-data.frame(round=mi,variable=v,server=srv,
+        n_imputed=info$n_imputed,n_observed=info$n_observed,method=info$method,
+        n_predictors=info$n_predictors,intercept_only=info$intercept_only,stringsAsFactors=FALSE)
     }
-    fits[[mi]] <- ds.vertGLM(formula = formula, data = working_name, family = family,
-      max_iter = max_iter, tol = tol, lambda = lambda, verbose = FALSE,
-      datasources = datasources)
-    if (!isTRUE(fits[[mi]]$converged)) stop("An imputed model did not converge", call. = FALSE)
+    ds.vert.glm(formula,data=working_name,family=family,control=control,datasources=datasources)
+  }
+  for(mi in seq_len(m)) {
+    message("Imputation ",mi," of ",m,".")
+    fits[[mi]]<-run(mi)
+    if(!isTRUE(fits[[mi]]$converged))stop("An imputed model did not converge",call.=FALSE)
   }
 
   # Rubin pooling.
   betas <- do.call(cbind, lapply(fits, function(f) as.numeric(f$coefficients)))
   covs <- lapply(fits, function(f) {
     if (is.null(f$covariance)) {
-      stop("Inner ds.vertGLM did not return covariance.", call. = FALSE)
+      stop("Inner ds.vert.glm did not return covariance.", call. = FALSE)
     }
     as.matrix(f$covariance)
   })
@@ -150,7 +140,7 @@ ds.vertMI <- function(formula, data = NULL, impute_columns = NULL,
   if (nrow(imputation_log) > 0L) {
     if (all((imputation_log$n_imputed %||% 0L) == 0L, na.rm = TRUE)) {
       quality_warnings <- c(quality_warnings,
-        "No missing cells were imputed. If missingness existed before alignment, run ds.psiAlign(..., na.action = 'none') before ds.vertMI().")
+        "No missing cells were imputed. If missingness existed before alignment, align the original data before ds.vert.mi().")
       quality_status <- "degraded"
     }
     if (any(imputation_log$intercept_only %in% TRUE)) {
@@ -170,11 +160,12 @@ ds.vertMI <- function(formula, data = NULL, impute_columns = NULL,
     fmi          = fmi,
     m            = m,
     family       = family,
-    n_obs        = fits[[1]]$n_obs,
+    n_obs        = fits[[1]]$nobs,
     imputation_log = imputation_log,
     quality      = list(status = quality_status,
                         warnings = quality_warnings),
     fits         = fits,
+    traffic      = Reduce(function(x,y)Map(`+`,x,y),lapply(fits,`[[`,"traffic")),
     call         = match.call())
   class(out) <- c("ds.vertMI", "list")
   out

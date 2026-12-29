@@ -16,7 +16,6 @@
 \alias{ds.vert.gee}
 \alias{ds.vert.glmm}
 \alias{ds.vert.ipw}
-\alias{ds.vert.mi}
 \alias{ds.vert.lasso_iter}
 \alias{ds.vert.lasso_proximal}
 \alias{ds.vert.lasso_1step}
@@ -89,14 +88,6 @@ ds.vert.ipw(
   propensity_formula,
   data = NULL,
   precision = c("auto", "high", "fast"),
-  datasources = NULL,
-  ...
-)
-
-ds.vert.mi(
-  formula,
-  data = NULL,
-  impute_columns = NULL,
   datasources = NULL,
   ...
 )

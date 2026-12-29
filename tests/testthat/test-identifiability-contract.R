@@ -60,6 +60,5 @@ test_that("empty contingency margins fail instead of using artificial divisors",
 
 test_that("regularization and imputation alternatives require explicit input", {
   expect_identical(formals(ds.vertGEE)$lambda, 0)
-  expect_identical(formals(ds.vertMI)$lambda, 0)
-  expect_identical(eval(formals(ds.vertMI)$intercept_only)[[1L]], "aggregate")
+  expect_identical(eval(formals(ds.vert.mi)$intercept_only)[[1L]], "aggregate")
 })
