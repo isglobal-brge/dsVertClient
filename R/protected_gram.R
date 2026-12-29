@@ -409,15 +409,15 @@
     }
   }
   index<-as.character(seq_along(values))
-  function_error<-numeric()
+  function_error<-function_rounding<-numeric()
   if(!is.null(approximation))for(fun in names(approximation$series)) {
     a<-locals[[1]];b<-locals[[2]]
     ea<-unlist(a$function_error[[fun]]);eb<-unlist(b$function_error[[fun]])
     aa<-unlist(a$function_amplitude[[fun]]);ab<-unlist(b$function_amplitude[[fun]])
-    function_error[fun]<-max(a$approximation[[fun]],b$approximation[[fun]])+
-      sum(ea*ab+eb*aa+ea*eb+12*.Machine$double.eps*(aa+ea)*(ab+eb))
+    function_rounding[fun]<-sum(ea*ab+eb*aa+ea*eb+12*.Machine$double.eps*(aa+ea)*(ab+eb))
+    function_error[fun]<-max(a$approximation[[fun]],b$approximation[[fun]])+function_rounding[fun]
   }
-  list(value=unname(values[index]),error=unname(errors[index]),function_error=function_error,
+  list(value=unname(values[index]),error=unname(errors[index]),function_error=function_error,function_rounding=function_rounding,
     profiles=lapply(runs,`[[`,"profile"),
     traffic=Reduce(function(x,y)Map(`+`,x,y),lapply(runs,`[[`,"metrics")))
 }

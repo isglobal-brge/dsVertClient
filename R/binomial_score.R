@@ -1,6 +1,6 @@
 .vert_binomial <- function(formula,data,weights,subset,offset,control,datasources,na.action="na.omit") {
   conns<-.dsvert_datasources(datasources)
-  base<-.vert_protected_moments(formula,data,conns,subset,fraction=40L,family="binomial",
+  base<-.vert_protected_moments(formula,data,conns,subset,fraction=44L,family="binomial",
     weights=weights,offset=offset,mode="score-base",retain=TRUE,na.action=na.action)
   on.exit(try(.vert_model_call(conns,data,base$model,"close"),silent=TRUE),add=TRUE)
   on.exit(try(.vert_request(conns,call("vertCloseDS",session=base$plan$session)),silent=TRUE),add=TRUE)
@@ -11,14 +11,20 @@
   if(intercept)xy<-c("(Intercept)"=unname(m$mass*m$center[response]),xy)
   scale<-setNames(vapply(design,function(name)if(name=="(Intercept)")m$mass else
     m$scatter[name,name]+m$mass*m$center[name]^2,numeric(1)),design)
-  traffic<-attr(m,"traffic");fraction<-40L;tolerance<-1e-12;evaluations<-0L
+  traffic<-attr(m,"traffic");fraction<-44L;tolerance<-1e-12;evaluations<-0L
+  # A starting proposal only: standard errors usually scale as n^(-1/2),
+  # while the matrix error bound grows with dimension. The certificate below
+  # independently decides whether this proposal is sufficient.
+  information_tolerance<-min(1e-8,1e-9*sqrt(m$n/1000)*20/length(design))
+  score_budget<-1e-6
   profiles<-list(attr(base$moments,"profiles"))
   series<-function(beta,kind) {
     bands<-.vert_model_call(conns,data,base$model,"bands",list(coefficients=as.list(beta)))
     radius<-vapply(bands,`[[`,numeric(1),"radius")
-    args<-list(coefficients=as.list(beta),kind=kind,radius=as.list(radius),tolerance=tolerance)
+    budget<-if(kind=="information")information_tolerance else max(tolerance,score_budget)
+    args<-list(coefficients=as.list(beta),kind=kind,radius=as.list(radius),tolerance=budget)
     result<-.vert_model_call(conns[1],data,base$model,"series",args)[[1]]
-    list(radius=as.list(radius),tolerance=tolerance,series=result$series)
+    list(radius=as.list(radius),tolerance=budget,series=result$series)
   }
   run<-function(beta,kind) {
     approximation<-series(beta,kind)
@@ -27,14 +33,27 @@
     z$radius<-sum(unlist(approximation$radius));z
   }
   evaluate<-function(beta) {
-    evaluations<<-evaluations+1L;message("Logistic score evaluation ",evaluations,".")
-    z<-run(beta,"score")
-    error<-z$error+c(m$mass*z$function_error["softplus"],sqrt(m$mass*scale)*z$function_error["mean"])
-    list(value=z$value[1]-sum(beta*xy),gradient=z$value[-1]-xy,error=unname(error),radius=z$radius)
+    repeat {
+      evaluations<<-evaluations+1L;message("Logistic score evaluation ",evaluations,".")
+      used<-max(tolerance,score_budget)
+      z<-run(beta,"score")
+      error<-z$error+c(m$mass*z$function_error["softplus"],sqrt(m$mass*scale)*z$function_error["mean"])
+      gradient<-z$value[-1]-xy
+      size<-max(abs(gradient)/pmax(scale,1))
+      score_budget<<-max(tolerance,min(score_budget,10^(floor(log10(max(size,.Machine$double.xmin)))-2)))
+      # Never terminate on a coarse-gradient root. Tighten this same point
+      # before BFGS can declare convergence; final certificates remain intact.
+      if(max(abs(gradient)/sqrt(pmax(scale,1)))>epsilon||used<=tolerance)break
+      score_budget<<-tolerance
+    }
+    list(value=z$value[1]-sum(beta*xy),gradient=gradient,error=unname(error),radius=z$radius)
   }
   # The response is binary in this stage. Fractional/grouped responses require
   # their separate protected binomial normalization constant.
   offsets<-c(attr(terms,"offset"),base$recipe$offset)
+  # Null-model optimization stops on the intercept alone. Keep its full link
+  # accuracy even when the remaining coefficient gradients are large.
+  if(length(offsets))score_budget<-tolerance
   yoffset<-yoffset_error<-0
   constants<-function() {
     z<-.vert_score_pass(base,rep(0,length(design)),"constants",data,conns,fraction)
@@ -70,16 +89,25 @@
     opt<-.vert_bfgs(evaluate,start,scale,epsilon,maxit,
       curvature=curvature)
     iterations_total<-iterations_total+opt$iterations;trials_total<-trials_total+opt$trials
-    information_passes<-information_passes+1L
     if(!opt$converged)stop("The protected logistic score did not converge",call.=FALSE)
     message("Computing logistic information at the final coefficients.")
-    info<-run(opt$coefficients,"information")
-    info$error<-info$error+vapply(pairs,function(ij)sqrt(scale[ij[1]]*scale[ij[2]]),numeric(1))*info$function_error["information"]
-    h<-matrix(0,length(design),length(design),dimnames=list(design,design))
-    for(k in seq_along(pairs)){ij<-pairs[[k]];h[ij[1],ij[2]]<-h[ij[2],ij[1]]<-info$value[k]}
-    inverse<-.vert_inverse(h)
-    certificate<-.vert_glm_certificate(m,h,inverse,opt$evaluation$gradient,opt$evaluation$error[-1],
-      info$error,response,predictors,intercept)
+    repeat {
+      information_passes<-information_passes+1L
+      info<-run(opt$coefficients,"information")
+      information_scale<-vapply(pairs,function(ij)sqrt(scale[ij[1]]*scale[ij[2]]),numeric(1))
+      approximation_error<-information_scale*info$function_error["information"]
+      h<-matrix(0,length(design),length(design),dimnames=list(design,design))
+      for(k in seq_along(pairs)){ij<-pairs[[k]];h[ij[1],ij[2]]<-h[ij[2],ij[1]]<-info$value[k]}
+      inverse<-.vert_inverse(h)
+      certify<-function(error).vert_glm_certificate(m,h,inverse,opt$evaluation$gradient,opt$evaluation$error[-1],
+        error,response,predictors,intercept)
+      certificate<-certify(info$error+approximation_error)
+      # This counterfactual is only a refinement decision. Only the complete
+      # certificate above can authorize returning a result.
+      if(certificate$valid||!certify(info$error+information_scale*info$function_rounding["information"])$valid)break
+      information_tolerance<-information_tolerance/16
+      message("Refining the logistic information approximation to meet the inference error budget.")
+    }
     deviance<-2*(opt$evaluation$value-yoffset)
     deviance_error<-2*(opt$evaluation$error[1]+sum(abs(opt$coefficients)*certificate$xy)+
       yoffset_error+certificate$score*certificate$coef)
