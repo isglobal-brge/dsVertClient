@@ -88,6 +88,13 @@ for model, n, p, owners in grid:
                 continue
             finished = (case / "resources.json").exists()
             out.update(case=str(case.relative_to(root)), status="failed" if finished else "running")
+            if finished:
+                resource = json.loads((case / "resources.json").read_text())
+                out["peak_rss_bytes"] = resource.get("peak_rss_bytes", "")
+                if resource.get("stopped"):
+                    out["reason"] = "Process-tree memory watchdog stopped the fit."
+                else:
+                    out["reason"] = f"Process exited with code {resource.get('exit_code')}; no completed fit result."
             failure = case / "failure.csv"
             if failure.exists():
                 with failure.open(newline="") as stream:
