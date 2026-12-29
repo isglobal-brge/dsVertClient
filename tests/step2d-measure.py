@@ -23,7 +23,8 @@ for model in a.models:
    for name in ('step1-fixture.R','step2d-reference.R',main):
     target=case/name;text=(source/name).read_text()
     for dependency in ('step1-fixture.R','step2d-reference.R'):
-     text=text.replace(f'source("tests/{dependency}")',f'source({json.dumps(str(case/dependency))})')
+     for quote in ('"', "'"):
+      text=text.replace(f'source({quote}tests/{dependency}{quote})',f'source({json.dumps(str(case/dependency))})')
     target.write_text(text);files.append(target)
    files += [library/'dsVert/R/dsVert.rdb',library/'dsVertClient/R/dsVertClient.rdb',
      library/'dsVert/bin/linux-amd64/dsvert-mpc',library/'dsVert/libs/dsVert.so']
