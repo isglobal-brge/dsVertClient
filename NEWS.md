@@ -1,3 +1,8 @@
+# dsVert 2 step 2g (development; incomplete)
+
+- Avoid general string escaping for complete ASCII relay frames; retain R's literal encoder for all other strings and the existing strict server parser. Installed tests cover control characters, Unicode and large fragments.
+- Preserve separate installed-package baseline, current and bounded-native-bonus measurements. The coefficient-total producer and its traffic floor are unchanged; the keyed chain, session-wide encrypted-column/key reuse and missing families remain unfinished.
+
 # dsVert 2 step 2f (development; incomplete)
 
 - Use a decreasing certified logistic score approximation budget and evaluate a potential converged point at the final budget before accepting it. Offset null models keep their full approximation accuracy.

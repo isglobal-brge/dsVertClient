@@ -76,7 +76,7 @@ for model, n, p, owners in grid:
     if model in ("nb", "ordinal", "gee"):
         out.update(status="unavailable", reason="Public family endpoint requires the new computation core; tested in missing-families.csv.")
     elif model in ("poisson", "binomial") and owners == 3:
-        out.update(status="unavailable", reason="Separate-key iterative chain is not integrated; current-three-iterative records an installed refusal.")
+        out.update(status="unavailable", reason="Separate-key iterative chain is not integrated; installed refusal evidence is retained with the snapshot.")
     elif row:
         out.update({field: row.get(field, "") for field in fields})
         out["status"] = "passed" if row["exit_code"] == 0 and not row["superseded"] else "failed"
