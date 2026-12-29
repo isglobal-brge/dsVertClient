@@ -21,14 +21,19 @@ step1_fixture <- function(parts, root) {
     s<-site(conn);metrics$calls<-metrics$calls+1
     metrics$bytes<-metrics$bytes+length(serialize(expr,NULL))
     metrics$request_bytes<-metrics$request_bytes+length(serialize(expr,NULL))
+    started<-proc.time()[3]
     out<-withr::with_envvar(c(DSVERT_STATE_DIR=roots[[s]]),withr::with_options(
       list(dsvert.trusted=policy$trusted[[s]]),f(conn,expr,...)))
+    if(is.function(metrics$observe))metrics$observe("request",length(serialize(expr,NULL)),proc.time()[3]-started,expr)
     out
   }
   testthat::local_mocked_bindings(
     dsFetch=function(res) {
+      started<-proc.time()[3]
       out<-fetch(res);size<-length(serialize(out,NULL));metrics$bytes<-metrics$bytes+size
-      metrics$reply_bytes<-metrics$reply_bytes+size;out
+      metrics$reply_bytes<-metrics$reply_bytes+size
+      if(is.function(metrics$observe))metrics$observe("reply",size,proc.time()[3]-started,NULL)
+      out
     },
     dsAggregate=function(conn,expr,async=TRUE)invoke(conn,expr,aggregate,async=async),
     dsAssignExpr=function(conn,symbol,expr,async=TRUE) {

@@ -21,9 +21,15 @@ reference_default<-list(coefficients=coef(reference_default_fit),se=sqrt(diag(vc
 rm(reference_fit,reference_default_fit,x,b,eta,y,d,left,right,parts)
 invisible(gc())
 for(name in c('bytes','calls','request_bytes','reply_bytes'))f$metrics[[name]]<-0
+accounting<-NULL
+if(Sys.getenv('DSVERT_ACCOUNTING')=='1') {
+ source('/workspace/dsvert-fast/dsVertClient/tests/step2f-accounting.R')
+ accounting<-step2f_accounting(f,root)
+}
 if(Sys.getenv('DSVERT_PROFILE')=='1')Rprof(file.path(root,'profile.out'),interval=.01)
 error<-NULL
 start<-proc.time()[3];fit<-tryCatch(ds.vert.glm(formula,'D',family=family,datasources=f$conns),error=function(e){error<<-conditionMessage(e);NULL});seconds<-proc.time()[3]-start
+if(!is.null(accounting))accounting$finish(seconds)
 if(Sys.getenv('DSVERT_PROFILE')=='1') {
  Rprof(NULL);pr<-summaryRprof(file.path(root,'profile.out'))
  write.csv(pr$by.total,file.path(root,'profile-total.csv'));write.csv(pr$by.self,file.path(root,'profile-self.csv'))

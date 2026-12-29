@@ -1,0 +1,83 @@
+# Test-only metadata accounting. Never retain arguments, rows, keys or shares.
+# Trace elapsed intervals, not inclusive Rprof samples. DSLite translation and
+# worker calls do not overlap; the remainder is reported explicitly.
+step2f_accounting <- function(fixture,root) {
+  a<-new.env(parent=emptyenv());a$phase<-"base";a$pass<-0L;a$direction<-0L
+  a$events<-list();a$runs<-list();a$vectors<-list();a$requests<-0L
+  record<-function(type,operation,seconds=0,bytes=0) {
+    a$events[[length(a$events)+1L]]<-data.frame(phase=a$phase,pass=a$pass,direction=a$direction,
+      type=type,operation=operation,seconds=unname(seconds),bytes=bytes)
+  }
+  a$record<-record
+  # Trace code refers only to this test environment, never a package option.
+  assign(".step2f_account",a,envir=.GlobalEnv)
+  fixture$metrics$observe<-function(type,bytes,seconds,expr) {
+    operation<-if(is.null(expr))"fetch" else if(!is.null(as.list(expr)$action))as.character(as.list(expr)$action) else as.character(expr[[1]])
+    record(type,operation,seconds,bytes)
+    if(type=="request")a$requests<-a$requests+1L
+  }
+  ns<-asNamespace("dsVertClient")
+  trace(".vert_score_pass",where=ns,print=FALSE,tracer=quote({
+    .step2f_old_phase<-.GlobalEnv$.step2f_account$phase
+    .GlobalEnv$.step2f_account$phase<-kind
+    .GlobalEnv$.step2f_account$pass<-.GlobalEnv$.step2f_account$pass+1L
+  }),exit=quote({.GlobalEnv$.step2f_account$phase<-.step2f_old_phase}))
+  trace(".vert_joint_admission",where=ns,print=FALSE,tracer=quote({
+    .step2f_old_phase<-.GlobalEnv$.step2f_account$phase
+    .GlobalEnv$.step2f_account$phase<-"admission"
+  }),exit=quote({.GlobalEnv$.step2f_account$phase<-.step2f_old_phase}))
+  trace(".vert_cross_run",where=ns,print=FALSE,tracer=quote({
+    .GlobalEnv$.step2f_account$direction<-direction
+    .step2f_started<-proc.time()[3]
+  }),exit=quote({
+    .step2f_result<-returnValue();.step2f_a<-.GlobalEnv$.step2f_account
+    if(is.list(.step2f_result)&&!is.null(.step2f_result$profile)) {
+      .step2f_spec<-.step2f_result$spec
+      .step2f_a$runs[[length(.step2f_a$runs)+1L]]<-list(phase=.step2f_a$phase,pass=.step2f_a$pass,
+        direction=direction,seconds=unname(proc.time()[3]-.step2f_started),profile=.step2f_result$profile,
+        metrics=.step2f_result$metrics,inputs=length(.step2f_spec$Inputs),outputs=length(.step2f_spec$Totals))
+    }
+    .step2f_a$direction<-0L
+  }))
+  trace(".callMpcTool",where=asNamespace("dsVert"),print=FALSE,tracer=quote({
+    .step2f_started<-proc.time()[3]
+  }),exit=quote({
+    .GlobalEnv$.step2f_account$record("worker",if(command=="cross")input_data$Action else command,
+      proc.time()[3]-.step2f_started)
+  }))
+  trace(".model_product_spec",where=asNamespace("dsVert"),print=FALSE,exit=quote({
+    .step2f_spec<-returnValue();.step2f_a<-.GlobalEnv$.step2f_account
+    if(state$site==names(state$plan$keys)[direction]) {
+      .step2f_kinds<-vapply(.step2f_spec$Inputs,function(id) {
+        p<-state$products[[id]]
+        if(is.null(p))"column/product" else paste(p$fun,length(p$indices),sep=":columns=")
+      },character(1))
+      .step2f_a$vectors[[length(.step2f_a$vectors)+1L]]<-list(phase=.step2f_a$phase,pass=.step2f_a$pass,
+        direction=direction,kinds=table(.step2f_kinds),rows=state$n)
+    }
+  }))
+  private<-fixture$server$.__enclos_env__$private
+  translate<-private$.as.language
+  unlockBinding(".as.language",private)
+  private$.as.language<-function(...) {
+    started<-proc.time()[3];on.exit(record("translation","strict",proc.time()[3]-started))
+    translate(...)
+  }
+  lockBinding(".as.language",private)
+  a$finish<-function(seconds) {
+    events<-do.call(rbind,a$events)
+    write.csv(events,file.path(root,"events.csv"),row.names=FALSE)
+    saveRDS(a$runs,file.path(root,"runs.rds"));saveRDS(a$vectors,file.path(root,"vectors.rds"))
+    write.csv(data.frame(fit_seconds=seconds,worker_seconds=sum(events$seconds[events$type=="worker"]),
+      translation_seconds=sum(events$seconds[events$type=="translation"]),
+      other_seconds=seconds-sum(events$seconds[events$type%in%c("worker","translation")]),
+      request_bytes=sum(events$bytes[events$type=="request"]),reply_bytes=sum(events$bytes[events$type=="reply"]),
+      calls=a$requests),file.path(root,"accounting.csv"),row.names=FALSE)
+    for(name in c(".vert_score_pass",".vert_joint_admission",".vert_cross_run"))untrace(name,where=ns)
+    for(name in c(".callMpcTool",".model_product_spec"))untrace(name,where=asNamespace("dsVert"))
+    unlockBinding(".as.language",private);private$.as.language<-translate;lockBinding(".as.language",private)
+    fixture$metrics$observe<-NULL
+    rm(".step2f_account",envir=.GlobalEnv)
+  }
+  a
+}
