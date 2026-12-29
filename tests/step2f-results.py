@@ -23,6 +23,13 @@ args = parser.parse_args()
 root = args.root.resolve(strict=True)
 
 
+def is_superseded(case):
+    # A queue can be stopped before its next case produces resources. Its
+    # directory marker applies to every case in that abandoned snapshot.
+    return any((path / "superseded.json").exists()
+               for path in (case, *case.parents) if path != root and root in path.parents)
+
+
 def write(name, records):
     if not records:
         return
@@ -38,8 +45,7 @@ for path in sorted(root.glob("**/resources.json")):
     resource = json.loads(path.read_text())
     case = path.parent
     record = {"case": str(case.relative_to(root)), **resource}
-    superseded = case / "superseded.json"
-    record["superseded"] = superseded.exists()
+    record["superseded"] = is_superseded(case)
     result = case / "results.csv"
     if result.exists():
         with result.open(newline="") as stream:
@@ -86,7 +92,7 @@ for model, n, p, owners in grid:
         name = "gram" if model == "gaussian" else model
         for prefix in final_prefixes:
             case = root / prefix / f"{name}-{n}-{p}-{owners}"
-            if not case.is_dir() or (case / "superseded.json").exists():
+            if not case.is_dir() or is_superseded(case):
                 continue
             finished = (case / "resources.json").exists()
             out.update(case=str(case.relative_to(root)), status="failed" if finished else "running")
