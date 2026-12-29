@@ -3,8 +3,12 @@ set.seed(202629)
 n<-180L
 x<-matrix(rnorm(n*6L),n,6L,dimnames=list(NULL,paste0("x",1:6)))
 d<-data.frame(id=seq_len(n),y=1+x%*%seq(.1,.6,.1)+rnorm(n),x)
-fixture<-step1_fixture(list(A=d[c("id","y","x1","x2")],
- B=d[sample.int(n),c("id","x3","x4")],C=d[sample.int(n),c("id","x5","x6")]),Sys.getenv("DSVERT_TEST_ROOT"))
+owners<-as.integer(Sys.getenv("DSVERT_TEST_OWNERS","3"))
+parts<-setNames(lapply(seq_len(owners),function(k) {
+ columns<-colnames(x)[(seq_len(ncol(x))-1L)%%owners==k-1L]
+ d[sample.int(n),c("id",if(k==1L)"y",columns),drop=FALSE]
+}),LETTERS[seq_len(owners)])
+fixture<-step1_fixture(parts,Sys.getenv("DSVERT_TEST_ROOT"))
 fed<-ds.vert.align("D",id="id",datasources=fixture$conns)
 start<-proc.time()[3];fixture$metrics$bytes<-0;fixture$metrics$calls<-0
 fit<-ds.vert.glm(y~x1+x2+x3+x4+x5+x6,"D",datasources=fixture$conns)
@@ -27,4 +31,4 @@ if(requireNamespace("glmnet",quietly=TRUE)) {
  stopifnot(max(abs(as.vector(coef(lasso))-as.vector(coef(lr))))<1e-8)
 }
 fixture$cleanup()
-cat("PASS: three-owner protected Gaussian and reused correlation/PCA/ridge/lasso\n")
+cat("PASS: protected Gaussian and reused correlation/PCA/ridge/lasso on",owners,"owners\n")
