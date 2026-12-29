@@ -42,6 +42,7 @@ Suggests:
     opalr,
     survival,
     lme4,
+    reformulas,
     MASS,
     nnet,
     glmnet,

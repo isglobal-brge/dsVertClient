@@ -29,8 +29,8 @@ Only the `ds.vert.*` public names remain exported. Existing dotted family names 
 | `ds.vertLASSOCV` | ds.vert.lasso_cv (existing information-criterion helper) |
 | `ds.vertLASSOIter` | ds.vert.lasso_iter |
 | `ds.vertLASSOProximal` | ds.vert.lasso_proximal |
-| `ds.vertLMM` | ds.vert.lmm |
-| `ds.vertLMM.k3` | ds.vert.lmm |
+| `ds.vertLMM` | ds.vert.lmer (random effects in the formula) |
+| `ds.vertLMM.k3` | ds.vert.lmer (random effects in the formula) |
 | `ds.vertLR` | ds.vert.lr |
 | `ds.vertMI` | ds.vert.mi |
 | `ds.vertMantelHaenszel` | ds.vert.mantelhaen.test |

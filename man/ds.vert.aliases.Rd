@@ -12,7 +12,6 @@
 \alias{ds.vert.nb}
 \alias{ds.vert.multinom}
 \alias{ds.vert.ordinal}
-\alias{ds.vert.lmm}
 \alias{ds.vert.gee}
 \alias{ds.vert.glmm}
 \alias{ds.vert.ipw}
@@ -51,20 +50,6 @@ ds.vert.nb(formula, data = NULL, method = "accurate", datasources = NULL, ...)
 ds.vert.multinom(formula, data = NULL, datasources = NULL, ...)
 
 ds.vert.ordinal(formula, data = NULL, datasources = NULL, ...)
-
-ds.vert.lmm(
-  formula,
-  data = NULL,
-  cluster_col,
-  max_iter = 30L,
-  inner_iter = 50L,
-  max_outer = 30L,
-  tol = NULL,
-  ring = NULL,
-  verbose = TRUE,
-  datasources = NULL,
-  ...
-)
 
 ds.vert.gee(
   formula,

@@ -221,37 +221,6 @@ ds.vert.ordinal <- function(formula, data = NULL,
 
 #' @rdname ds.vert.aliases
 #' @export
-ds.vert.lmm <- function(formula, data = NULL, cluster_col,
-                        max_iter = 30L, inner_iter = 50L,
-                        max_outer = 30L, tol = NULL, ring = NULL,
-                        verbose = TRUE, datasources = NULL, ...) {
-  stop("This family requires the new dsVert computation core; alignment and saved row orders are available now", call. = FALSE)
-  extra <- list(...)
-  if (length(extra)) {
-    arg_names <- names(extra)
-    arg_names[!nzchar(arg_names)] <- "<unnamed>"
-    stop("unused argument(s): ", paste(arg_names, collapse = ", "),
-         call. = FALSE)
-  }
-  datasources <- .dsvert_datasources(datasources)
-  K <- length(datasources)
-  # ds.vertLMM now self-dispatches on K (K=2 closed-form, K>=3 profile), so this
-  # alias forwards to it for every K. The K>=3 outer-iteration limit maps onto
-  # ds.vertLMM's max_iter (the shared outer-loop cap).
-  fit <- ds.vertLMM(formula = formula, data = data,
-                    cluster_col = cluster_col,
-                    max_iter = if (K >= 3L) max_outer else max_iter,
-                    inner_iter = inner_iter,
-                    tol = tol %||% 1e-4,
-                    ring = ring %||% (if (K >= 3L) "ring127" else "ring63"),
-                    verbose = verbose,
-                    datasources = datasources)
-  backend <- if (K >= 3L) "ds.vertLMM.k3" else "ds.vertLMM"
-  .dsvert_set_frontdoor(fit, "ds.vert.lmm", backend, K)
-}
-
-#' @rdname ds.vert.aliases
-#' @export
 ds.vert.gee <- function(formula, data = NULL,
                         precision = c("auto", "high", "fast"),
                         datasources = NULL, ...) {
