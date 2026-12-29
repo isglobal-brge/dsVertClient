@@ -62,8 +62,15 @@
 #' @export
 ds.vert.lmer <- function(formula,data=NULL,REML=TRUE,control=list(),datasources=NULL) {
   if(!is.logical(REML)||length(REML)!=1L||is.na(REML))stop("REML must be logical",call.=FALSE)
+  if(!is.list(control)||length(control)&&
+     (is.null(names(control))||any(!names(control)%in%c("tol","maxit"))))
+    stop("Supported mixed-model controls are tol and maxit",call.=FALSE)
+  tol<-control$tol %||% 1e-12;maxit<-control$maxit %||% 1000L
+  if(!is.numeric(tol)||length(tol)!=1L||!is.finite(tol)||tol<=0||
+     !is.numeric(maxit)||length(maxit)!=1L||!is.finite(maxit)||maxit<1||maxit!=floor(maxit))
+    stop("tol must be positive and maxit a positive integer",call.=FALSE)
   s<-.vert_grouped(formula,data,datasources)
-  fit<-.dsvert_lmm_profile(s,reml=REML,tol=control$tol %||% 1e-12,max_iter=control$maxit %||% 1000L)
+  fit<-.dsvert_lmm_profile(s,reml=REML,tol=tol,max_iter=maxit)
   if(!isTRUE(fit$converged))stop("The mixed-model likelihood did not converge",call.=FALSE)
   dimnames(fit$random_covariance)<-list(s$random_names,s$random_names)
   fit$se<-fit$std_errors;fit$nobs<-s$n;fit$REML<-REML;fit$traffic<-s$traffic

@@ -245,7 +245,7 @@
         upper<-upper*4
         if(!is.finite(upper))stop("The random-effect variance is unbounded",call.=FALSE)
       }
-      variance<-stats::uniroot(score,c(0,upper),tol=max(.Machine$double.eps,tol),maxiter=max_iter)$root
+      variance<-stats::uniroot(score,c(0,upper),tol=max(.Machine$double.eps,tol),maxiter=max_iter,check.conv=TRUE)$root
     }
     fit<-evaluate(matrix(sqrt(variance),1));converged<-TRUE
   } else {
