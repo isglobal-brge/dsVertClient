@@ -46,6 +46,18 @@ step2f_accounting <- function(fixture,root) {
       inputs=length(z$spec$Inputs),outputs=length(z$spec$Totals))
     z
   },.package="dsVertClient",.env=scope)
+  bfgs<-get(".vert_bfgs",ns)
+  diagnostics<-file.path(root,"score-diagnostics.csv")
+  testthat::local_mocked_bindings(.vert_bfgs=function(evaluate,...) {
+    tracked<-function(beta) {
+      z<-evaluate(beta)
+      write.table(data.frame(gradient_norm=sqrt(sum(z$gradient^2)),error_norm=sqrt(sum(z$error[-1]^2)),
+        accurate=isTRUE(z$accurate)),diagnostics,sep=",",row.names=FALSE,
+        col.names=!file.exists(diagnostics),append=file.exists(diagnostics))
+      z
+    }
+    bfgs(tracked,...)
+  },.package="dsVertClient",.env=scope)
   trace(".callMpcTool",where=asNamespace("dsVert"),print=FALSE,tracer=quote({
     .step2f_started<-proc.time()[3]
   }),exit=quote({

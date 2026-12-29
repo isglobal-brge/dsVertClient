@@ -1,23 +1,46 @@
-# Safeguarded BFGS uses only the objective and score in its line search.
+# Safeguarded BFGS accepts an objective/score search or a convex slope search.
 # Curvature/information is requested once at the returned coefficients.
-.vert_bfgs <- function(evaluate,start,scale,tolerance=1e-10,maxit=100L,curvature=1) {
+.vert_bfgs <- function(evaluate,start,scale,tolerance=1e-10,maxit=100L,curvature=1,initial_inverse=NULL,initial_evaluation=NULL,
+                       slope_only=FALSE,stop_test=NULL) {
   if(length(curvature)!=1L||!is.finite(curvature)||curvature<=0)
     stop("The initial optimizer scale must be positive and finite",call.=FALSE)
   metric<-pmax(scale*curvature,.Machine$double.eps)
-  b<-start;current<-evaluate(b);h<-diag(1/metric,length(b));trials<-0L
+  reset<-if(is.null(initial_inverse))diag(1/metric,length(start)) else initial_inverse
+  if(!is.matrix(reset)||!identical(dim(reset),rep(length(start),2L))||any(!is.finite(reset)))
+    stop("Invalid initial optimizer inverse",call.=FALSE)
+  b<-start;current<-if(is.null(initial_evaluation))evaluate(b) else initial_evaluation
+  h<-reset;trials<-0L
+  stopped<-function()if(is.null(stop_test))max(abs(current$gradient)/sqrt(pmax(scale,1)))<=tolerance else
+    isTRUE(stop_test(b,current,h))
   for(iter in seq_len(maxit)) {
-    if(max(abs(current$gradient)/sqrt(pmax(scale,1)))<=tolerance)break
+    if(stopped())break
     direction<- -drop(h%*%current$gradient)
     if(sum(direction*current$gradient)>=0||any(!is.finite(direction))) {
-      h<-diag(1/metric,length(b));direction<- -drop(h%*%current$gradient)
+      h<-reset;direction<- -drop(h%*%current$gradient)
     }
     slope<-sum(direction*current$gradient);step<-1
     repeat {
       trial<-evaluate(b+step*direction);trials<-trials+1L
-      slack<-sum(c(current$error[1],trial$error[1]))+8*.Machine$double.eps*max(1,abs(current$value))
-      accepted<-trial$value<=current$value+1e-4*step*slope
-      if(!accepted&&trial$value<=current$value+slack&&sum(trial$gradient^2)<sum(current$gradient^2))accepted<-TRUE
-      if(is.finite(trial$value)&&accepted)break
+      if(slope_only) {
+        # For a convex objective, its derivative along the step is increasing.
+        # An upper bound on the endpoint derivative bounds the whole integral.
+        endpoint<-sum(direction*trial$gradient)
+        uncertainty<-sum(abs(direction)*trial$error[-1])+
+          8*.Machine$double.eps*sum(abs(direction*trial$gradient))
+        accepted<-is.finite(endpoint)&&endpoint+uncertainty<=1e-4*slope
+      } else {
+        slack<-sum(c(current$error[1],trial$error[1]))+8*.Machine$double.eps*max(1,abs(current$value))
+        accepted<-trial$value<=current$value+1e-4*step*slope
+        if(!accepted&&trial$value<=current$value+slack&&sum(trial$gradient^2)<sum(current$gradient^2))accepted<-TRUE
+        accepted<-is.finite(trial$value)&&accepted
+      }
+      if(!accepted&&slope_only&&!is.null(stop_test)&&isTRUE(stop_test(b+step*direction,trial,h))) {
+        # A terminal candidate goes to the caller's full certificate. It is
+        # not a line-search acceptance: that certificate must authorize it.
+        return(list(coefficients=b+step*direction,evaluation=trial,
+          iterations=iter+1L,trials=trials,converged=TRUE))
+      }
+      if(accepted)break
       step<-step/2
       if(step<2^-40)stop("The protected score line search did not converge",call.=FALSE)
     }
@@ -25,11 +48,11 @@
     if(curvature>sqrt(.Machine$double.eps)*sqrt(sum(s*s)*sum(change*change))) {
       rho<-1/curvature;v<-diag(1,length(b))-rho*tcrossprod(s,change)
       h<-v%*%h%*%t(v)+rho*tcrossprod(s)
-    } else h<-diag(1/metric,length(b))
+    } else h<-reset
     b<-b+s;current<-trial
   }
   list(coefficients=b,evaluation=current,iterations=iter,trials=trials,
-    converged=max(abs(current$gradient)/sqrt(pmax(scale,1)))<=tolerance)
+    converged=stopped())
 }
 
 .vert_poisson <- function(formula,data,weights,subset,offset,control,datasources,na.action="na.omit") {

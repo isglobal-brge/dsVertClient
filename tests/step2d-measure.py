@@ -31,7 +31,7 @@ for model in a.models:
    iterative=model in ('poisson','binomial')
    main='step2c-iterative-benchmark.R' if iterative else ('step2d-benchmark.R' if model=='gram' else 'step2d-grouped-benchmark.R')
    files=[]
-   dependencies=('step1-fixture.R','step2d-reference.R','step2f-accounting.R')
+   dependencies=('step1-fixture.R','step2d-reference.R','step2f-accounting.R','step2k-logistic-fixture.R')
    for name in (*dependencies,main):
     target=case/name;text=(source/name).read_text()
     for dependency in dependencies:

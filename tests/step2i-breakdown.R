@@ -5,7 +5,7 @@ e<-read.csv(file.path(root,"events.csv"));result<-read.csv(file.path(root,"resul
 f<-readRDS(file.path(root,"result.rds"));runs<-readRDS(file.path(root,"runs.rds"))
 stopifnot(result$model=="binomial",result$owners==2L)
 bytes<-c("public_key_bytes","galois_key_bytes","main_upload_bytes","check_upload_bytes","total_reply_bytes","probe_reply_bytes")
-phases<-c("admission","base","score","information","setup/series/close")
+phases<-c("admission","base","score","gradient","objective","information","setup/series/close")
 out<-data.frame(phase=phases)
 for(name in c(bytes,"framing_metadata_scalar_bytes","dsi_bytes","worker_seconds","translation_seconds","endpoint_other_seconds"))out[[name]]<-0
 add<-function(phase,values){i<-match(phase,phases);for(name in names(values))out[i,name]<<-out[i,name]+values[[name]]}

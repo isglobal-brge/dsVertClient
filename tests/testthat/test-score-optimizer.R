@@ -36,3 +36,43 @@ test_that("an exhausted score iteration budget is reported", {
   got <- .vert_bfgs(evaluate, c(a = 0, b = 1), c(1,1), maxit = 1L)
   expect_false(got$converged)
 })
+
+test_that("full-Gram score-only optimization handles cross-owner correlation", {
+  source(test_path('..','step2k-logistic-fixture.R'),local=TRUE)
+  for(correlated in c(FALSE,TRUE)) {
+    d<-step2k_logistic_fixture(correlated=correlated)
+    x<-cbind(1,d$x);y<-d$y;gram<-crossprod(x);curvature<-mean(y)*(1-mean(y))
+    evaluate<-function(beta) {
+      eta<-drop(x%*%beta)
+      list(value=sum(pmax(eta,0)+log1p(exp(-abs(eta)))-y*eta),
+        gradient=drop(crossprod(x,plogis(eta)-y)),error=rep(0,ncol(x)+1L))
+    }
+    start<-c(qlogis(mean(y)),rep(0,ncol(d$x)))
+    old<-.vert_bfgs(evaluate,start,diag(gram),curvature=curvature)
+    paid<-0L
+    score<-function(beta) {paid<<-paid+1L;out<-evaluate(beta);out$value<-NA_real_;out}
+    got<-.vert_bfgs(score,start,diag(gram),curvature=curvature,
+      initial_inverse=.vert_inverse(gram)/curvature,initial_evaluation=evaluate(start),slope_only=TRUE,
+      stop_test=function(beta,e,h)2*max(rowSums(abs(h)))*sqrt(sum(e$gradient^2))<=2e-9)
+    ref<-glm.fit(x,y,family=binomial(),control=glm.control(epsilon=1e-14))$coefficients
+    expect_true(got$converged)
+    expect_lt(max(abs(got$coefficients-ref)),1e-8)
+    expect_lt(paid,old$trials+1L)
+    if(correlated) {
+      expect_equal(mean(y),.1008)
+      expect_gte(old$trials+1L,40L)
+      expect_lte(paid,12L)
+    }
+  }
+})
+
+test_that("a terminal score candidate reaches the certificate despite its error floor", {
+  evaluate<-function(beta)list(value=NA_real_,gradient=beta-c(1,2),error=c(0,1e-6,1e-6))
+  # At the exact solution the positive uncertainty cannot prove a negative
+  # endpoint slope. It must not cause forty futile protected backtracks.
+  got<-.vert_bfgs(evaluate,c(0,0),c(1,1),slope_only=TRUE,
+    stop_test=function(beta,e,h)sqrt(sum(e$gradient^2))<1e-9)
+  expect_true(got$converged)
+  expect_equal(got$coefficients,c(1,2))
+  expect_equal(got$trials,1L)
+})

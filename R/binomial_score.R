@@ -1,7 +1,7 @@
 .vert_binomial <- function(formula,data,weights,subset,offset,control,datasources,na.action="na.omit") {
   conns<-.dsvert_datasources(datasources)
   base<-.vert_protected_moments(formula,data,conns,subset,fraction=40L,family="binomial",
-    weights=weights,offset=offset,mode="score-base",retain=TRUE,na.action=na.action)
+    weights=weights,offset=offset,mode="score-gram",retain=TRUE,na.action=na.action)
   on.exit(try(.vert_model_call(conns,data,base$model,"close"),silent=TRUE),add=TRUE)
   on.exit(try(.vert_request(conns,call("vertCloseDS",session=base$plan$session)),silent=TRUE),add=TRUE)
   terms<-base$recipe$terms;intercept<-attr(terms,"intercept")==1L
@@ -37,21 +37,24 @@
     traffic<<-Map(`+`,traffic,z$traffic);profiles[[length(profiles)+1L]]<<-z$profiles
     z$radius<-sum(unlist(approximation$radius));z
   }
-  evaluate<-function(beta) {
+  evaluate<-function(beta,objective=FALSE) {
     repeat {
       evaluations<<-evaluations+1L;message("Logistic score evaluation ",evaluations,".")
       used<-max(tolerance,score_budget)
-      z<-run(beta,"score")
-      error<-z$error+c(m$mass*z$function_error["softplus"],sqrt(m$mass*scale)*z$function_error["mean"])
+      z<-run(beta,if(objective)"score" else "gradient")
+      if(!objective) { z$value<-c(NA_real_,z$value);z$error<-c(0,z$error) }
+      error<-z$error+c(if(objective)m$mass*z$function_error["softplus"] else 0,
+        sqrt(m$mass*scale)*z$function_error["mean"])
       gradient<-z$value[-1]-xy
       size<-max(abs(gradient)/pmax(scale,1))
       score_budget<<-max(tolerance,min(score_budget,10^(floor(log10(max(size,.Machine$double.xmin)))-2)))
       # Never terminate on a coarse-gradient root. Tighten this same point
       # before BFGS can declare convergence; final certificates remain intact.
-      if(max(abs(gradient)/sqrt(pmax(scale,1)))>epsilon||used<=tolerance)break
+      resolved<-sqrt(sum(gradient^2))>2*sqrt(sum(error[-1]^2))
+      if((max(abs(gradient)/sqrt(pmax(scale,1)))>1e-6&&resolved)||used<=tolerance)break
       score_budget<<-tolerance
     }
-    list(value=z$value[1]-sum(beta*xy),gradient=gradient,error=unname(error),radius=z$radius)
+    list(value=z$value[1]-sum(beta*xy),gradient=gradient,error=unname(error),radius=z$radius,accurate=used<=tolerance)
   }
   # The response is binary in this stage. Fractional/grouped responses require
   # their separate protected binomial normalization constant.
@@ -75,7 +78,7 @@
   if(curvature==0)curvature<-.25
   if(length(offsets)&&intercept) {
     null_eval<-function(a) {
-      beta<-start;beta[]<-0;beta[1]<-a;z<-evaluate(beta)
+      beta<-start;beta[]<-0;beta[1]<-a;z<-evaluate(beta,objective=TRUE)
       z$gradient<-z$gradient[1];z$error<-z$error[1:2];z
     }
     null_fit<-.vert_bfgs(null_eval,start[1],m$mass,epsilon,maxit,
@@ -86,13 +89,36 @@
     mean<-if(intercept)m$center[response] else .5
     null<- -2*m$mass*(m$center[response]*log(mean)+(1-m$center[response])*log1p(-mean))
   } else {
-    beta<-start;beta[]<-0;null<-2*(evaluate(beta)$value-yoffset)
+    beta<-start;beta[]<-0;null<-2*(evaluate(beta,objective=TRUE)$value-yoffset)
   }
   pairs<-unlist(lapply(seq_along(design),function(i)lapply(seq_len(i),function(j)c(i,j))),recursive=FALSE)
   iterations_total<-trials_total<-information_passes<-0L
+  coefficient_goal<-2e-9
+  initial<-NULL
+  if(!length(offsets)&&is.null(attr(m,"raw.error"))) {
+    mean<-if(intercept)m$center[response] else .5
+    first<-m$mass*m$center[predictors]
+    if(intercept)first<-c(m$mass,first)
+    initial<-list(value=NA_real_,gradient=unname(mean*first-xy),
+      error=c(0,8*.Machine$double.eps*(abs(mean*first)+abs(xy))),radius=abs(if(intercept)start[1] else 0))
+  }
   repeat {
-    opt<-.vert_bfgs(evaluate,start,scale,epsilon,maxit,
-      curvature=curvature)
+    gram<-m$scatter[predictors,predictors,drop=FALSE]+m$mass*outer(m$center[predictors],m$center[predictors])
+    if(intercept) {
+      first<-m$mass*m$center[predictors]
+      gram<-rbind(c(m$mass,first),cbind(first,gram))
+    }
+    initial_inverse<-.vert_inverse(gram)/curvature
+    # The inverse BFGS metric proposes when to buy final information. Only the
+    # unchanged information certificate below can authorize a returned fit.
+    stop_test<-function(beta,evaluation,inverse) {
+      g<-sqrt(sum(evaluation$gradient^2))
+      2*max(rowSums(abs(inverse)))*g<=coefficient_goal||
+        (isTRUE(evaluation$accurate)&&g<=2*sqrt(sum(evaluation$error[-1]^2)))
+    }
+    opt<-.vert_bfgs(evaluate,start,scale,epsilon,maxit,curvature=curvature,
+      initial_inverse=initial_inverse,initial_evaluation=initial,slope_only=TRUE,stop_test=stop_test)
+    initial<-NULL
     iterations_total<-iterations_total+opt$iterations;trials_total<-trials_total+opt$trials
     if(!opt$converged)stop("The protected logistic score did not converge",call.=FALSE)
     message("Computing logistic information at the final coefficients.")
@@ -115,15 +141,24 @@
       information_tolerance<-information_tolerance/16
       message("Refining the logistic information approximation to meet the inference error budget.")
     }
-    deviance<-2*(opt$evaluation$value-yoffset)
-    deviance_error<-2*(opt$evaluation$error[1]+sum(abs(opt$coefficients)*certificate$xy)+
+    if(!certificate$valid&&
+       sqrt(sum(opt$evaluation$gradient^2))>4*sqrt(sum(opt$evaluation$error[-1]^2))) {
+      coefficient_goal<-coefficient_goal/4;start<-opt$coefficients
+      initial<-opt$evaluation
+      message("Continuing the score to meet the coefficient certificate.")
+      next
+    }
+    objective<-run(opt$coefficients,"objective")
+    objective_error<-objective$error[1]+m$mass*objective$function_error["softplus"]
+    deviance<-2*(objective$value[1]-sum(opt$coefficients*xy)-yoffset)
+    deviance_error<-2*(objective_error+sum(abs(opt$coefficients)*certificate$xy)+
       yoffset_error+certificate$score*certificate$coef)
     if(certificate$valid&&deviance_error<=1e-8*max(1,abs(deviance)))break
     fraction<-fraction+4L;tolerance<-tolerance/16;epsilon<-epsilon/4;start<-opt$coefficients
     message("Increasing logistic approximation and accumulation precision to meet the inference error budget.")
     old<-base
     base<-.vert_protected_moments(formula,data,conns,subset,fraction=fraction,family="binomial",
-      weights=weights,offset=offset,mode="score-base",retain=TRUE,na.action=na.action)
+      weights=weights,offset=offset,mode="score-gram",retain=TRUE,na.action=na.action)
     .vert_model_call(conns,data,old$model,"close")
     .vert_request(conns,call("vertCloseDS",session=old$plan$session))
     if(!identical(lapply(base$prepared,`[[`,"revision"),lapply(old$prepared,`[[`,"revision"))||
