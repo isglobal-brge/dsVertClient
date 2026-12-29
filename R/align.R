@@ -9,8 +9,17 @@
   if(!is.call(expr))return(expr)
   parts<-as.list(expr);args<-parts[-1L]
   if(!all(vapply(args,function(x)is.atomic(x)&&length(x)<=1L,logical(1))))return(expr)
-  literal<-function(x)if(is.character(x)&&length(x)==1L&&!is.na(x))
-    encodeString(x,quote='"') else paste(deparse(x,width.cutoff=500L),collapse="")
+  literal<-function(x) {
+    if(is.character(x)&&length(x)==1L&&!is.na(x)) {
+      # Authenticated relay frames use only this ASCII alphabet. Checking it
+      # avoids encodeString's per-character escaping cost on large frames.
+      # Absolute anchors also exclude a trailing newline; arbitrary strings
+      # still use R's own literal encoder.
+      if(grepl("\\A[A-Za-z0-9_-]*\\z",x,perl=TRUE,useBytes=TRUE))return(paste0('"',x,'"'))
+      return(encodeString(x,quote='"'))
+    }
+    paste(deparse(x,width.cutoff=500L),collapse="")
+  }
   values<-vapply(args,literal,character(1));labels<-names(args)
   if(!is.null(labels))for(i in which(nzchar(labels)))
     values[i]<-paste0(paste(deparse(as.name(labels[i])),collapse=""),"=",values[i])

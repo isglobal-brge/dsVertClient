@@ -1,5 +1,7 @@
 test_that("scalar call text preserves exact endpoint arguments", {
-  for(value in c("", "a'\"\\\n\t", "á λ", paste(rep("ab-09_",30000),collapse=""))) {
+  ascii<-vapply(1:127,function(i)rawToChar(as.raw(i)),character(1))
+  for(value in c("", "a'\"\\\n\t", "á λ", "token\n", paste0("safe",ascii,"tail"),
+                paste(rep("ab-09_",30000),collapse=""))) {
     expr<-call("vertModelDS",data="D",model="model-test",action="put",value=value,number=1L)
     text<-.vert_call_text(expr)
     expect_type(text,"character")
