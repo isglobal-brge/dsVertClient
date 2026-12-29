@@ -7,8 +7,10 @@ products; their cost must be included in the comparison. BFGS starts from
 the predictor is constant. With offsets it is only a positive preconditioner.
 
 Without offsets, the constant-start score follows from the released first
-moments and response cross-products. Offset null models still need their own
-fit, because the constant-start identity does not apply to them.
+moments and response cross-products. The shortcut is used only for the local
+moment path; other moment paths evaluate the initial score normally. Offset
+null models still need their own fit, because the constant-start identity does
+not apply to them.
 
 Trial passes request sigmoid factors and gradient totals only. For the convex
 negative log likelihood, let `phi(t) = L(beta + t*d)`. Its derivative is
@@ -32,3 +34,18 @@ independent benchmark and an AR(1) correlation of 0.7 with alternating owners,
 a binary column, a skewed column and an outcome rate of 10.08% at 10,000 rows.
 Plaintext optimizer comparisons are numerical checks, separate from the
 installed strict-DSLite measurements and from cryptographic review.
+
+At 10,000 rows, 20 predictors, two owners and one CPU, the independent fixture
+took 485.8 seconds and 2.961 GB of serialized traffic on both relay legs,
+compared with the historical step 2i result of 647.8 seconds and 3.496 GB.
+The new fit used seven paid score evaluations and one information pass.
+Its coefficient and standard-error differences from tight-tolerance R were
+below 3.16e-11 and 2.03e-12. These results miss the 240-second, 1.5-GB target.
+
+Lossless raw reply experiments reduced traffic to 2.592 GB but took 561.4 to
+602.4 seconds. Upload batching reduced calls from 3,354 to 3,118 but took
+520.0 seconds against a matched unbatched control of 506.1 seconds. Neither
+transport experiment was retained. The control also illustrates timing
+variation; the traffic difference is more stable. Raw replies were exercised
+only in DSLite, not in Opal or Armadillo. Cryptographic parameter reductions
+and combined checks were not evaluated or implemented.
