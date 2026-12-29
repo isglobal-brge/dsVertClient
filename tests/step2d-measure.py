@@ -8,7 +8,7 @@ import argparse, hashlib, json, os, pathlib, signal, subprocess, time
 parser=argparse.ArgumentParser()
 parser.add_argument('--root',type=pathlib.Path,required=True)
 parser.add_argument('--library',type=pathlib.Path,required=True)
-parser.add_argument('--owners',type=int,choices=(2,3),required=True)
+parser.add_argument('--owners',type=int,choices=range(2,11),required=True)
 parser.add_argument('--cpu',type=int,required=True)
 parser.add_argument('--native-workers',type=int,choices=(1,2),default=1)
 parser.add_argument('--extra-cpus',nargs='*',type=int,default=[])
