@@ -1,7 +1,7 @@
 # dsVert 2 step 2f (development; incomplete)
 
 - Use a decreasing certified logistic score approximation budget and evaluate a potential converged point at the final budget before accepting it. Offset null models keep their full approximation accuracy.
-- Start logistic accumulation at 44 fractional bits. Select information accuracy separately, refining only that approximation when its error is the limiting contribution. Preserve the final coefficient, SE and deviance acceptance checks and the precision fallback.
+- Use coarse local design-row norm bands in the logistic inference certificate, starting accumulation at 40 fractional bits with automatic refinement. Select information accuracy separately, refining only that approximation when its error is the limiting contribution. Preserve the final coefficient, SE and deviance acceptance checks.
 - Add benchmark accounting for DSI bytes, worker elapsed time, strict DSLite translation and pass metadata. These changes do not deliver the keyed chain, session-wide encrypted-column reuse or the missing likelihood families.
 
 # dsVert 2 step 2d (development; incomplete)

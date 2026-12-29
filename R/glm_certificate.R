@@ -1,7 +1,7 @@
 # Canonical Poisson and binomial information changes by at most exp(B*r)
 # on a coefficient ball of radius r when every design row has norm <= B.
 .vert_glm_certificate <- function(m,h,inverse,gradient,score_error,information_error,
-                                  response,predictors,intercept) {
+                                  response,predictors,intercept,row_bound=NULL) {
   eps<-.Machine$double.eps;dimension<-nrow(h)
   residual<-max(rowSums(abs(diag(1,dimension)-h%*%inverse)))+
     (dimension*eps/(1-dimension*eps))*max(rowSums(abs(h)%*%abs(inverse)))
@@ -19,9 +19,13 @@
   }
   g<-sqrt(sum((abs(gradient)+score_error+xyerror)^2))
   radius<-2*g/lower
-  rows<-vapply(predictors,function(name)
-    (abs(m$center[name])+sqrt(m$scatter[name,name]/attr(m,"weight_min")))^2,numeric(1))
-  row_bound<-sqrt(sum(rows)+as.integer(intercept))
+  if(is.null(row_bound)) {
+    rows<-vapply(predictors,function(name)
+      (abs(m$center[name])+sqrt(m$scatter[name,name]/attr(m,"weight_min")))^2,numeric(1))
+    row_bound<-sqrt(sum(rows)+as.integer(intercept))
+  }
+  if(length(row_bound)!=1L||!is.finite(row_bound)||row_bound<0)
+    stop("Invalid design norm bound",call.=FALSE)
   change<-expm1(row_bound*radius)*(max(rowSums(abs(h)))+information_error)+information_error
   covariance_error<-norm_inverse^2*change/(1-norm_inverse*change)+norm_inverse*residual
   variances<-diag(inverse)

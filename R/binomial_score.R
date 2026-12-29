@@ -1,6 +1,6 @@
 .vert_binomial <- function(formula,data,weights,subset,offset,control,datasources,na.action="na.omit") {
   conns<-.dsvert_datasources(datasources)
-  base<-.vert_protected_moments(formula,data,conns,subset,fraction=44L,family="binomial",
+  base<-.vert_protected_moments(formula,data,conns,subset,fraction=40L,family="binomial",
     weights=weights,offset=offset,mode="score-base",retain=TRUE,na.action=na.action)
   on.exit(try(.vert_model_call(conns,data,base$model,"close"),silent=TRUE),add=TRUE)
   on.exit(try(.vert_request(conns,call("vertCloseDS",session=base$plan$session)),silent=TRUE),add=TRUE)
@@ -11,7 +11,7 @@
   if(intercept)xy<-c("(Intercept)"=unname(m$mass*m$center[response]),xy)
   scale<-setNames(vapply(design,function(name)if(name=="(Intercept)")m$mass else
     m$scatter[name,name]+m$mass*m$center[name]^2,numeric(1)),design)
-  traffic<-attr(m,"traffic");fraction<-44L;tolerance<-1e-12;evaluations<-0L
+  traffic<-attr(m,"traffic");fraction<-40L;tolerance<-1e-12;evaluations<-0L;row_bound<-NULL
   # A starting proposal only: standard errors usually scale as n^(-1/2),
   # while the matrix error bound grows with dimension. The certificate below
   # independently decides whether this proposal is sufficient.
@@ -20,6 +20,9 @@
   profiles<-list(attr(base$moments,"profiles"))
   series<-function(beta,kind) {
     bands<-.vert_model_call(conns,data,base$model,"bands",list(coefficients=as.list(beta)))
+    norms<-vapply(bands,`[[`,numeric(1),"design_radius")
+    if(any(!is.finite(norms)|norms<0))stop("Invalid local design norm bands",call.=FALSE)
+    row_bound<<-if(any(norms>0))max(norms)*2^ceiling(log2(sum(norms>0))/2) else 0
     radius<-vapply(bands,`[[`,numeric(1),"radius")
     budget<-if(kind=="information")information_tolerance else max(tolerance,score_budget)
     args<-list(coefficients=as.list(beta),kind=kind,radius=as.list(radius),tolerance=budget)
@@ -100,7 +103,7 @@
       for(k in seq_along(pairs)){ij<-pairs[[k]];h[ij[1],ij[2]]<-h[ij[2],ij[1]]<-info$value[k]}
       inverse<-.vert_inverse(h)
       certify<-function(error).vert_glm_certificate(m,h,inverse,opt$evaluation$gradient,opt$evaluation$error[-1],
-        error,response,predictors,intercept)
+        error,response,predictors,intercept,row_bound)
       certificate<-certify(info$error+approximation_error)
       # This counterfactual is only a refinement decision. Only the complete
       # certificate above can authorize returning a result.
