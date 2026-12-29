@@ -12,7 +12,15 @@ step2f_accounting <- function(fixture,root) {
   # Trace code refers only to this test environment, never a package option.
   assign(".step2f_account",a,envir=.GlobalEnv)
   fixture$metrics$observe<-function(type,bytes,seconds,expr) {
-    operation<-if(is.null(expr))"fetch" else if(!is.null(as.list(expr)$action))as.character(as.list(expr)$action) else as.character(expr[[1]])
+    operation<-"fetch"
+    if(is.call(expr))operation<-if(!is.null(as.list(expr)$action))as.character(as.list(expr)$action) else as.character(expr[[1]])
+    if(is.character(expr)) {
+      # DSI can turn a call into text before the fixture receives it. Extract
+      # only a short action label; never retain an expression or payload.
+      head<-substr(expr[1],1L,512L)
+      action<-regmatches(head,regexec('action="([a-z-]+)"',head))[[1]]
+      operation<-if(length(action)==2L)action[2] else sub('[^A-Za-z0-9_.].*$','',head)
+    }
     record(type,operation,seconds,bytes)
     if(type=="request")a$requests<-a$requests+1L
   }
