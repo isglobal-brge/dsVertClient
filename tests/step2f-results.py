@@ -17,6 +17,8 @@ parser.add_argument("--final-prefixes", nargs="+", default=[
     "current-gram-two", "current-gram-three", "current-poisson",
     "inference-logistic", "inference-large"],
     help="Explicit final snapshot directories; other measurements remain attempts only")
+parser.add_argument("--chain-families", nargs="*", choices=("poisson", "binomial"), default=[],
+    help="Explicit chain integrations present in the selected installed snapshots")
 args = parser.parse_args()
 root = args.root.resolve(strict=True)
 
@@ -75,7 +77,7 @@ for model, n, p, owners in grid:
                **dict.fromkeys(fields, ""), reason="")
     if model in ("nb", "ordinal", "gee"):
         out.update(status="unavailable", reason="Public family endpoint requires the new computation core; tested in missing-families.csv.")
-    elif model in ("poisson", "binomial") and owners == 3:
+    elif model in ("poisson", "binomial") and owners == 3 and model not in args.chain_families:
         out.update(status="unavailable", reason="Separate-key iterative chain is not integrated; installed refusal evidence is retained with the snapshot.")
     elif row:
         out.update({field: row.get(field, "") for field in fields})
