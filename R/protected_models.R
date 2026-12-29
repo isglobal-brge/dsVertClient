@@ -20,8 +20,10 @@ ds.vert.glm <- function(formula, data=NULL, family=stats::gaussian(),
     stop("This staged producer currently supports the Gaussian identity family",call.=FALSE)
   fraction<-36L
   traffic<-list(keys=0,inputs=0,replies=0,relay_legs=0)
+  profiles<-list()
   repeat {
     value<-.vert_protected_moments(formula,data,datasources,subset,fraction,weights,offset,na.action=na.action)
+    profiles<-c(profiles,attr(value$moments,"profiles"))
     used<-attr(value$moments,"traffic")
     for(name in names(traffic))traffic[[name]]<-traffic[[name]]+used[[name]]
     fraction<-attr(value$moments,"fraction")
@@ -38,7 +40,7 @@ ds.vert.glm <- function(formula, data=NULL, family=stats::gaussian(),
   fit$error.scope<-"Protected quantization; local floating point is not fully certified"
   fit$family<-family;fit$call<-match.call();fit$terms<-terms;fit$formula<-value$recipe$formula
   fit$moments<-value$moments;fit$response<-columns[1];fit$predictors<-columns[-1]
-  fit$intercept<-attr(terms,"intercept")==1L;fit$traffic<-traffic
+  fit$intercept<-attr(terms,"intercept")==1L;fit$traffic<-traffic;fit$profiles<-profiles
   fit$converged<-TRUE;fit$stage<-attr(value$moments,"stage")
   fit$aic<-fit$nobs*(log(2*pi*fit$deviance/fit$nobs)+1)+2*(fit$rank+1)-attr(value$moments,"log_weights")
   if(!is.null(weights)&&fit$nobs<value$prepared[[1]]$n) {
@@ -62,7 +64,8 @@ ds.vert.cor <- function(data, variables=NULL, use="everything", method="pearson"
     stop("Use complete.obs for a privately subsetted correlation",call.=FALSE)
   z<-.vert_protected_moments(f,data,datasources,subset=subset,joint=use%in%c("complete.obs","na.or.complete"))
   out<-.vert_cor(z$moments,vapply(z$columns,`[[`,character(1),"name"))
-  attr(out,"traffic")<-attr(z$moments,"traffic");attr(out,"nobs")<-z$moments$n;out
+  attr(out,"traffic")<-attr(z$moments,"traffic");attr(out,"profiles")<-attr(z$moments,"profiles")
+  attr(out,"nobs")<-z$moments$n;out
 }
 
 #' PCA from protected centered moments
@@ -71,7 +74,7 @@ ds.vert.pca <- function(data, variables=NULL, center=TRUE, scale.=FALSE,datasour
   if(is.null(variables))stop("Select columns with variables=",call.=FALSE)
   z<-.vert_protected_moments(stats::reformulate(variables),data,datasources,subset=subset,na.action=.vert_na_action(na.action))
   out<-.vert_pca(z$moments,vapply(z$columns,`[[`,character(1),"name"),center,scale.)
-  out$traffic<-attr(z$moments,"traffic");out$nobs<-z$moments$n;out
+  out$traffic<-attr(z$moments,"traffic");out$profiles<-attr(z$moments,"profiles");out$nobs<-z$moments$n;out
 }
 
 .vert_penalty_fit <- function(formula,data,lambda,alpha,standardize,datasources,...) {
@@ -83,7 +86,7 @@ ds.vert.pca <- function(data, variables=NULL, center=TRUE, scale.=FALSE,datasour
   structure(list(coefficients=do.call(cbind,lapply(out,`[[`,"coefficients")),
     deviance=vapply(out,`[[`,numeric(1),"deviance"),lambda=lambda,alpha=alpha,
     path=out,traffic=if(reused)list(cached=TRUE,keys=0,inputs=0,replies=0,relay_legs=0) else fit$traffic,
-    nobs=fit$nobs),class="dsvert_penalized")
+    nobs=fit$nobs,profiles=fit$profiles),class="dsvert_penalized")
 }
 #' Gaussian lasso using released Gram moments
 #' @export

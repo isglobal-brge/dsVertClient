@@ -73,7 +73,7 @@ ds.vert.lmer <- function(formula,data=NULL,REML=TRUE,control=list(),datasources=
   fit<-.dsvert_lmm_profile(s,reml=REML,tol=tol,max_iter=maxit)
   if(!isTRUE(fit$converged))stop("The mixed-model likelihood did not converge",call.=FALSE)
   dimnames(fit$random_covariance)<-list(s$random_names,s$random_names)
-  fit$se<-fit$std_errors;fit$nobs<-s$n;fit$REML<-REML;fit$traffic<-s$traffic
+  fit$se<-fit$std_errors;fit$nobs<-s$n;fit$REML<-REML;fit$traffic<-s$traffic;fit$profiles<-attr(s$moments,"profiles")
   fit$logLik<--fit$criterion/2;fit$formula<-formula;fit$call<-match.call()
   fit$error.scope<-"Protected grouped moments; no whole-fit floating-point certificate"
   class(fit)<-"dsvert_lmer";fit
