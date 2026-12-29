@@ -34,18 +34,18 @@ step2f_accounting <- function(fixture,root) {
     .step2f_old_phase<-.GlobalEnv$.step2f_account$phase
     .GlobalEnv$.step2f_account$phase<-"admission"
   }),exit=quote({.GlobalEnv$.step2f_account$phase<-.step2f_old_phase}))
-  trace(".vert_cross_run",where=ns,print=FALSE,tracer=quote({
-    .GlobalEnv$.step2f_account$direction<-direction
-    .step2f_started<-proc.time()[3]
-  }),exit=quote({
-    .step2f_a<-.GlobalEnv$.step2f_account
-    if(exists("profile",inherits=FALSE)&&exists("spec",inherits=FALSE)) {
-      .step2f_a$runs[[length(.step2f_a$runs)+1L]]<-list(phase=.step2f_a$phase,pass=.step2f_a$pass,
-        direction=direction,seconds=unname(proc.time()[3]-.step2f_started),profile=profile,
-        metrics=metrics,inputs=length(spec$Inputs),outputs=length(spec$Totals))
-    }
-    .step2f_a$direction<-0L
-  }))
+  # A wrapper survives the function's own on.exit() replacement. A trace
+  # exit hook would be cleared by its completion/incident cleanup handler.
+  scope<-new.env(parent=emptyenv());cross_run<-get(".vert_cross_run",ns)
+  testthat::local_mocked_bindings(.vert_cross_run=function(conns,data,model,plan,direction,fraction,admission=FALSE) {
+    previous<-a$direction;a$direction<-direction;started<-proc.time()[3]
+    on.exit({a$direction<-previous},add=TRUE)
+    z<-cross_run(conns,data,model,plan,direction,fraction,admission)
+    a$runs[[length(a$runs)+1L]]<-list(phase=a$phase,pass=a$pass,direction=direction,
+      seconds=unname(proc.time()[3]-started),profile=z$profile,metrics=z$metrics,
+      inputs=length(z$spec$Inputs),outputs=length(z$spec$Totals))
+    z
+  },.package="dsVertClient",.env=scope)
   trace(".callMpcTool",where=asNamespace("dsVert"),print=FALSE,tracer=quote({
     .step2f_started<-proc.time()[3]
   }),exit=quote({
@@ -80,9 +80,10 @@ step2f_accounting <- function(fixture,root) {
       other_seconds=seconds-sum(events$seconds[events$type%in%c("worker","translation")]),
       request_bytes=sum(events$bytes[events$type=="request"]),reply_bytes=sum(events$bytes[events$type=="reply"]),
       calls=a$requests),file.path(root,"accounting.csv"),row.names=FALSE)
-    for(name in c(".vert_score_pass",".vert_joint_admission",".vert_cross_run"))untrace(name,where=ns)
+    for(name in c(".vert_score_pass",".vert_joint_admission"))untrace(name,where=ns)
     for(name in c(".callMpcTool",".model_product_spec"))untrace(name,where=asNamespace("dsVert"))
     unlockBinding(".as.language",private);private$.as.language<-translate;lockBinding(".as.language",private)
+    withr::deferred_run(scope)
     fixture$metrics$observe<-NULL
     rm(".step2f_account",envir=.GlobalEnv)
   }

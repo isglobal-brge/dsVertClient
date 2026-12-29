@@ -20,9 +20,10 @@ for model in a.models:
    iterative=model in ('poisson','binomial')
    main='step2c-iterative-benchmark.R' if iterative else ('step2d-benchmark.R' if model=='gram' else 'step2d-grouped-benchmark.R')
    files=[]
-   for name in ('step1-fixture.R','step2d-reference.R',main):
+   dependencies=('step1-fixture.R','step2d-reference.R','step2f-accounting.R')
+   for name in (*dependencies,main):
     target=case/name;text=(source/name).read_text()
-    for dependency in ('step1-fixture.R','step2d-reference.R'):
+    for dependency in dependencies:
      for quote in ('"', "'"):
       text=text.replace(f'source({quote}tests/{dependency}{quote})',f'source({json.dumps(str(case/dependency))})')
     target.write_text(text);files.append(target)
