@@ -12,6 +12,13 @@ ds.vert.desc("D", variables = c("age", "bmi"), probs = numeric(), datasources = 
 
 Each administrator registers every other participating server's independently confirmed public key in `dsvert.trusted` and then starts new DataSHIELD logins. Keys use 45 ASCII letters so they can be pasted as text. Use quotes around a comma-separated list. `ds.vert.trusted()` reports missing recognition and unknown registered keys.
 
+Each server signs its effective `datashield.privacyControlLevel` in the session
+hello. Participating servers must use the same known mode (`permissive`,
+`avocado`, `banana`, `carrot`, or `non-permissive`). A refusal names the
+connection and the conflicting modes so administrators can align their settings.
+Clients cannot override a server's mode. Changing it during a login requires a
+fresh login and alignment. This admission rule remains subject to outside review.
+
 The source table is preserved. The assigned table defaults to `D_aligned`; supported descriptive and same-owner table functions also resolve `D` to its current aligned view. Matching requires unique nonmissing identifiers; rows with missing identifiers are excluded. The common count is visible and nfilter.subset applies.
 
 The sealed object works after a lost login and after changes to other columns. Identifier changes, missing parts, different participating keys or incompatible parts require fresh matching. Every reuse establishes new authenticated session keys. The object contains no one-use random masks or session secrets.
