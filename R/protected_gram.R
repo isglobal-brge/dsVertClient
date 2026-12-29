@@ -34,7 +34,7 @@
       v<-(decode(parts[[1]][[i]],parts[[3]][[i]],q[[l]],t[[l]])*inv)%%t[[l]]
       c<-(decode(parts[[2]][[i]],parts[[4]][[i]],q[[l]],t[[l]])*inv)%%t[[l]]
       if(c!=(v*a)%%t[[l]])stop("Cross-sum consistency check failed",call.=FALSE)
-      if(i<=count)residues[[i]][[l]]<-v
+      if(i<=count)residues[[i]][[l]]<-if(is.null(profile$slot_multiplier))v else (v*bn(as.character(profile$slot_multiplier)))%%t[[l]]
     }
   }
   if(masked)return(lapply(residues,function(r)as.list(vapply(r,as.double,numeric(1)))))
@@ -227,7 +227,7 @@
   # Draft-3 step 17 is the conservative default until multi-owner private
   # admission has a specified lane for every key holder.
   if(length(conns)>2L) {
-    if(mode!="gram")stop("This iterative model needs the separate-key chain producer",call.=FALSE)
+    if(mode!="gram"&&!(mode=="score-base"&&family=="poisson"))stop("This iterative model needs the separate-key chain producer",call.=FALSE)
     joint<-FALSE
   }
   if(!is.character(data)||length(data)!=1L)stop("Supply the aligned table name with data=",call.=FALSE)
@@ -276,7 +276,7 @@
   make_plan<-function(session,keys) {
     p1<-list(session=session,alignment=prepared[[1]]$alignment,n=prepared[[1]]$n,keys=as.list(keys),
       columns=columns,parameters=p,formula=paste(deparse(recipe$formula),collapse=""),mode=mode)
-    p1$family<-family
+    p1$family<-family;p1$revisions<-lapply(prepared,`[[`,"revision")
     if(joint) {
       p1$metadata<-do.call(c,unname(lapply(prepared,`[[`,"expressions")))
       p1$expressions<-unname(recipe$expressions);p1$subsets<-subsets;p1$na.action<-na.action
@@ -389,6 +389,7 @@
 }
 
 .vert_score_pass <- function(base,coefficients,kind,data,conns,fraction,approximation=NULL) {
+  if(length(conns)>2L)return(.vert_chain_score_pass(base,coefficients,kind,data,conns,fraction))
   model<-paste0("pass-",paste(format(openssl::rand_bytes(16)),collapse=""))
   on.exit(try(.vert_model_call(conns,data,model,"close"),silent=TRUE),add=TRUE)
   request<-c(list(model=model,kind=kind,coefficients=as.list(coefficients)),approximation)

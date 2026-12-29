@@ -45,6 +45,7 @@
   design<-setNames(as.list(predictors),predictors)
   if(intercept)design<-c(list("(Intercept)"="(Intercept)"),design)
   traffic<-attr(base$moments,"traffic");fraction<-40L
+  constant_end<-length(conns)+2L;normalizer<-constant_end+1L
   profiles<-list(attr(base$moments,"profiles"));m<-base$moments
   totals<-function() {
     z<-.vert_score_pass(base,rep(0,length(design)),"constants",data,conns,fraction)
@@ -52,7 +53,7 @@
     list(value=z$value,error=z$error)
   }
   constant_totals<-totals();constants<-constant_totals$value
-  constants[1:2]<-constants[1:2]-sum(constants[3:4])
+  constants[1:2]<-constants[1:2]-sum(constants[3:constant_end])
   xy<-m$scatter[predictors,response]+m$mass*m$center[predictors]*m$center[response]
   if(intercept)xy<-c("(Intercept)"=unname(m$mass*m$center[response]),xy)
   xy<-xy[names(design)]
@@ -64,7 +65,7 @@
     list(value=z$value[1]-sum(beta*xy),gradient=z$value[-1]-xy,mu=z$value[1],error=z$error)
   }
   start<-setNames(rep(0,length(design)),names(design))
-  if(intercept)start[1]<-log(max(m$mass*m$center[response]/constants[5],.Machine$double.eps))
+  if(intercept)start[1]<-log(max(m$mass*m$center[response]/constants[normalizer],.Machine$double.eps))
   scale<-vapply(seq_along(design),function(i)if(names(design)[i]=="(Intercept)")m$mass else
     m$scatter[names(design)[i],names(design)[i]]+m$mass*m$center[names(design)[i]]^2,numeric(1))
   epsilon<-if(is.null(control$epsilon))1e-10 else control$epsilon
@@ -88,7 +89,7 @@
     deviance<-2*(constants[1]-sum(opt$coefficients*xy)-m$mass*m$center[response]+opt$evaluation$mu)
     raw_error<-attr(m,"raw.error")
     response_error<-if(is.null(raw_error))0 else raw_error$first[response]
-    constant_error<-sum(constant_totals$error[c(1,3,4)])
+    constant_error<-sum(constant_totals$error[c(1,3:constant_end)])
     deviance_error<-2*(constant_error+sum(abs(opt$coefficients)*certificate$xy)+response_error+
       opt$evaluation$error[1]+certificate$score*certificate$coef)
     if(certificate$valid&&deviance_error<=1e-8*max(1,abs(deviance)))break
@@ -106,10 +107,10 @@
     if(intercept)xy<-c("(Intercept)"=unname(m$mass*m$center[response]),xy)
     xy<-xy[names(design)]
     constant_totals<-totals();constants<-constant_totals$value
-    constants[1:2]<-constants[1:2]-sum(constants[3:4])
+    constants[1:2]<-constants[1:2]-sum(constants[3:constant_end])
   }
-  null_multiplier<-if(intercept)m$mass*m$center[response]/constants[5] else 1
-  null<-2*(constants[1]-m$mass*m$center[response]*log(null_multiplier)-m$mass*m$center[response]+constants[5]*null_multiplier)
+  null_multiplier<-if(intercept)m$mass*m$center[response]/constants[normalizer] else 1
+  null<-2*(constants[1]-m$mass*m$center[response]*log(null_multiplier)-m$mass*m$center[response]+constants[normalizer]*null_multiplier)
   fit<-list(coefficients=opt$coefficients,covariance=inverse,se=sqrt(diag(inverse)),deviance=deviance,
     null.deviance=null,dispersion=1,df.residual=m$n-length(design),rank=length(design),nobs=m$n,
     family=stats::poisson(),formula=stats::as.formula(formula),terms=terms,call=match.call(),
