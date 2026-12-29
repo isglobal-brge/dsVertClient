@@ -64,8 +64,14 @@
   .vert_request(conns,call("vertModelDS",data=data,model=model,action=action,value=value,number=as.integer(number)))
 }
 
+.vert_pairs <- function(keys) {
+  sites<-names(keys)
+  if(length(sites)==2L)return(list(sites,rev(sites)))
+  utils::combn(sites,2L,simplify=FALSE)
+}
+
 .vert_cross_run <- function(conns,data,model,plan,direction,fraction,admission=FALSE) {
-  sites<-names(conns);owner<-sites[direction];evaluator<-setdiff(sites,owner)
+  sites<-.vert_pairs(plan$keys)[[direction]];owner<-sites[1];evaluator<-sites[2]
   invoke<-function(site,action,request=list(),number=0L,value=NULL)
     .vert_model_call(conns[site],data,model,action,c(list(direction=direction,admission=admission),request),number,value)[[site]]
   metrics<-list(keys=0,inputs=0,replies=0,relay_legs=0)
@@ -213,7 +219,13 @@
 .vert_protected_moments <- function(formula,data,datasources,subset=NULL,fraction=36L,weights=NULL,offset=NULL,
                                     mode="gram",family="gaussian",retain=FALSE,joint=TRUE,na.action="na.omit") {
   conns<-.dsvert_datasources(datasources)
-  if(length(conns)!=2L)stop("This protected model stage requires two owners",call.=FALSE)
+  if(length(conns)<2L)stop("Use at least two owners",call.=FALSE)
+  # Draft-3 step 17 is the conservative default until multi-owner private
+  # admission has a specified lane for every key holder.
+  if(length(conns)>2L) {
+    if(mode!="gram")stop("This iterative model needs the separate-key chain producer",call.=FALSE)
+    joint<-FALSE
+  }
   if(!is.character(data)||length(data)!=1L)stop("Supply the aligned table name with data=",call.=FALSE)
   model<-paste0("model-",paste(format(openssl::rand_bytes(16)),collapse=""))
   schema<-.vert_model_call(conns,data,model,"schema")
@@ -294,7 +306,7 @@
   }
   .vert_model_call(conns,data,model,"plan",plan)
   if(mode=="gram")message("Computing model moments for ",plan$n," aligned people.")
-  runs<-lapply(1:2,function(direction).vert_cross_run(conns,data,model,plan,direction,fraction))
+  runs<-lapply(seq_along(.vert_pairs(plan$keys)),function(direction).vert_cross_run(conns,data,model,plan,direction,fraction))
   locals<-.vert_model_call(conns,data,model,"local")
   generic<-any(vapply(locals,function(x)isTRUE(x$generic),logical(1)))
   n<-if(joint)locals[[1]]$n else plan$n
@@ -375,7 +387,7 @@
   on.exit(try(.vert_model_call(conns,data,model,"close"),silent=TRUE),add=TRUE)
   request<-c(list(model=model,kind=kind,coefficients=as.list(coefficients)),approximation)
   .vert_model_call(conns,data,base$model,"pass",request)
-  runs<-lapply(1:2,function(direction).vert_cross_run(conns,data,model,base$plan,direction,fraction))
+  runs<-lapply(seq_along(.vert_pairs(base$plan$keys)),function(direction).vert_cross_run(conns,data,model,base$plan,direction,fraction))
   locals<-.vert_model_call(conns,data,model,"local")
   values<-errors<-numeric();qe<-base$plan$n*(2^(-fraction+1)+2^(-2*fraction-2))
   for(run in runs) {
@@ -407,7 +419,7 @@
 .vert_joint_admission <- function(conns,data,model,plan,prepared) {
   plan$counts<-lapply(prepared,`[[`,"counts")
   .vert_model_call(conns,data,model,"admission-plan",plan)
-  runs<-lapply(1:2,function(direction).vert_cross_run(conns,data,model,plan,direction,0L,admission=TRUE))
+  runs<-lapply(seq_along(.vert_pairs(plan$keys)),function(direction).vert_cross_run(conns,data,model,plan,direction,0L,admission=TRUE))
   decisions<-.vert_model_call(conns,data,model,"admit",list(direction=1L,admission=TRUE))
   replies<-setNames(lapply(names(conns),function(site) {
     other<-setdiff(names(conns),site)
