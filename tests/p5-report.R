@@ -44,16 +44,16 @@ lines <- c(lines,
   "Each owner has one Go thread; CPUs=2 permits owner processes to overlap. New runs",
   "use nice=10 and an immutable R harness. Whole-process CPU allocations stay within",
   "half the container allowance; the per-owner runtime worker cap is unchanged.","",
-  "| Primitive | Backend | Owners | Batch | CPUs | Change | Trials | CPU s/unit | DSI MB/unit | Batch wall s | Rounds/batch | Peak MB | Binary hash / relay |",
-  "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
-for(s in prices$engine_summaries)lines <- c(lines,sprintf("| %s | %s | %d | %d | %d | %d | %d | %.5f | %.5f | %.3f | %d | %.1f | %s |",
-  s$primitive,s$backend,s$owners,s$batch,s$workers,s$denominator_change,s$trials,s$seconds_per_unit,s$dsi_bytes_per_unit/1e6,
+  "| Primitive | Backend | Owners | Batch | CPUs | Working MiB/owner | Change | Trials | CPU s/unit | DSI MB/unit | Batch wall s | Rounds/batch | Peak MB | Binary hash / relay |",
+  "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+for(s in prices$engine_summaries)lines <- c(lines,sprintf("| %s | %s | %d | %d | %d | %d | %d | %d | %.5f | %.5f | %.3f | %d | %.1f | %s |",
+  s$primitive,s$backend,s$owners,s$batch,s$workers,s$working_memory_bytes/2^20,s$denominator_change,s$trials,s$seconds_per_unit,s$dsi_bytes_per_unit/1e6,
   s$online_wall_seconds,s$relay_rounds,s$process_tree_peak_rss_bytes/1e6,paste(substr(s$version,1,10),s$relay_profile,sep=" / ")))
 lines <- c(lines,"","Instrumented reciprocal stages (nested within the inclusive results above):","",
-  "| Backend | Owners | Fixture | Stage | Change | Trials | DSI MB | Owner CPU s | Max owner-observed wall s | Binary hash / relay |",
-  "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
-for(s in prices$reciprocal_stage_summaries)lines <- c(lines,sprintf("| %s | %d | %s | %s | %d | %d | %.4f | %.4f | %.4f | %s |",
-  s$backend,s$owners,s$fixture,s$stage,s$denominator_change,s$trials,s$dsi_bytes/1e6,s$owner_core_seconds,s$max_owner_wall_seconds,paste(substr(s$version,1,10),s$relay_profile,sep=" / ")))
+  "| Backend | Owners | Fixture | Stage | Working MiB/owner | Change | Trials | DSI MB | Owner CPU s | Max owner-observed wall s | Binary hash / relay |",
+  "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+for(s in prices$reciprocal_stage_summaries)lines <- c(lines,sprintf("| %s | %d | %s | %s | %d | %d | %d | %.4f | %.4f | %.4f | %s |",
+  s$backend,s$owners,s$fixture,s$stage,s$working_memory_bytes/2^20,s$denominator_change,s$trials,s$dsi_bytes/1e6,s$owner_core_seconds,s$max_owner_wall_seconds,paste(substr(s$version,1,10),s$relay_profile,sep=" / ")))
 lines <- c(lines,"","Common input setup and the final echo/MAC/release remain separately recorded in",
   "reciprocal_stage_records. Owner CPU omits client work. These nested stages must not",
   "be added to their primitive totals or underlying preprocessing prices.","",
@@ -76,7 +76,7 @@ lines <- c(lines,"","Common input setup and the final echo/MAC/release remain se
   "not final totals or completed unit prices:","","| Trial | Status | Wall s | Peak MB | Last checkpoint DSI MB |","| --- | --- | --- | --- | --- |")
 for(r in prices$engine_records)if(r$status!="completed")lines <- c(lines,sprintf("| %s | %s | %.2f | %.1f | %s |",
   r$id,r$status,r$process_tree_wall_seconds,r$process_tree_peak_rss_bytes/1e6,
-  if(is.null(r$last_checkpoint))"unavailable" else sprintf("%.3f",(r$last_checkpoint$request_bytes+r$last_checkpoint$reply_bytes)/1e6)))
+  if(is.null(r$last_checkpoint))"unavailable" else sprintf("%.3f",(as.numeric(r$last_checkpoint$request_bytes)+as.numeric(r$last_checkpoint$reply_bytes))/1e6)))
 lines <- c(lines,"","The first 1,024-item MASCOT batch exceeded the memory watchdog. Later binaries",
   "tile generation before filling a one-use queue; the working reservation is not a",
   "whole-runtime memory proof. The first three-owner cold reciprocal saved a validated",
@@ -92,6 +92,7 @@ lines <- c(lines,"","All ordered pairs execute. Native bytes cover U/check only,
   "framing, field correlations, federation envelopes and DSI requests/replies.","",
   "| Speed lever | Evidence / status |","| --- | --- |",
   "| Batch 1/64/1,024/16,384 | Full native grid; DSI completed/censored points above, without extrapolating censored trials |",
+  "| Working memory | Per-owner generation allowances remain separate from sampled whole-process RSS. The larger-budget experiment retains the same decimal 2 GB watchdog |",
   "| Numerical product levels | Independent carry-tree/reciprocal products share a preprocessing batch, with sacrifice unchanged. The two-owner comparison baseline used 3,005 rounds; batched fixtures use 345. Binary hashes keep their prices separate |",
   "| Opaque payload last | Relay profiles distinguish the merged strict-parser improvement from the original argument order; counts and checks are unchanged |",
   "| Single-literal relay envelope | Separate profile for the later merged operation envelope; measured independently, without changing native messages |",

@@ -6,6 +6,8 @@ binary <- normalizePath(args[4]); root <- normalizePath(args[5], mustWork=FALSE)
 primitive <- if(length(args)>=6L)args[6] else "product"
 change <- if(length(args)>=7L)as.integer(args[7]) else 0L
 relay_profile <- if(length(args)>=8L)args[8] else "payload-last"
+memory_mib <- if(length(args)>=9L)as.integer(args[9]) else 256L
+stopifnot(memory_mib %in% c(256L,512L))
 stopifnot(relay_profile %in% c("original","payload-last","single-literal"))
 stopifnot(change %in% c(-4L,-1L,0L,1L,4L),change==0L||primitive=="warm")
 stopifnot(owners %in% 2:3, batch >= 1L, backend %in% c("dealer", "MASCOT"))
@@ -35,6 +37,7 @@ local({
     DSVERT_P5_BATCH=as.character(batch), DSVERT_P5_BACKEND=backend,
     DSVERT_P5_PRIMITIVE=primitive,
     DSVERT_P5_CHANGE=as.character(change),
+    DSVERT_P5_MEMORY_MIB=as.character(memory_mib),
     DSVERT_P5_DEALER_SOCKET=socket, GOMAXPROCS="1")
   if (backend == "dealer") {
     dealer_env <- env; dealer_env["DSVERT_P5_FIXTURE"] <- "dealer-process"
@@ -203,6 +206,10 @@ local({
   }
   field_bits <- if(change==0L)256L else 521L
   fraction <- if(change==0L)40L else 64L
+  # Earlier immutable fixture binaries used 256 MiB. A requested larger
+  # profile must be confirmed by every owner, never inferred from the request.
+  owner_memory <- vapply(replies,function(x)if(is.null(x$MemoryBytes))256*2^20 else x$MemoryBytes,numeric(1))
+  stopifnot(all(owner_memory==memory_mib*2^20))
   prime <- openssl::bignum(if(is.null(replies[[1]]$Prime))"115792089237316195423570985008687907853269984665640564039457584007913129639747" else replies[[1]]$Prime)
   scale <- openssl::bignum("1")
   for(i in seq_len(fraction))scale <- scale*openssl::bignum("2")
@@ -230,6 +237,7 @@ local({
   }
   result <- list(primitive=primitive,backend=backend,owners=owners,batch=batch,
     relay_profile=relay_profile,
+    working_memory_bytes=unname(owner_memory[1]),
     verification="exact integer identities and rational reciprocal tolerance",
     scope="strict-DSLite-test-workers",mode="inclusive",status="completed",field_bits=field_bits,fraction=if(primitive=="product")0 else fraction,
     mask_bits=64,check_bits=40,ot_bits=128,rounds=rounds,messages=messages,
