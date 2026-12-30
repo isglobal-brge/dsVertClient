@@ -14,7 +14,10 @@
   y_error<-if(is.null(raw_error))0 else raw_error$first[response]
   xy_error<-if(is.null(raw_error))rep(0,p) else c(if(intercept)y_error,raw_error$second[predictors,response])
   scale<-c(diag(gram),mass);traffic<-attr(m,"traffic");profiles<-list(attr(m,"profiles"))
-  fraction<-52L;tolerance<-1e-14;row_bound<-0;evaluations<-0L;iterations<-0L;coefficient_goal<-1e-11;last_inverse<-NULL
+  three<-length(conns)==3L
+  fraction<-52L;tolerance<-if(three)1e-11 else 1e-14
+  score_budget<-if(three)1e-6 else tolerance
+  row_bound<-0;evaluations<-0L;iterations<-0L;coefficient_goal<-1e-11;last_inverse<-NULL
   previous_error<-Inf;stagnant<-0L
   maxit<-if(is.null(control$maxit))100L else control$maxit
   start<-setNames(rep(0,p+1L),c(design,"log(theta)"))
@@ -27,13 +30,14 @@
     bands<-.vert_model_call(conns,data,base$model,"bands",args)
     row_bound<<-sqrt(sum(vapply(bands,function(z)z$design_radius^2,numeric(1))))
     radius<-lapply(bands,`[[`,"radius")
-    approx<-c(args,list(kind=kind,radius=radius,tolerance=tolerance))
+    budget<-if(kind=="information")tolerance else max(tolerance,score_budget)
+    approx<-c(args,list(kind=kind,radius=radius,tolerance=budget))
     series<-.vert_model_call(conns[1],data,base$model,"series",approx)[[1]]$series
-    z<-.vert_score_pass(base,beta,kind,data,conns,fraction,list(theta=theta,radius=radius,tolerance=tolerance,series=series))
+    z<-.vert_score_pass(base,beta,kind,data,conns,fraction,list(theta=theta,radius=radius,tolerance=budget,series=series))
     predictor_error<-sum(vapply(bands,function(x)if(is.null(x$predictor_error))0 else x$predictor_error,numeric(1)))
     z$function_error<-z$function_error+c(mean=.25,information=.25,softplus=1)[names(z$function_error)]*predictor_error
     traffic<<-Map(`+`,traffic,z$traffic);profiles[[length(profiles)+1L]]<<-z$profiles
-    z$radius<-sum(unlist(radius));z
+    z$radius<-sum(unlist(radius));z$accurate<-budget<=tolerance;z
   }
   evaluate<-function(b) {
     evaluations<<-evaluations+1L;message("Negative-binomial score evaluation ",evaluations,".")
@@ -45,7 +49,11 @@
     egrad<-e[1L+seq_len(p)]+score_scale*z$function_error["mean"]+xy_error
     et<-theta*(e[k]+e[k+3L]+mass*z$function_error["softplus"])+e[k+1L]+(ysum+theta*mass)*z$function_error["mean"]+y_error
     ev<-e[1]+(ysum+theta*mass)*z$function_error["softplus"]+e[k+2L]+sum(e[k+4:5])+sum(abs(b[seq_len(p)])*xy_error)+abs(log(theta))*y_error
-    list(value=value,gradient=c(gradient,gt),error=c(ev,egrad,et),radius=z$radius,
+    if(three&&!z$accurate&&sqrt(sum(c(gradient,gt)^2))<=max(1e-5,4*sqrt(sum(c(egrad,et)^2)))) {
+      score_budget<<-tolerance;return(evaluate(b))
+    }
+    if(three&&max(abs(c(gradient,gt))/pmax(scale,1))<1e-3)score_budget<<-tolerance
+    list(value=value,gradient=c(gradient,gt),error=c(ev,egrad,et),radius=z$radius,accurate=z$accurate,
       score_intercept=v[k+1L]-ysum,intercept_error=e[k+1L]+(ysum+theta*mass)*z$function_error["mean"]+y_error,
       saturated=v[k+6L],saturated_error=e[k+6L])
   }
@@ -62,8 +70,8 @@
     initial<-matrix(0,p+1,p+1);initial[seq_len(p),seq_len(p)]<-.vert_inverse(gram)/curvature;initial[p+1,p+1]<-1/mass
     if(!is.null(last_inverse))initial<-last_inverse
     opt<-.vert_bfgs(evaluate,start,scale,maxit=maxit,initial_inverse=initial,
-      stop_test=function(b,z,h)2*max(rowSums(abs(h)))*sqrt(sum(z$gradient^2))<coefficient_goal||
-        sqrt(sum(z$gradient^2))<=2*sqrt(sum(z$error[-1]^2)))
+      stop_test=function(b,z,h)isTRUE(z$accurate)&&(2*max(rowSums(abs(h)))*sqrt(sum(z$gradient^2))<coefficient_goal||
+        sqrt(sum(z$gradient^2))<=2*sqrt(sum(z$error[-1]^2))))
     if(!opt$converged)stop("The protected negative-binomial score did not converge",call.=FALSE)
     iterations<-iterations+opt$iterations;b<-opt$coefficients;theta<-exp(b[p+1])
     message("Computing negative-binomial information at the final coefficients.")
@@ -105,7 +113,7 @@
     stagnant<-if(is.finite(previous_error)&&error_ratio>=.9*previous_error)stagnant+1L else 0L
     previous_error<-error_ratio
     if(stagnant>=2L)stop("The negative-binomial numerical certificate needs tighter local arithmetic",call.=FALSE)
-    fraction<-fraction+4L;tolerance<-tolerance/16;start<-b;coefficient_goal<-coefficient_goal/16;last_inverse<-inverse
+    fraction<-fraction+4L;tolerance<-tolerance/16;score_budget<-tolerance;start<-b;coefficient_goal<-coefficient_goal/16;last_inverse<-inverse
     message("Refining negative-binomial precision to meet the inference error budget (coefficient bound ",
       signif(radius,3),", SE bound ",signif(se_error,3),", theta SE bound ",signif(theta_se_error,3),").")
     # XY is part of the score's error budget too. Refining only link passes

@@ -113,6 +113,13 @@
     }
   }
   values<-errors<-numeric()
+  for(s in sites) {
+    local<-prepared[[s]]$local_values
+    if(length(intersect(names(values),names(local))))stop("Duplicate local model totals",call.=FALSE)
+    for(k in names(local)) {
+      values[k]<-local[[k]];errors[k]<-prepared[[s]]$local_errors[[k]]
+    }
+  }
   for(g in groups) {
     value<-check(g$owner);indices<-unlist(g$outputs);q<-quantization(g,fraction)
     values[as.character(indices)]<-value*q$scale

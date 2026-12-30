@@ -241,7 +241,7 @@
   multi<-length(conns)>2L
   if(multi) {
     chainable<-mode=="gram"||(mode%in%c("score-base","score-gram")&&family=="poisson")||(mode%in%c("totals","score-base")&&family=="gaussian")||
-      (length(conns)==3L&&mode=="score-gram"&&family=="binomial")
+      (length(conns)==3L&&mode=="score-gram"&&family%in%c("binomial","negative.binomial","ordinal"))
     if(!chainable)stop("This iterative model needs the multi-owner separable-link producer",call.=FALSE)
     joint<-joint&&family%in%c("gaussian","poisson")&&na.action%in%c("na.omit","na.exclude")&&is.null(ipw)&&is.null(auxiliary)&&is.null(survival)
   }
@@ -327,6 +327,7 @@
   make_plan<-function(session,keys,final=TRUE) {
     p1<-list(session=session,alignment=prepared[[1]]$alignment,n=prepared[[1]]$n,keys=as.list(keys),
       columns=columns,parameters=p,formula=paste(deparse(recipe$formula),collapse=""),mode=mode)
+    p1$offsets<-lapply(Filter(function(e)identical(e$role,"offset"),recipe$expressions),function(e)e[c("id","site")])
     if(family=="ordinal")p1$levels<-prepared[[recipe$expressions[[1]]$site]]$expressions$e1$levels
     p1$family<-family;p1$precise<-isTRUE(precise);p1$revisions<-lapply(prepared,`[[`,"revision")
     if(family=="survival"){p1$breaks<-as.list(survival$breaks);p1$periods<-periods}
@@ -500,7 +501,7 @@
   row_information<-base$plan$family%in%c("binomial","negative.binomial","ordinal","survival")&&is.null(base$plan$ipw)&&length(conns)==2L&&identical(kind,"information")&&base$plan$n>=8192L&&
     length(coefficients)*(length(coefficients)+1)/2>=128L
   if(row_information&&!is.null(approximation))return(.vert_row_score_pass(base,coefficients,kind,data,conns,fraction,approximation))
-  if(length(conns)==3L&&!identical(base$plan$family,"poisson")&&!identical(kind,"constants"))
+  if(length(conns)==3L&&!identical(base$plan$family,"poisson")&&(!identical(kind,"constants")||identical(base$plan$family,"ordinal")))
     return(.vert_row3_score_pass(base,coefficients,kind,data,conns,fraction,approximation))
   if(length(conns)>2L)return(.vert_chain_score_pass(base,coefficients,kind,data,conns,fraction))
   model<-paste0("pass-",paste(format(openssl::rand_bytes(16)),collapse=""))
