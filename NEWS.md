@@ -1,3 +1,8 @@
+# dsVert 2 three-owner survival and binomial lasso, cloglog survival (development)
+
+- `ds.vert.survglm` and the binomial `ds.vert.lasso` run with three owners on the three-owner protected-row passes (survival always through the joint admission of its period counts); one-pass checks at R's solution in `tests/catalogue-row3-survival.R` and `tests/catalogue-row3-lasso.R`, full fits in `tests/catalogue-row3-fit.R`.
+- `ds.vert.survglm(link = "cloglog")` fits `glm(event ~ factor(period) + terms, binomial("cloglog"))` on survSplit rows for two owners, with an absolute information-drift certificate. Logit survival certificates use the sharper Loewner-order standard-error bound.
+
 # dsVert 2 alignment reuse (development)
 
 - A later `ds.vert.align()` on the same servers, tables and identifier columns in one R session reuses the sealed row orders of the last alignment, as `ds.vert.align(saved)` does: a fresh federation with fresh keys and no matching. A server whose identifier column changed, or another set of servers, matches people again. At n = 100,000 a repeat fit saves about 70 s and 68 MB with two owners and 135 s and 149 MB with three (`tests/alignment-reuse.R`).
