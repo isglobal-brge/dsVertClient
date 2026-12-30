@@ -40,8 +40,12 @@ test_that("both owner rosters retain every pending workload and public grid shap
       expect_true(is.na(result$cold_dsi_bytes)); expect_true(is.na(result$reused_seconds))
     }
     cox <- workloads[[1]]
-    expect_equal(cox$reductions$score_entries, 100*21*20)
-    expect_equal(cox$reductions$final_second_moment_entries, 100*210)
+    if (owners==2L) {
+      expect_equal(cox$reductions$score_entries, 100*19)
+      expect_equal(cox$reductions$score_aggregation_engine_products, 0)
+      expect_equal(cox$reductions$final_first_moment_entries, 100*20)
+      expect_equal(cox$reductions$final_second_moment_entries, 0)
+    } else expect_match(cox$assumptions$route, "unspecified")
   }
 })
 
@@ -70,33 +74,40 @@ test_that("committed measurements retain trials and explicit missing engine pric
   expect_true(all(vapply(grid, function(x) x$status %in% c("undecided","no-go"), logical(1))))
 })
 
-test_that("GEE uses the minimum-field floor without assuming whole-graph eligibility", {
+test_that("GEE sandwiches use the unregistered two-owner cluster chain", {
   for(owners in 2:3) {
     workloads <- .vert_mpc_workloads(owners=owners,passes=1)
     gee <- Filter(function(w)grepl("^gee-",w$family),workloads)
     expect_length(gee,8L)
     for(w in gee) {
-      result <- .vert_mpc_cost(w,list(records=list()),print=FALSE)
+      result <- .vert_mpc_cost(w,list(records=list()))
       expect_true(is.na(w$field_bits))
-      expect_identical(result$status,if(w$assumptions$cluster_size==5L)"no-go" else "undecided")
-      if(w$assumptions$cluster_size==5L)expect_gt(result$derived_lower_bytes,100e9) else expect_lt(result$derived_lower_bytes,100e9)
-      expect_equal(result$measured_lower_bytes,0)
+      expect_identical(result$status,"undecided")
+      expect_equal(result$derived_lower_bytes,0)
       expect_true(is.na(result$cold_dsi_bytes))
+      if(owners==2L) {
+        expect_equal(w$reductions$sandwich_engine_products,0)
+        expect_equal(w$reductions$sandwich_ciphertext_products,
+          if(w$assumptions$cluster_size==5L)630 else 210)
+      } else expect_match(w$assumptions$route,"unspecified")
     }
   }
 })
 
-test_that("Breslow final-information floor survives a one-pass budget", {
+test_that("Breslow final-information floor counts E*p, not released outer products", {
   for(owners in 2:3) {
-    w <- .vert_mpc_workloads(owners=owners,passes=1)
-    expect_identical(.vert_mpc_cost(w[[1]],list(records=list()),print=FALSE)$status,"undecided")
-    expect_identical(.vert_mpc_cost(w[[2]],list(records=list()),print=FALSE)$status,"undecided")
-    expect_gt(1000*210*.vert_mascot_triple_byte_floor(owners,256L),100e9)
-    for(i in 3L) {
-      result <- .vert_mpc_cost(w[[i]],list(records=list()),print=FALSE)
-      expect_identical(result$status,"no-go")
-      expect_gt(result$derived_lower_bytes,100e9)
+    workloads <- .vert_mpc_workloads(owners=owners,passes=1)
+    for(w in workloads[1:3]) {
+      result <- .vert_mpc_cost(w,list(records=list()))
+      expect_identical(result$status,"undecided")
       expect_true(is.na(result$cold_dsi_bytes))
+      if(owners==2L) {
+        expect_equal(w$reductions$reciprocals,0)
+        expect_equal(w$reductions$score_entries,0)
+        expect_equal(result$derived_lower_bytes,
+          w$assumptions$events*20*.vert_mascot_triple_byte_floor(owners))
+        expect_equal(w$reductions$final_mean_engine_products,w$assumptions$events*20)
+      } else expect_equal(result$derived_lower_bytes,0)
     }
   }
 })

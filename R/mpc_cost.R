@@ -138,14 +138,26 @@
       field_bits=128L,field_scope="lower bound only; actual complete-graph field is unknown")
     w
   }
+  # Addendum A3: risk totals only during score passes; E*p protected
+  # first-moment products once at the final coefficients. All released outer
+  # products are on the chain. Counts describe the unregistered candidate,
+  # not a complete fit or an approved degree-two release.
   out <- lapply(c(100L, 1000L, 10000L), function(e) base(paste0("cox-breslow-E", e),
-    if (e <= n) list(score_entries = e*(p+1)*passes, final_second_moment_entries = e*h,
-         reciprocals = e*passes, final_logs = e) else list(),
-    list(events = e, free_first_pass = FALSE, feasible_shape = e <= n),
-    if (e > n) "requested event count exceeds rows; supply a feasible public shape" else character()))
-  for(i in seq_along(out)) if(isTRUE(out[[i]]$assumptions$feasible_shape))
-    out[[i]] <- floor_for(out[[i]],out[[i]]$assumptions$events*h,
-      "final information first-moment outer products only",19L)
+    if (e <= n && owners == 2L) list(score_entries = e*max(0, passes-1),
+      score_aggregation_engine_products = 0, final_first_moment_entries = e*p,
+      final_mean_engine_products = e*p, final_second_moment_entries = 0,
+      reciprocals = e*max(0, passes-1), final_logs = e) else list(),
+    list(events = e, free_first_pass = TRUE, feasible_shape = e <= n,
+      first_pass_condition = "beta=0; weights and offsets at the time owner",
+      route = if(owners==2L) "unregistered two-owner chain candidate" else "mixed-key chain unspecified"),
+    c("degree-two release profile and check-lane composition", "field-to-integer chain exit",
+      if(owners!=2L) "three-owner mixed-key product route",
+      if (e > n) "requested event count exceeds rows; supply a feasible public shape")))
+  for(i in seq_along(out)) if(isTRUE(out[[i]]$assumptions$feasible_shape) && owners==2L) {
+    out[[i]] <- floor_for(out[[i]],out[[i]]$assumptions$events*p,
+      "final protected first moments times reciprocals only", "cost addendum A3")
+    out[[i]]$lower_bound_basis$source <- "MASCOT CCS 2016 section 7.1; cost addendum A3"
+  }
   out[[length(out)+1L]] <- base("cox-efron-D30000",
     if (n >= 30000L) list(reciprocals = 30000*passes) else list(),
     list(deaths = 30000L, feasible_shape = n >= 30000L),
@@ -154,13 +166,15 @@
   for (size in c(5L, 100L)) {
     clusters <- ceiling(n/size)
     for (correlation in c("independence", "exchangeable", "ar1", "unstructured")) {
-      specified <- correlation %in% c("independence", "exchangeable")
       out[[length(out)+1L]] <- base(paste0("gee-", correlation, "-size", size),
-        if (specified) list(cluster_products = clusters*p*passes, sandwich_products = clusters*h) else list(),
-        list(cluster_size = size, clusters = clusters),
-        c("full nonlinear estimating-equation graph", if (!specified) "public wave/pair shape or private Waksman graph"))
-      at <- length(out)
-      out[[at]] <- floor_for(out[[at]],clusters*h,"final cluster sandwich only",24L)
+        if (owners==2L) list(sandwich_engine_products = 0,
+          sandwich_ciphertext_products = ceiling(clusters/8192)*h) else list(),
+        list(cluster_size = size, clusters = clusters, structure = "public cluster/wave layout",
+          illustrative_slots = 8192L, actual_slots = "selected by the eventual degree-two profile",
+          route = if(owners==2L) "unregistered cluster chain candidate" else "mixed-key chain unspecified"),
+        c("full nonlinear estimating-equation graph", "degree-two release profile and check-lane composition",
+          if(owners!=2L) "three-owner mixed-key product route",
+          if(correlation %in% c("ar1","unstructured")) "private-structure alternative requires its separate Waksman graph"))
     }
     out[[length(out)+1L]] <- base(paste0("glmer-size", size),
       assumptions = list(group_size = size, groups = clusters, inner_steps = 20L, outer_steps = 20L),

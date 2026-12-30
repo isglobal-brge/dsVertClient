@@ -5,67 +5,67 @@ The cold n=100,000, p=20 target is 3,600 seconds, 100 GB decimal DSI traffic and
 2 GB decimal process-tree RSS on one CPU. Statuses apply to this implementation
 and public workload; no catalogue family is removed. Unknown work is not zero.
 
-No family has a complete current certificate or cost, so none is go. The no-go
-rows below use a derived traffic floor for the final protected outer products:
-C*p*(p+1)/2 for GEE's sandwich and E*p*(p+1)/2 for Breslow's final information.
-The range-sized profile is MASCOT tau=4, minimum 128-bit field and 128-bit checked OT; both relay legs
-carry base64. Per product the floor is nOwners*(nOwners-1)*(4*128*128+9*128^2)/8*8/3
-bytes, from MASCOT section 7.1. Actual completed product traffic exceeds this floor.
-128 bits is only the implemented minimum; each actual field needs the complete graph bounds. Input masks, checks, encoding overhead and all other fit work are omitted from
-the floor. Exact public synthetic shapes are used; a private 5% band is not an exact count.
+No family has a complete current certificate or cost, so none is go. Two-owner
+candidate routes now follow cost-addendum A1--A3: GEE's released sandwich uses
+cluster cross sums and degree-two chain products; Cox's score uses zero engine
+aggregation products, and its final first moments use E*p engine products.
+The only known candidate product floor below is E*p, not E*p*(p+1)/2.
+The range-sized MASCOT floor uses tau=4, minimum 128-bit field and checked OT.
+Both base64 relay legs are counted: owners*(owners-1)*(4*128*128+9*128^2)/8*8/3 bytes/product.
+Actual complete-graph field sizes, degree-two traffic, reciprocals, entry, exit,
+guard and certificates remain unknown. Unknown work is not zero. Three-owner
+mixed-key chain routes have no specified implementation and remain undecided.
 
 | Family / public workload | Two owners | Three owners | Traffic floor GB (2 / 3) |
 | --- | --- | --- | --- |
-| cox-breslow-E100 | undecided | undecided | 2.982 / 8.946 |
-| cox-breslow-E1000 | undecided | undecided | 29.819 / 89.457 |
-| cox-breslow-E10000 | no-go | no-go | 298.189 / 894.566 |
-| cox-efron-D30000 | undecided | undecided | unknown |
-| cox-exact | undecided | undecided | unknown |
-| gee-independence-size5 | no-go | no-go | 596.378 / 1789.133 |
-| gee-exchangeable-size5 | no-go | no-go | 596.378 / 1789.133 |
-| gee-ar1-size5 | no-go | no-go | 596.378 / 1789.133 |
-| gee-unstructured-size5 | no-go | no-go | 596.378 / 1789.133 |
-| glmer-size5 | undecided | undecided | unknown |
-| glmmPQL-size5 | undecided | undecided | unknown |
-| gee-independence-size100 | undecided | undecided | 29.819 / 89.457 |
-| gee-exchangeable-size100 | undecided | undecided | 29.819 / 89.457 |
-| gee-ar1-size100 | undecided | undecided | 29.819 / 89.457 |
-| gee-unstructured-size100 | undecided | undecided | 29.819 / 89.457 |
-| glmer-size100 | undecided | undecided | unknown |
-| glmmPQL-size100 | undecided | undecided | unknown |
-| multinom-3 | undecided | undecided | unknown |
-| multinom-4 | undecided | undecided | unknown |
-| gaussian | undecided | undecided | unknown |
-| poisson | undecided | undecided | unknown |
-| binomial | undecided | undecided | unknown |
-| negative-binomial | undecided | undecided | unknown |
-| ordinal | undecided | undecided | unknown |
-| ipw | undecided | undecided | unknown |
-| gaussian-lasso | undecided | undecided | unknown |
-| binomial-lasso | undecided | undecided | unknown |
-| poisson-lasso | undecided | undecided | unknown |
-| lasso-cv | undecided | undecided | unknown |
-| discrete-time-survival | undecided | undecided | unknown |
-| lmer | undecided | undecided | unknown |
-| gaussian-gee-independence | undecided | undecided | unknown |
-| gaussian-gee-exchangeable | undecided | undecided | unknown |
-| chisq | undecided | undecided | unknown |
-| fisher | undecided | undecided | unknown |
-| mantel-haenszel | undecided | undecided | unknown |
-| epi2x2 | undecided | undecided | unknown |
-| standardisation | undecided | undecided | unknown |
-| inference | undecided | undecided | unknown |
-| predict | undecided | undecided | unknown |
+| cox-breslow-E100 | undecided | undecided | 0.284 / unknown |
+| cox-breslow-E1000 | undecided | undecided | 2.840 / unknown |
+| cox-breslow-E10000 | undecided | undecided | 28.399 / unknown |
+| cox-efron-D30000 | undecided | undecided | unknown / unknown |
+| cox-exact | undecided | undecided | unknown / unknown |
+| gee-independence-size5 | undecided | undecided | unknown / unknown |
+| gee-exchangeable-size5 | undecided | undecided | unknown / unknown |
+| gee-ar1-size5 | undecided | undecided | unknown / unknown |
+| gee-unstructured-size5 | undecided | undecided | unknown / unknown |
+| glmer-size5 | undecided | undecided | unknown / unknown |
+| glmmPQL-size5 | undecided | undecided | unknown / unknown |
+| gee-independence-size100 | undecided | undecided | unknown / unknown |
+| gee-exchangeable-size100 | undecided | undecided | unknown / unknown |
+| gee-ar1-size100 | undecided | undecided | unknown / unknown |
+| gee-unstructured-size100 | undecided | undecided | unknown / unknown |
+| glmer-size100 | undecided | undecided | unknown / unknown |
+| glmmPQL-size100 | undecided | undecided | unknown / unknown |
+| multinom-3 | undecided | undecided | unknown / unknown |
+| multinom-4 | undecided | undecided | unknown / unknown |
+| gaussian | undecided | undecided | unknown / unknown |
+| poisson | undecided | undecided | unknown / unknown |
+| binomial | undecided | undecided | unknown / unknown |
+| negative-binomial | undecided | undecided | unknown / unknown |
+| ordinal | undecided | undecided | unknown / unknown |
+| ipw | undecided | undecided | unknown / unknown |
+| gaussian-lasso | undecided | undecided | unknown / unknown |
+| binomial-lasso | undecided | undecided | unknown / unknown |
+| poisson-lasso | undecided | undecided | unknown / unknown |
+| lasso-cv | undecided | undecided | unknown / unknown |
+| discrete-time-survival | undecided | undecided | unknown / unknown |
+| lmer | undecided | undecided | unknown / unknown |
+| gaussian-gee-independence | undecided | undecided | unknown / unknown |
+| gaussian-gee-exchangeable | undecided | undecided | unknown / unknown |
+| chisq | undecided | undecided | unknown / unknown |
+| fisher | undecided | undecided | unknown / unknown |
+| mantel-haenszel | undecided | undecided | unknown / unknown |
+| epi2x2 | undecided | undecided | unknown / unknown |
+| standardisation | undecided | undecided | unknown / unknown |
+| inference | undecided | undecided | unknown / unknown |
+| predict | undecided | undecided | unknown / unknown |
 
 The JSON ledger retains the four row sizes and both owner rosters. Pass counts
 are declared budgets, not universal convergence bounds. Draft-2 family reductions
 are recorded; complete implemented operation graphs and production entry are absent.
 
-The earlier literal 256-bit profile remains no-go at E=1,000 and all GEE shapes:
-its E=1,000 / C=1,000 floor is 100.925 GB (two owners), 302.776 GB (three).
-With the minimum 128-bit field that floor becomes 29.819 / 89.457 GB. These
-rows become undecided until their full graph establishes the actual field and cost;
-none becomes go. E=10,000 and GEE clusters of size 5 still exceed the budget.
+Historical engine-only sandwich and E*p*(p+1)/2 floors no longer apply to
+the two-owner chain candidate. Their removal is not a measured chain saving.
+No degree-two release is registered; its profile and composition are outside-review dependencies.
 
 ## Independent owner workers through strict DSLite
 
@@ -323,7 +323,6 @@ contributions are still absent. These scalar and conditional bounds do not certi
 an actual protected fit. M stays inside the engine.
 
 The installed cost helper is silent by default and retains the estimate attribute,
-including cached fits. `options(dsvert.cost.show=TRUE)` displays a short summary;
-`options(dsvert.cost.only=TRUE)` displays it and stops after admission, before model
-uploads. Full cold/reused estimates,
+including cached fits. options(dsvert.cost.show=TRUE) displays a short summary;
+options(dsvert.cost.only=TRUE) displays it and stops before model uploads. Full cold/reused estimates,
 owner memory preflight and full-fit actual-versus-estimated accounting remain unknown.
