@@ -44,8 +44,11 @@
   if(!is.null(attr(m,"raw.error")))gram_bound<-gram_bound+diag(attr(m,"raw.error")$second[predictors,predictors,drop=FALSE])
   traffic<-attr(m,"traffic");profiles<-list(attr(m,"profiles"));tolerance<-if(three)1e-11 else 1e-14
   evaluations<-iterations<-information_passes<-0L;row_bound<-0;coefficient_goal<-1e-11;last_inverse<-NULL
-  # Lipschitz constants of each link function in t, for the local predictor error.
-  lipschitz<-if(cloglog)c(cmean=.5,cinformation=1,csoftplus=1) else c(mean=.25,information=.25,softplus=1)
+  predictor_error<-0
+  # Lipschitz constants of each link function in t, for the local predictor
+  # error; the cloglog slopes 1/2, 0.63 and 0.43 are certified by MPFR
+  # intervals in dsVert's tests (1 is used for 0.63).
+  lipschitz<-if(cloglog)c(cmean=.5,cinformation=1,csoftplus=1,cobserved=.43) else c(mean=.25,information=.25,softplus=1)
   maxit<-if(is.null(control$maxit))100L else control$maxit
   run<-function(b,kind) {
     coefficients<-c(0,b[seq_len(p)]);alpha<-b[p+seq_len(k)];approximation<-NULL
@@ -63,7 +66,7 @@
     }
     z<-.vert_score_pass(base,unname(coefficients),kind,data,conns,fraction,approximation)
     if(kind!="constants")for(j in seq_len(k)) {
-      error<-sum(vapply(bands,function(x)x$predictor_error[[j]],numeric(1)))
+      error<-sum(vapply(bands,function(x)x$predictor_error[[j]],numeric(1)));predictor_error<<-max(predictor_error,error)
       for(fun in names(lipschitz)) {
         label<-paste0(fun,j)
         if(label%in%names(z$function_error))z$function_error[label]<-z$function_error[label]+lipschitz[[fun]]*error
@@ -121,20 +124,34 @@
     if(p){cross<-sqrt(outer(gram_bound,risk+risk_error));m[seq_len(p),p+seq_len(k)]<-cross;m[p+seq_len(k),seq_len(p)]<-t(cross)}
     m[p+seq_len(k),p+seq_len(k)]<-diag(risk+risk_error,k);m
   }
-  assemble<-function(info) {
-    h<-e<-matrix(0,dimension,dimension,dimnames=list(labels,labels));bound<-max(info$function_error)
+  # Event rows only: each person has at most one, so sum w|x_a x_b| <= sqrt(G_aa G_bb).
+  event_mass<-function() {
+    m<-matrix(0,dimension,dimension);mass<-events+events_error
+    if(p)m[seq_len(p),seq_len(p)]<-sqrt(outer(gram_bound,gram_bound))
+    if(p){cross<-sqrt(outer(gram_bound,mass));m[seq_len(p),p+seq_len(k)]<-cross;m[p+seq_len(k),seq_len(p)]<-t(cross)}
+    m[p+seq_len(k),p+seq_len(k)]<-diag(mass,k);m
+  }
+  # One information layout (Fisher, or the observed information after it):
+  # the series error scales by the at-risk masses, or by the event masses for
+  # the observed information, whose rows without an event are exact.
+  assemble<-function(info,observed=FALSE) {
+    h<-e<-matrix(0,dimension,dimension,dimnames=list(labels,labels))
+    at<-if(observed)np+size*k else 0L
+    labels_error<-grep(if(observed)"^cobserved" else "information",names(info$function_error),value=TRUE)
+    bound<-if(length(labels_error))max(info$function_error[labels_error]) else 0
+    mass<-if(observed)event_mass() else mass_matrix()
     for(j in seq_along(pairs)) {
-      ij<-pairs[[j]];h[ij[1],ij[2]]<-h[ij[2],ij[1]]<-info$value[j]
-      e[ij[1],ij[2]]<-e[ij[2],ij[1]]<-info$error[j]+k*sqrt(prod(gram_bound[ij]))*bound
+      ij<-pairs[[j]];h[ij[1],ij[2]]<-h[ij[2],ij[1]]<-info$value[at+j]
+      e[ij[1],ij[2]]<-e[ij[2],ij[1]]<-info$error[at+j]+mass[ij[1],ij[2]]*bound
     }
-    v<-matrix(info$value[np+seq_len(size*k)],size,k);ve<-matrix(info$error[np+seq_len(size*k)],size,k)
+    v<-matrix(info$value[at+np+seq_len(size*k)],size,k);ve<-matrix(info$error[at+np+seq_len(size*k)],size,k)
     if(p) {
       h[seq_len(p),p+seq_len(k)]<-v[-1,,drop=FALSE];h[p+seq_len(k),seq_len(p)]<-t(v[-1,,drop=FALSE])
-      cross_error<-ve[-1,,drop=FALSE]+sqrt(outer(gram_bound,risk+risk_error))*bound
+      cross_error<-ve[-1,,drop=FALSE]+mass[seq_len(p),p+seq_len(k),drop=FALSE]*bound
       e[seq_len(p),p+seq_len(k)]<-cross_error;e[p+seq_len(k),seq_len(p)]<-t(cross_error)
     }
     h[p+seq_len(k),p+seq_len(k)]<-diag(v[1,],k)
-    e[p+seq_len(k),p+seq_len(k)]<-diag(ve[1,]+(risk+risk_error)*bound,k)
+    e[p+seq_len(k),p+seq_len(k)]<-diag(ve[1,]+diag(mass)[p+seq_len(k)]*bound,k)
     list(h=h,e=e)
   }
   scale<-c(diag(gram)*mean(risk)/max(m$mass,1),risk);previous_error<-Inf;stagnant<-0L
@@ -159,14 +176,23 @@
     if(!opt$converged)stop("The protected survival score did not converge",call.=FALSE)
     iterations<-iterations+opt$iterations;b<-opt$coefficients
     message("Computing survival information at the final coefficients.")
-    info<-run(b,"information");information_passes<-information_passes+1L
+    # Cloglog: Fisher's information for the standard errors and the observed
+    # information, the score's Jacobian, for the coefficient radius.
+    info<-run(b,if(cloglog)"observed" else "information");information_passes<-information_passes+1L
     assembled<-assemble(info);h<-assembled$h;e<-assembled$e
     covariance<-.vert_inverse(h)
     # A period predictor moves by at most sqrt(||x||^2+1) times the coefficient
     # change; the logistic information changes by at most exp(|dt|), the
-    # cloglog one by exp(max(1, q(e^T)-2)|dt|) with q(u)=u/(1-exp(-u)), |t|<=T.
-    certificate<-if(cloglog).vert_cloglog_certificate(h,covariance,opt$evaluation$gradient,opt$evaluation$error[-1],e,
-      sqrt(row_bound^2+1)*max(rowSums(mass_matrix()))) else
+    # cloglog Fisher information by at most |dt| per person-period (slope 0.63).
+    if(cloglog) {
+      observed<-assemble(info,TRUE);observed_inverse<-.vert_inverse(observed$h)
+      # Rows without an event use exp(t) at the owners' predictors, which are
+      # off by at most predictor_error in t: a relative error of the exact sums.
+      relative<-expm1(predictor_error)+8*.Machine$double.eps
+      certificate<-.vert_cloglog_certificate(h,covariance,opt$evaluation$gradient,opt$evaluation$error[-1],e,
+        sqrt(row_bound^2+1)*max(rowSums(mass_matrix())),observed$h,observed_inverse,observed$e,
+        sqrt(row_bound^2+1),event_mass(),relative,k)
+    } else certificate<-
       .vert_survival_sharpen(.vert_ordinal_certificate(h,covariance,opt$evaluation$gradient,opt$evaluation$error[-1],e,
         sqrt(row_bound^2+1),Inf),h,covariance,e,sqrt(row_bound^2+1))
     # Bounds for the reported (contrast) coefficients: |t'd| <= ||t||_1 ||d||_2 and
@@ -184,7 +210,8 @@
     ratio<-max(certificate$coef,certificate$se)/1e-8
     stagnant<-if(is.finite(previous_error)&&ratio>=.9*previous_error)stagnant+1L else 0L;previous_error<-ratio
     if(stagnant>=2L)stop("The survival numerical certificate needs tighter local arithmetic",call.=FALSE)
-    fraction<-fraction+4L;tolerance<-tolerance/16;coefficient_goal<-coefficient_goal/8;start<-b;last_inverse<-covariance
+    fraction<-fraction+4L;tolerance<-tolerance/16;coefficient_goal<-coefficient_goal/8;start<-b
+    last_inverse<-if(cloglog)observed_inverse else covariance
     message("Refining survival precision to meet the inference error budget.")
     old<-base;base<-prepare(fraction);close(old)
     if(!identical(lapply(base$prepared,`[[`,"revision"),lapply(old$prepared,`[[`,"revision"))||
@@ -210,22 +237,44 @@
   class(fit)<-c("dsvert_survglm","dsvert_glm","glm","lm");fit
 }
 
-# The complementary log-log information u^2/expm1(u), u=exp(t), changes by at
-# most 0.63|dt| per person-period (its slope; 1 is used), so the information
-# matrix drifts by at most drift*||db|| with drift = sqrt(R^2+1) times the
-# largest row sum of sum w|x_a x_b|. A relative bound would grow like exp(T).
-# On the ball where that drift stays below half the certified curvature, the
-# score bounds the distance to the minimizer as in the ordinal certificate.
-.vert_cloglog_certificate <- function(h,inverse,gradient,gradient_error,information_error,drift) {
+# Cloglog is not canonical: the score's Jacobian is the observed information,
+# with weight u on at-risk rows without the event and
+# g(u)=u((u-1)e^u+1)/expm1(u)^2 >= 0 on event rows, not Fisher's u^2/expm1(u).
+# The coefficient radius uses the observed information O: on a ball of radius
+# r, |dt| <= L r per person-period (L = sqrt(R^2+1)); the exact rows move by a
+# factor within exp(-L r) and g by at most 0.43 L r (its certified slope), so
+# O stays above lower - (1-exp(-L r))||N|| - 0.43 L r ||S|| with N <= O the rows
+# without the event and S the event rows' mass. Where that is at least half of
+# lower, the score bounds the distance to the minimizer. Standard errors keep
+# Fisher's information F: u^2/expm1(u) moves by at most |dt| (slope 0.63),
+# so F drifts by at most drift*r. 'relative' bounds the exact rows' relative
+# error from the owners' predictors; 'periods' is the number of period effects.
+.vert_cloglog_certificate <- function(h,inverse,gradient,gradient_error,information_error,drift,
+                                      observed,observed_inverse,observed_error,L,event_mass,relative=0,periods=0L,goal=1e-8) {
   n<-nrow(h);eps<-.Machine$double.eps
-  residual<-max(rowSums(abs(diag(1,n)-h%*%inverse)))+n*eps/(1-n*eps)*max(rowSums(abs(h)%*%abs(inverse)))
-  norm<-if(residual<1)max(rowSums(abs(inverse)))/(1-residual) else Inf
-  error<-max(rowSums(information_error));lower<-1/norm-error
-  score<-sqrt(sum((abs(gradient)+gradient_error)^2));radius<-if(lower>0)2*score/lower else Inf
-  change<-drift*radius+error
-  ce<-if(is.finite(change)&&norm*change<1)norm^2*change/(1-norm*change)+norm*residual else Inf
+  bounds<-function(a,ai) {
+    residual<-max(rowSums(abs(diag(1,n)-a%*%ai)))+n*eps/(1-n*eps)*max(rowSums(abs(a)%*%abs(ai)))
+    list(residual=residual,norm=if(residual<1)max(rowSums(abs(ai)))/(1-residual) else Inf)
+  }
+  fisher<-bounds(h,inverse);o<-bounds(observed,observed_inverse)
+  if(!is.finite(relative)||relative<0||relative>=1)return(list(valid=FALSE,coef=Inf,se=Inf,score=Inf,covariance=Inf))
+  # ||O||_2 and ||N||_2 (N <= O) at the exact point, then O's error there.
+  top<-(max(rowSums(abs(observed)))+max(rowSums(observed_error)))/(1-relative)
+  oerror<-max(rowSums(observed_error))+relative*top
+  # The exact rows' relative error also moves the score: sum w|x_a|u <=
+  # sqrt(N_aa * sum_j N_jj) by Cauchy-Schwarz, and N_jj for a period effect.
+  diagonal<-(abs(diag(observed))+diag(observed_error))/(1-relative)
+  slopes<-seq_len(n-periods);effects<-n-periods+seq_len(periods)
+  shift<-relative*c(sqrt(diagonal[slopes]*sum(diagonal[effects])),diagonal[effects])
+  score<-sqrt(sum((abs(gradient)+gradient_error+shift)^2))
+  lower<-1/o$norm-oerror;radius<-if(lower>0)2*score/lower else Inf
+  t<-L*radius
+  curvature<-if(is.finite(t))-expm1(-t)*top+.43*t*max(rowSums(event_mass)) else Inf
+  error<-max(rowSums(information_error));change<-drift*radius+error
+  ce<-if(is.finite(change)&&fisher$norm*change<1)fisher$norm^2*change/(1-fisher$norm*change)+fisher$norm*fisher$residual else Inf
   se<-if(is.finite(ce))max(ce/(sqrt(diag(inverse))+sqrt(pmax(0,diag(inverse)-ce)))) else Inf
-  list(valid=isTRUE(radius<=1e-8&&drift*radius<=lower/2&&se<=1e-8),coef=radius,se=se,score=score,covariance=ce)
+  valid<-is.finite(o$norm)&&lower>0&&radius<=goal&&curvature<=lower/2&&se<=goal
+  list(valid=isTRUE(valid),coef=radius,se=se,score=score,covariance=ce,lower=lower,curvature=curvature)
 }
 
 # glm's null deviance: the intercept (or nothing) plus any offset. Without an

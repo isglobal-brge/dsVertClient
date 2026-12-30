@@ -499,7 +499,7 @@
 .vert_score_pass <- function(base,coefficients,kind,data,conns,fraction,approximation=NULL) {
   # Amortize cold packing keys over at least one minimum-size row block and
   # a sufficiently wide information matrix. Small passes retain their producer.
-  row_information<-base$plan$family%in%c("binomial","negative.binomial","ordinal","survival")&&is.null(base$plan$ipw)&&length(conns)==2L&&identical(kind,"information")&&base$plan$n>=8192L&&
+  row_information<-base$plan$family%in%c("binomial","negative.binomial","ordinal","survival")&&is.null(base$plan$ipw)&&length(conns)==2L&&isTRUE(kind%in%c("information","observed"))&&base$plan$n>=8192L&&
     length(coefficients)*(length(coefficients)+1)/2>=128L
   if(row_information&&!is.null(approximation))return(.vert_row_score_pass(base,coefficients,kind,data,conns,fraction,approximation))
   if(length(conns)==3L&&!identical(base$plan$family,"poisson")&&!identical(kind,"constants"))

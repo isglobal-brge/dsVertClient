@@ -17,7 +17,7 @@ for(reml in c(TRUE,FALSE)) {
    control=lme4::lmerControl(optimizer=reference_optimizer,calc.derivs=FALSE))
  errors<-c(coefficients=max(abs(coef(fit)-lme4::fixef(ref))),se=max(abs(fit$se-sqrt(diag(as.matrix(vcov(ref)))))),
    likelihood=abs(as.numeric(logLik(fit))-as.numeric(logLik(ref))))
- print(errors)
+ print(c(errors,bound_coefficients=fit$coef.error,bound_se=fit$se.error,bound_loglik=fit$logLik.error))
  stopifnot(errors[1]<1e-8,errors[2]<1e-8,errors[3]<1e-8*max(1,abs(as.numeric(logLik(ref)))))
 }
 f$cleanup();cat("PASS: protected lmer ML/REML on",k,"owners\n")
