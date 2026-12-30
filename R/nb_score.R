@@ -12,10 +12,10 @@
   if(intercept) {xy<-c(ysum,xy);first<-mass*m$center[predictors];gram<-rbind(c(mass,first),cbind(first,gram))}
   raw_error<-attr(m,"raw.error")
   y_error<-if(is.null(raw_error))0 else raw_error$first[response]
-  xy_error<-if(is.null(raw_error))rep(0,p) else c(if(intercept)y_error,raw_error$second[predictors,response])
+  xy_error<-.vert_xy_error(m,response,predictors,intercept)
   scale<-c(diag(gram),mass);traffic<-attr(m,"traffic");profiles<-list(attr(m,"profiles"))
   three<-length(conns)==3L
-  fraction<-52L;tolerance<-if(three)1e-11 else 1e-14
+  fraction<-if(three)56L else 52L;tolerance<-1e-14
   score_budget<-if(three)1e-6 else tolerance
   row_bound<-0;evaluations<-0L;iterations<-0L;coefficient_goal<-1e-11;last_inverse<-NULL
   previous_error<-Inf;stagnant<-0L
@@ -35,7 +35,7 @@
     series<-.vert_model_call(conns[1],data,base$model,"series",approx)[[1]]$series
     z<-.vert_score_pass(base,beta,kind,data,conns,fraction,list(theta=theta,radius=radius,tolerance=budget,series=series))
     predictor_error<-sum(vapply(bands,function(x)if(is.null(x$predictor_error))0 else x$predictor_error,numeric(1)))
-    z$function_error<-z$function_error+c(mean=.25,information=.25,softplus=1)[names(z$function_error)]*predictor_error
+    if(!three)z$function_error<-z$function_error+c(mean=.25,information=.25,softplus=1)[names(z$function_error)]*predictor_error
     traffic<<-Map(`+`,traffic,z$traffic);profiles[[length(profiles)+1L]]<<-z$profiles
     z$radius<-sum(unlist(radius));z$accurate<-budget<=tolerance;z
   }
@@ -67,7 +67,12 @@
   }
   repeat {
     theta<-exp(start[p+1]);curvature<-max(1e-4,theta*m$center[response]/(theta+m$center[response]))
-    initial<-matrix(0,p+1,p+1);initial[seq_len(p),seq_len(p)]<-.vert_inverse(gram)/curvature;initial[p+1,p+1]<-1/mass
+    initial<-matrix(0,p+1,p+1);initial[seq_len(p),seq_len(p)]<-.vert_inverse(gram)/curvature
+    # A null-model scale for log(theta), approaching the Poisson-limit Fisher
+    # curvature. This only proposes BFGS steps; the objective search and final
+    # joint-information certificate still decide acceptance.
+    theta_curvature<-if(three)max(1e-4,.5*mass*(m$center[response]/(theta+m$center[response]))^2) else mass
+    initial[p+1,p+1]<-1/theta_curvature
     if(!is.null(last_inverse))initial<-last_inverse
     opt<-.vert_bfgs(evaluate,start,scale,maxit=maxit,initial_inverse=initial,
       stop_test=function(b,z,h)isTRUE(z$accurate)&&(2*max(rowSums(abs(h)))*sqrt(sum(z$gradient^2))<coefficient_goal||
@@ -101,11 +106,14 @@
     expected_error<-inverse_bound(expected,covariance);norm<-expected_error$norm
     cov_error<-if(norm*change<1)norm^2*change/(1-norm*change)+norm*expected_error$residual else Inf
     se_error<-max(cov_error/(sqrt(diag(covariance))+sqrt(pmax(0,diag(covariance)-cov_error))))
-    theta_change<-(ysum+theta*mass)*(row_bound+16)*radius*exp(3*radius)
     theta_total_error<-e[k+2*p+1]+2*theta*e[k+2*p+2]+theta^2*e[k+2*p+3]+score0$intercept_error+
       (ysum+theta*mass)*z$function_error["information"]+2*theta*mass*z$function_error["mean"]
-    theta_info_error<-(theta_total_error+theta_change)/theta^2+
-      abs(theta_info)*expm1(2*radius)
+    # I_theta = D - A, with D=sum(w*(trigamma(theta)-trigamma(y+theta)))
+    # and A=sum(w*(y/(theta+mu)^2 + mu^2/(theta*(theta+mu)^2))).
+    # D and A are nonnegative. On the coefficient ball their relative changes
+    # are bounded by exp(2*r) and exp((3+2*B)*r), respectively.
+    theta_same_error<-theta_total_error/theta^2
+    theta_info_error<-.vert_nb_theta_error(v[k+2*p+3],e[k+2*p+3],theta_info,theta_same_error,row_bound,radius)
     theta_se_error<-if(theta_info>theta_info_error)theta_info_error/(sqrt(theta_info)*sqrt(theta_info-theta_info_error)*(sqrt(theta_info)+sqrt(theta_info-theta_info_error))) else Inf
     if(valid&&is.finite(se_error)&&se_error<=1e-8&&is.finite(theta_se_error)&&theta_se_error<=1e-8&&
        score0$error[1]+g*radius<=1e-8*max(1,abs(score0$value)))break
@@ -132,7 +140,7 @@
     if(intercept){xy<-c(ysum,xy);first<-mass*m$center[predictors];gram<-rbind(c(mass,first),cbind(first,gram))}
     scale<-c(diag(gram),mass);raw_error<-attr(m,"raw.error")
     y_error<-if(is.null(raw_error))0 else raw_error$first[response]
-    xy_error<-if(is.null(raw_error))rep(0,p) else c(if(intercept)y_error,raw_error$second[predictors,response])
+    xy_error<-.vert_xy_error(m,response,predictors,intercept)
   }
   deviance<-2*(score0$value-score0$saturated)
   null_start<-b;null_start[seq_len(p)]<-0
@@ -153,6 +161,12 @@
     error.scope="Analytic link approximation, protected quantization and optimizer residual; local floating point is not fully certified")
   fit<-lapply(fit,function(value)if(is.numeric(value)&&length(value)==1L&&!is.matrix(value))unname(value) else value)
   class(fit)<-c("dsvert_negbin","dsvert_glm","negbin","glm","lm");fit
+}
+
+.vert_nb_theta_error <- function(D,D_error,information,information_error,row_bound,radius) {
+  if(!is.finite(radius)||radius<0)return(Inf)
+  upper<-max(0,D+D_error);A<-max(0,upper-information+information_error)
+  information_error+upper*expm1(2*radius)+A*expm1((3+2*row_bound)*radius)
 }
 
 logLik.dsvert_negbin <- function(object,...)structure(object$twologlik/2,df=object$rank+1L,nobs=object$nobs,class="logLik")

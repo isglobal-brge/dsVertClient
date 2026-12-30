@@ -25,6 +25,19 @@ f$metrics$observe<-function(...) {
 }
 if(mode=='fit') {
   phase<-'fit'
+  original_pass<-ns$.vert_score_pass;pass_log<-list()
+  testthat::local_mocked_bindings(.vert_score_pass=function(base,coefficients,kind,data,conns,fraction,approximation=NULL) {
+    phase<<-kind;started<-proc.time()[3];bytes<-f$metrics$bytes;calls<-f$metrics$calls
+    saveRDS(list(coefficients=coefficients,kind=kind,theta=approximation$theta,cutpoints=approximation$cutpoints),file.path(root,'last-parameters.rds'))
+    z<-original_pass(base,coefficients,kind,data,conns,fraction,approximation)
+    saveRDS(list(coefficients=coefficients,approximation=approximation,pass=z),file.path(root,paste0('last-',kind,'.rds')))
+    pass_log[[length(pass_log)+1L]]<<-data.frame(kind=kind,seconds=proc.time()[3]-started,
+      preparation=if(is.null(z$preparation_seconds))NA_real_ else z$preparation_seconds,
+      tolerance=if(is.null(approximation$tolerance))NA_real_ else approximation$tolerance,
+      bytes=f$metrics$bytes-bytes,calls=f$metrics$calls-calls)
+    write.csv(do.call(rbind,pass_log),file.path(root,'pass-costs.csv'),row.names=FALSE)
+    z
+  },.package='dsVertClient',.env=globalenv())
   fit<-if(family=='nb')ds.vert.glm.nb(formula,'D',datasources=f$conns) else ds.vert.polr(formula,'D',datasources=f$conns)
   errors<-c(coef=max(abs(coef(fit)-coef(ref))),se=max(abs(fit$se-sqrt(diag(vcov(ref))))),
     deviance=abs(fit$deviance-ref$deviance)/max(1,abs(ref$deviance)),loglik=abs(as.numeric(logLik(fit))-as.numeric(logLik(ref)))/max(1,abs(as.numeric(logLik(ref)))))

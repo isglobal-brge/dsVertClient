@@ -76,3 +76,16 @@ test_that("a terminal score candidate reaches the certificate despite its error 
   expect_equal(got$coefficients,c(1,2))
   expect_equal(got$trials,1L)
 })
+
+test_that('near-root score contraction accepts a useful slight overshoot', {
+  h<-matrix(c(2,.2,.2,1),2);calls<-0L
+  evaluate<-function(b) {
+    calls<<-calls+1L
+    list(value=NA_real_,gradient=drop(h%*%b),error=c(0,1e-16,1e-16))
+  }
+  fit<-.vert_bfgs(evaluate,c(1e-5,-2e-5),diag(h),initial_inverse=1.01*solve(h),slope_only=TRUE,
+    stop_test=function(b,z,h)max(abs(z$gradient))<1e-12)
+  expect_true(fit$converged)
+  expect_lt(max(abs(fit$coefficients)),1e-12)
+  expect_lte(calls,5L)
+})

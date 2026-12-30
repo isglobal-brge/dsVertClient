@@ -63,3 +63,44 @@ test_that("NB inference and real factor error bounds agree with MASS", {
   expect_equal(fit$null.deviance,ref$null.deviance,tolerance=1e-8)
   expect_equal(as.numeric(logLik(fit)),as.numeric(logLik(ref)),tolerance=1e-8)
 })
+
+test_that('theta information drift is covered on the whole parameter ball', {
+  set.seed(282);n<-50L;X<-cbind(1,matrix(rnorm(2*n),n,2));y<-rnbinom(n,mu=2,size=1.5);w<-runif(n,.5,2)
+  beta<-c(.2,.3,-.1);theta<-1.7;B<-max(sqrt(rowSums(X^2)))
+  information<-function(b,t) {
+    mu<-exp(drop(X%*%b));D<-sum(w*(trigamma(t)-trigamma(y+t)))
+    A<-sum(w*(y/(t+mu)^2+mu^2/(t*(t+mu)^2)))
+    c(D=D,I=D-A)
+  }
+  point<-information(beta,theta)
+  for(radius in c(1e-7,1e-4,.03)) {
+    error<-.vert_nb_theta_error(point['D'],1e-12,point['I'],1e-12,B,radius)
+    for(j in 1:50) {
+      d<-rnorm(4);d<-radius*d/sqrt(sum(d^2))
+      shifted<-information(beta+d[1:3],theta*exp(d[4]))
+      expect_lte(abs(shifted['I']-point['I']),error)
+    }
+  }
+  expect_identical(.vert_nb_theta_error(1,0,1,0,1,Inf),Inf)
+})
+
+test_that('constant NB link totals reuse only the admitted moments', {
+  set.seed(378);n<-80L;x<-matrix(rnorm(2*n),n,2);y<-rnbinom(n,mu=2,size=2);X<-cbind(1,x)
+  d<-cbind(y=y,x1=x[,1],x2=x[,2]);center<-colMeans(d)
+  m<-.vert_moments(n,n,center,crossprod(sweep(d,2,center)))
+  theta<-2;b<-c(.3,0,0);q<-plogis(b[1]-log(theta));sp<-log1p(exp(b[1])/theta)
+  local<-list('7'=sum(lgamma(y+theta)-lgamma(theta)-lgamma(y+1)),
+    '8'=sum(digamma(theta)-digamma(y+theta)),'9'=0,'10'=0,
+    '11'=sum((y+theta)*log1p(y/theta)-ifelse(y==0,0,y*log(y/theta))-lgamma(y+theta)+lgamma(theta)+lgamma(y+1)))
+  prepared<-list(A=list(local_values=local,local_errors=lapply(local,function(z)1e-12),constant_factors=list(mean=list(q),softplus=list(sp))),
+    B=list(constant_factors=list(mean=list(1),softplus=list(1))),C=list(constant_factors=list(mean=list(1),softplus=list(1))))
+  base<-list(plan=list(family='negative.binomial',offsets=list()),moments=m,
+    columns=lapply(colnames(d),function(name)list(name=name)))
+  z<-.vert_row3_nb_constant(base,b,list(theta=theta),prepared)
+  expected<-c(sum(y+theta)*sp,drop(crossprod(X,(y+theta)*q)),n*sp,sum(y+theta)*q,unlist(local))
+  expect_equal(z$value,unname(expected),tolerance=1e-12)
+  expect_true(all(z$error>=0))
+  expect_null(.vert_row3_nb_constant(base,c(.3,.1,0),list(theta=theta),prepared))
+  base$plan$offsets<-list(list(id='offset',site='A'))
+  expect_null(.vert_row3_nb_constant(base,b,list(theta=theta),prepared))
+})

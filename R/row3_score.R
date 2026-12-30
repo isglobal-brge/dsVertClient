@@ -20,6 +20,14 @@
   for(s in sites)if(!identical(prepared[[s]]$groups,groups)||!identical(prepared[[s]]$branches,branches)||
       !identical(prepared[[s]]$combos,combos)||prepared[[s]]$inputs!=prepared[[A]]$inputs)
     stop("Owners received different protected-row graphs",call.=FALSE)
+  known<-if(identical(kind,"score")) .vert_row3_nb_constant(base,coefficients,approximation,prepared) else NULL
+  if(!is.null(known)) {
+    fe<-.vert_row3_function_error(prepared,sites,names(approximation$series))
+    fe$error<-fe$error+known$constant_error;fe$rounding<-fe$rounding+known$constant_error
+    known$constant_error<-NULL
+    return(c(known,list(function_error=fe$error,function_rounding=fe$rounding,profiles=list(),
+      traffic=list(keys=0,inputs=0,replies=0,relay_legs=0),preparation_seconds=unname(preparation))))
+  }
   quantization<-function(g,bits) {
     indices<-unlist(g$outputs);co<-combos[[g$combo]];members<-unlist(co$branches)
     bscale<-prepared[[B]]$branch_scales[[members[1]]]
@@ -125,10 +133,19 @@
     values[as.character(indices)]<-value*q$scale
     errors[as.character(indices)]<-q$error+32*.Machine$double.eps*abs(value*q$scale)
   }
+  fe<-.vert_row3_function_error(prepared,sites,names(approximation$series))
+  profiles[[1]]$producer<-"protected-row-three"
+  order<-as.character(seq_along(values))
+  list(value=unname(values[order]),error=unname(errors[order]),function_error=fe$error,function_rounding=fe$rounding,
+    profiles=profiles,traffic=metrics,preparation_seconds=unname(preparation))
+}
+
+.vert_row3_function_error <- function(prepared,sites,funs) {
+  A<-sites[1];B<-sites[2];C<-sites[3]
   # Per-row error of the evaluated separable functions: certified approximation
   # plus local Clenshaw rounding of the three role factors.
   function_error<-function_rounding<-numeric()
-  for(fun in names(approximation$series)) {
+  for(fun in funs) {
     rank<-unlist(prepared[[A]]$ranks[[fun]]);r<-rank[1];L<-rank[2]
     eA<-unlist(prepared[[A]]$function_error[[fun]]);aA<-unlist(prepared[[A]]$function_amplitude[[fun]])
     eB<-matrix(unlist(prepared[[B]]$function_error[[fun]]),L,r);aB<-matrix(unlist(prepared[[B]]$function_amplitude[[fun]]),L,r)
@@ -137,11 +154,45 @@
     rounding<-0
     for(m in seq_len(r))rounding<-rounding+sum((aA[m]+eA[m])*(aB[,m]+eB[,m])*(aC+eC)-aA[m]*aB[,m]*aC+
       12*.Machine$double.eps*(aA[m]+eA[m])*(aB[,m]+eB[,m])*(aC+eC))
-    function_rounding[fun]<-rounding
-    function_error[fun]<-max(vapply(sites,function(s)prepared[[s]]$approximation[[fun]],numeric(1)))+rounding
+    predictor<-sum(vapply(sites,function(s) {
+      e<-prepared[[s]]$predictor_error[[fun]];if(is.null(e))0 else e
+    },numeric(1)))
+    function_rounding[fun]<-rounding+predictor
+    function_error[fun]<-max(vapply(sites,function(s)prepared[[s]]$approximation[[fun]],numeric(1)))+rounding+predictor
   }
-  profiles[[1]]$producer<-"protected-row-three"
-  order<-as.character(seq_along(values))
-  list(value=unname(values[order]),error=unname(errors[order]),function_error=function_error,function_rounding=function_rounding,
-    profiles=profiles,traffic=metrics,preparation_seconds=unname(preparation))
+  list(error=function_error,rounding=function_rounding)
+}
+
+# At an unweighted, offset-free NB intercept model, all link factors are
+# public constants. Reuse the admitted first/cross moments for the link totals;
+# gamma/digamma/saturated totals still come from the response owner.
+.vert_row3_nb_constant <- function(base,coefficients,approximation,prepared) {
+  if(!identical(base$plan$family,"negative.binomial")||is.null(base$plan$offsets)||
+     length(base$plan$offsets)||!is.null(base$plan$weight)||any(coefficients[-1L]!=0)||
+     !is.null(attr(base$moments,"raw.error"))||
+     any(vapply(prepared,function(z)is.null(z$constant_factors),logical(1))))return(NULL)
+  p<-length(coefficients);values<-errors<-numeric()
+  for(z in prepared)for(k in names(z$local_values)) {
+    if(k%in%names(values))stop("Duplicate local model totals",call.=FALSE)
+    values[k]<-z$local_values[[k]];errors[k]<-z$local_errors[[k]]
+  }
+  if(!all(as.character(p+4:8)%in%names(values)))return(NULL)
+  scalar<-function(fun) {
+    a<-unlist(prepared[[1]]$constant_factors[[fun]]);c<-unlist(prepared[[3]]$constant_factors[[fun]])
+    b<-matrix(unlist(prepared[[2]]$constant_factors[[fun]]),length(c),length(a))
+    operations<-length(c)+length(a)+4L;u<-operations*.Machine$double.eps
+    list(value=sum(a*colSums(b*c)),error=if(u<1)u/(1-u)*sum(abs(a)*colSums(abs(b*c))) else Inf)
+  }
+  m<-base$moments;names<-vapply(base$columns,`[[`,character(1),"name");y<-names[1];x<-names[-1]
+  theta<-approximation$theta;ysum<-m$mass*m$center[y]
+  first<-c(m$mass,m$mass*m$center[x]);xy<-c(ysum,m$scatter[x,y]+m$mass*m$center[x]*m$center[y])
+  mean<-scalar("mean");softplus<-scalar("softplus");q<-mean$value;sp<-softplus$value;mass<-ysum+theta*m$mass
+  values['1']<-mass*sp;values[as.character(1L+seq_len(p))]<-q*(xy+theta*first)
+  values[as.character(p+2L)]<-m$mass*sp;values[as.character(p+3L)]<-mass*q
+  eps<-16*.Machine$double.eps
+  errors['1']<-eps*abs(mass*sp);errors[as.character(1L+seq_len(p))]<-eps*abs(q)*(abs(xy)+theta*abs(first))
+  errors[as.character(1L+seq_len(p))]<-errors[as.character(1L+seq_len(p))]+abs(q)*.vert_xy_error(m,y,x,TRUE)
+  errors[as.character(p+2L)]<-eps*abs(m$mass*sp);errors[as.character(p+3L)]<-eps*abs(mass*q)
+  order<-as.character(seq_len(p+8L));list(value=unname(values[order]),error=unname(errors[order]),
+    constant_error=c(mean=mean$error,softplus=softplus$error))
 }

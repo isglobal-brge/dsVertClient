@@ -28,6 +28,18 @@
         uncertainty<-sum(abs(direction)*trial$error[-1])+
           8*.Machine$double.eps*sum(abs(direction*trial$gradient))
         accepted<-is.finite(endpoint)&&endpoint+uncertainty<=1e-4*slope
+        if(!accepted) {
+          # Near a root, a Newton-like step can cross it by a tiny amount.
+          # Accept a certified contraction of the fixed, scaled score norm
+          # instead of repeatedly halving that useful step. Uncertainty enters
+          # the trial's upper norm and the current point's lower norm. This is
+          # an optimizer proposal; callers still require their fit certificate.
+          unit<-sqrt(pmax(scale,1))
+          upper<-sqrt(sum(((abs(current$gradient)+current$error[-1])/unit)^2))
+          lower<-sqrt(sum((pmax(0,abs(current$gradient)-current$error[-1])/unit)^2))
+          next_upper<-sqrt(sum(((abs(trial$gradient)+trial$error[-1])/unit)^2))
+          accepted<-is.finite(next_upper)&&upper<=1e-3&&next_upper<=lower/2
+        }
       } else {
         slack<-sum(c(current$error[1],trial$error[1]))+8*.Machine$double.eps*max(1,abs(current$value))
         accepted<-trial$value<=current$value+1e-4*step*slope

@@ -52,7 +52,7 @@
     if(kind=="information"&&!is.null(information_budget))
       approximation$quantization_target<-information_budget/(4*length(design))
     z<-.vert_score_pass(base,beta,kind,data,conns,fraction,approximation)
-    if(precise) {
+    if(precise&&length(conns)!=3L) {
       derivatives<-ifelse(names(z$function_error)=="softplus",1,.25)
       z$function_error<-z$function_error+derivatives*approximation$predictor_error
       z$function_rounding<-z$function_rounding+derivatives*approximation$predictor_error

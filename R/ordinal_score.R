@@ -15,7 +15,7 @@
   three<-length(conns)==3L
   traffic<-attr(m,"traffic");profiles<-list(attr(m,"profiles"));fraction<-56L;tolerance<-if(three)1e-11 else 1e-14
   score_budget<-if(three)1e-6 else tolerance
-  evaluations<-iterations<-information_passes<-0L;row_bound<-0;coefficient_goal<-1e-11;last_inverse<-NULL
+  evaluations<-iterations<-information_passes<-0L;row_bound<-0;coefficient_goal<-if(three)5e-10 else 1e-11;last_inverse<-NULL
   maxit<-if(is.null(control$maxit))100L else control$maxit
   run<-function(b,kind) {
     coefficients<-c(0,b[seq_len(p)]);cuts<-b[p+seq_len(k)];approximation<-NULL
@@ -30,7 +30,7 @@
       approximation<-list(cutpoints=as.list(cuts),radius=radius,tolerance=budget,series=series)
     }
     z<-.vert_score_pass(base,coefficients,kind,data,conns,fraction,approximation)
-    if(kind!="constants")for(j in seq_len(k)) {
+    if(kind!="constants"&&!three)for(j in seq_len(k)) {
       error<-sum(vapply(bands,function(x)x$predictor_error[[j]],numeric(1)))
       for(fun in c("mean","information","softplus")) {
         label<-paste0(fun,j)
