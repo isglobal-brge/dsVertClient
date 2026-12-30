@@ -61,6 +61,7 @@ for path in sorted(root.glob("bench-*/resources.json")):
         record["owner_backend_costs"] = result.get("owner_backend_costs")
         record["numerical_schedule"] = result.get("numerical_schedule")
         record["versions"] = result.get("versions")
+        record["verification"] = result.get("verification", "integer products; binary64 numeric fixture checks plus exact library tests")
         record["reciprocal_stages"] = result.get("stages")
         if backend == "MASCOT" and primitive == "product":
             byte_floor = owners * (owners - 1) * (4*128*256 + 9*256**2) / 8 * 8/3

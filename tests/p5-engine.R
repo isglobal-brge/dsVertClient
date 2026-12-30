@@ -189,14 +189,23 @@ local({
   field_bits <- if(change==0L)256L else 521L
   fraction <- if(change==0L)40L else 64L
   prime <- openssl::bignum(if(is.null(replies[[1]]$Prime))"115792089237316195423570985008687907853269984665640564039457584007913129639747" else replies[[1]]$Prime)
+  scale <- openssl::bignum("1")
+  for(i in seq_len(fraction))scale <- scale*openssl::bignum("2")
   for(h in seq_len(batch)) {
     value <- openssl::bignum("0")
     for(site in sites)value <- (value+openssl::bignum(jsonlite::base64_dec(replies[[site]]$Shares[[h]])))%%prime
-    if(primitive=="product")stopifnot(value==prime-openssl::bignum("91")) else {
-      signed <- if(value>prime%/%openssl::bignum("2"))-as.numeric(as.character(prime-value)) else as.numeric(as.character(value))
-      expected <- switch(primitive,truncpr=-13/8,compare=1,cold=8/13,warm=8/13*2^-change)
-      scale <- if(primitive=="compare")1 else 2^fraction
-      stopifnot(abs(signed/scale-expected)<1e-8)
+    if(primitive=="product")stopifnot(value==prime-openssl::bignum("91")) else if(primitive=="compare") {
+      stopifnot(value==openssl::bignum("1"))
+    } else if(primitive=="truncpr") {
+      # This particular dyadic fixture is exactly representable after the cut.
+      stopifnot(value==prime-(scale*openssl::bignum("13"))%/%openssl::bignum("8"))
+    } else {
+      numerator <- openssl::bignum("8");denominator <- openssl::bignum("13")
+      if(change>0L)denominator <- denominator*openssl::bignum(as.character(2^change))
+      if(change<0L)numerator <- numerator*openssl::bignum(as.character(2^-change))
+      left <- value*denominator;right <- scale*numerator
+      difference <- if(left>right)left-right else right-left
+      stopifnot(difference*openssl::bignum("100000000")<=scale*denominator)
     }
   }
   sums <- function(part,key="phase") {
@@ -206,6 +215,7 @@ local({
   }
   result <- list(primitive=primitive,backend=backend,owners=owners,batch=batch,
     relay_profile=relay_profile,
+    verification="exact integer identities and rational reciprocal tolerance",
     scope="strict-DSLite-test-workers",mode="inclusive",status="completed",field_bits=field_bits,fraction=if(primitive=="product")0 else fraction,
     mask_bits=64,check_bits=40,ot_bits=128,rounds=rounds,messages=messages,
     wall_seconds=unname((proc.time()-start)[3]),
