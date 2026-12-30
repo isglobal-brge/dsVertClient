@@ -6,7 +6,7 @@
 # plain R, and a second alignment must reuse the sealed row orders. Writes result.csv with bytes, calls, seconds
 # and the peak memory of every server's native worker and of the whole R process.
 args<-commandArgs(TRUE);owners<-as.integer(args[1]);n<-as.integer(args[2]);root<-args[3];fit<-identical(args[4],'fit')
-stopifnot(owners>=3L,n>=50L)
+stopifnot(owners>=3L,n>=50L,n%%10L==0L)
 dir.create(root,recursive=TRUE,showWarnings=FALSE);root<-normalizePath(root,mustWork=TRUE)
 library(DSI);library(DSLite);library(dsVertClient)
 set.seed(20261230+n+owners)
@@ -14,8 +14,9 @@ sites<-LETTERS[seq_len(owners)]
 universe<-sprintf('P%07d',sample.int(10*n,2*n))
 common<-universe[seq_len(round(.6*n))]
 pairs<-split(universe[round(.6*n)+seq_len(owners*round(.1*n))],rep(seq_len(owners),each=round(.1*n)))
-own<-split(universe[round(.6*n)+owners*round(.1*n)+seq_len(owners*round(.15*n))],rep(seq_len(owners),each=round(.15*n)))
-people<-lapply(seq_len(owners),function(i)c(common,pairs[[i]],pairs[[(i-2)%%owners+1]],own[[i]][seq_len(round(.15*n)-i)]))
+own<-split(universe[round(.6*n)+owners*round(.1*n)+seq_len(owners*round(.2*n))],rep(seq_len(owners),each=round(.2*n)))
+# Owner i holds n - i + 1 people: the largest declared number is n.
+people<-lapply(seq_len(owners),function(i)c(common,pairs[[i]],pairs[[(i-2)%%owners+1]],own[[i]][seq_len(n-round(.8*n)-i+1)]))
 x<-setNames(rnorm(length(universe)),universe);z<-setNames(rnorm(length(universe)),universe)
 w<-setNames(rnorm(length(universe)),universe);v<-setNames(rnorm(length(universe)),universe)
 y<-1+.5*x-.3*z+.2*w+.1*v+rnorm(length(universe))
