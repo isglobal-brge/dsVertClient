@@ -55,15 +55,22 @@
 
 .vert_model_call <- function(conns,data,model,action,request=list(),number=0L,value=NULL) {
   if(is.null(value))value<-.vert_token(request)
+  send<-function(action,value,number) {
+    if(nchar(value,type="bytes")>1024L&&(action=="argument"||action=="row-put-raw"||
+       (startsWith(action,"row-")&&endsWith(action,"-last")))) {
+      header<-.vert_token(list(data=data,model=model,action=action,number=as.integer(number)))
+      return(.vert_request(conns,call("vertModelDS",paste0(sprintf("%08d",nchar(header,type="bytes")),header,value))))
+    }
+    .vert_request(conns,call("vertModelDS",data=data,model=model,action=action,number=as.integer(number),value=value))
+  }
   if(action%in%c("pass","bands","series")&&nchar(value,type="bytes")>131072L) {
     at<-seq.int(1L,nchar(value),by=131072L)
-    for(i in seq_along(at)).vert_request(conns,call("vertModelDS",data=data,model=model,action="argument",
-      number=as.integer(i),value=substr(value,at[i],at[i]+131071L)))
+    for(i in seq_along(at))send("argument",substr(value,at[i],at[i]+131071L),i)
     value<-""
   }
   # End with the opaque payload so deparsing and strict expression lexers
   # need no trailing control argument after a large literal. Names are unchanged.
-  .vert_request(conns,call("vertModelDS",data=data,model=model,action=action,number=as.integer(number),value=value))
+  send(action,value,number)
 }
 
 .vert_pairs <- function(keys) {
