@@ -58,10 +58,12 @@
   if(action%in%c("pass","bands","series")&&nchar(value,type="bytes")>131072L) {
     at<-seq.int(1L,nchar(value),by=131072L)
     for(i in seq_along(at)).vert_request(conns,call("vertModelDS",data=data,model=model,action="argument",
-      value=substr(value,at[i],at[i]+131071L),number=as.integer(i)))
+      number=as.integer(i),value=substr(value,at[i],at[i]+131071L)))
     value<-""
   }
-  .vert_request(conns,call("vertModelDS",data=data,model=model,action=action,value=value,number=as.integer(number)))
+  # End with the opaque payload so deparsing and strict expression lexers
+  # need no trailing control argument after a large literal. Names are unchanged.
+  .vert_request(conns,call("vertModelDS",data=data,model=model,action=action,number=as.integer(number),value=value))
 }
 
 .vert_pairs <- function(keys) {
