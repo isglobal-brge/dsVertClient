@@ -53,7 +53,7 @@ test_that("ds.vert.ipw validates its estimand, family and owners before computin
   expect_error(ds.vert.ipw(y~t,t~x,"D",family=stats::Gamma(),datasources=conns),"gaussian, binomial")
   expect_error(ds.vert.ipw(y~t,t~x,"D",estimand="ATT",stabilize=TRUE,datasources=conns),"ATE")
   expect_error(ds.vert.ipw(y~t,~x,"D",datasources=conns),"treatment as response")
-  expect_error(ds.vert.ipw(y~t,t~x,"D",datasources=conns["A"]),"two owners")
+  expect_error(ds.vert.ipw(y~t,t~x,"D",datasources=conns["A"]),"two or three owners")
 })
 
 test_that("the sharper weighted score shift covers a propensity coefficient error", {
