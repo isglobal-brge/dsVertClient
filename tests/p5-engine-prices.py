@@ -34,6 +34,8 @@ for path in sorted(root.glob("bench-*/resources.json")):
                   rss_sampling_seconds=resource["rss_sampling_seconds"])
     record["nice"] = resource.get("nice")
     record["script_sha256"] = resource.get("script_sha256")
+    for field in ("cpu_scope", "machine", "kernel", "available_cpus"):
+        record[field] = resource.get(field)
     record["version"] = record["binary_sha256"]
     if result:
         phases = result["phases"]
@@ -50,6 +52,7 @@ for path in sorted(root.glob("bench-*/resources.json")):
                       amortized_rounds_per_unit=result["rounds"] / batch)
         record["owner_backend_costs"] = result.get("owner_backend_costs")
         record["numerical_schedule"] = result.get("numerical_schedule")
+        record["versions"] = result.get("versions")
         if backend == "MASCOT" and primitive == "product":
             byte_floor = owners * (owners - 1) * (4*128*256 + 9*256**2) / 8 * 8/3
             if request + reply < batch * byte_floor:
@@ -83,6 +86,24 @@ for primitive, backend, owners, batch, workers, version in keys:
     summaries.append(summary)
 components = []
 for r in records:
+    if r["status"] == "completed" and r["primitive"] == "truncpr" and r["backend"] == "MASCOT" and r.get("owner_backend_costs"):
+        detail = [owner["arithmetic-bits"] for owner in r["owner_backend_costs"].values()]
+        units = {cost["Units"] for cost in detail}
+        if len(units) != 1:
+            raise ValueError("owner bit schedules differ")
+        count = units.pop()
+        data = [r["phases"][name] for name in ("triples", "arithmetic-bits")]
+        components.append(dict(source=r["id"], version=r["version"], owners=r["owners"],
+            primitive="arithmetic-bit", batch=count, workers=r["workers"], field_bits=256,
+            mode="measured-component-not-flattened-fit-price", scope=r["scope"],
+            dsi_bytes_per_unit=sum(p["request_bytes"]+p["reply_bytes"] for p in data)/count,
+            client_method_core_seconds_per_unit=sum(p["client_core_seconds"] for p in data)/count,
+            owner_core_seconds_per_unit=sum(x["CoreSeconds"] for x in detail)/count,
+            idle_to_ready_seconds=max(x["WallSeconds"] for x in detail),
+            complete_core_seconds_per_unit=None,raw_component_bytes=None,
+            seed_setup="reused from the input-mask protocol",
+            excludes=["R encoding outside aggregate invocation from component CPU", "component-specific raw payload attribution"],
+            note="includes bit-square triples; not an edaBit price"))
     if r["status"] != "completed" or r["primitive"] != "product" or r["backend"] != "MASCOT":
         continue
     for phase, primitive, count in (("triples", "usable-triple", r["batch"]), ("input-masks", "input-mask", 2)):

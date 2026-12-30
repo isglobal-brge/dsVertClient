@@ -6,6 +6,7 @@ The caller supplies installed-package paths through the environment.
 import json
 import hashlib
 import os
+import platform
 from pathlib import Path
 import resource
 import signal
@@ -30,8 +31,8 @@ if len(command) > 1 and Path(command[0]).name == "Rscript" and Path(command[1]).
     actual_command[1] = str(snapshot.resolve())
 allowed = sorted(os.sched_getaffinity(0))
 workers = int(os.environ.get("DSVERT_P5_WORKERS", "1"))
-if workers not in (1, 2) or workers > max(1, len(allowed) // 2):
-    raise SystemExit("workers exceed the existing half-container/two-worker cap")
+if workers not in (1, 2, 4) or workers > max(1, len(allowed) // 2):
+    raise SystemExit("requested process-tree CPUs exceed the half-container budget")
 affinity = allowed[:workers]
 env = os.environ.copy()
 for name in ("GOMAXPROCS", "OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
@@ -74,6 +75,8 @@ after = resource.getrusage(resource.RUSAGE_CHILDREN)
 if status == "completed" and process.returncode:
     status = "censored-time" if "P5_CENSORED_TIME:" in (root / "run.log").read_text() else "failed"
 result = dict(status=status, exit_code=process.returncode, command=command, affinity=affinity, workers=workers,
+              cpu_scope="whole process tree; each synthetic owner has one Go thread",
+              machine=platform.machine(),kernel=platform.release(),available_cpus=len(allowed),
               nice=10,
               script_sha256=script_sha256,
               wall_seconds=time.monotonic() - start,
