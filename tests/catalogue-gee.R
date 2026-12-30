@@ -10,7 +10,7 @@ d$x2<-.5*d$x1+sqrt(.75)*d$x2;d$y<-1+.5*d$x1-.3*d$x2+u+rnorm(n)
 f<-step1_fixture(list(A=d[c('id','cl','x1')],B=d[sample.int(n),c('id','y','x2')]),root)
 invisible(ds.vert.align('D',id='id',datasources=f$conns))
 for(name in c('bytes','calls','request_bytes','reply_bytes'))f$metrics[[name]]<-0
-errors<-c();start<-proc.time()[3]
+errors<-bounds<-c();start<-proc.time()[3]
 r<-d[order(d$cl),]
 for(corstr in c("independence","exchangeable")) {
   fit<-ds.vert.geeglm(y~x1+x2,data='D',id='cl',corstr=corstr,datasources=f$conns)
@@ -19,8 +19,9 @@ for(corstr in c("independence","exchangeable")) {
   errors[paste0(corstr,"_se")]<-max(abs(fit$se-sqrt(diag(vcov(ref)))))
   errors[paste0(corstr,"_scale")]<-abs(fit$geese$gamma-ref$geese$gamma)/ref$geese$gamma
   if(corstr=="exchangeable")errors["alpha"]<-abs(fit$geese$alpha-ref$geese$alpha)
+  bounds[paste0(corstr,c("_bound_coef","_bound_se"))]<-c(fit$coef.error,fit$se.error)
 }
 elapsed<-proc.time()[3]-start
-result<-data.frame(family="gee-gaussian",n=n,clusters=C,seconds=elapsed,bytes=f$metrics$bytes,calls=f$metrics$calls,t(errors))
+result<-data.frame(family="gee-gaussian",n=n,clusters=C,seconds=elapsed,bytes=f$metrics$bytes,calls=f$metrics$calls,t(errors),t(bounds))
 write.csv(result,file.path(root,'result.csv'),row.names=FALSE);print(result)
 stopifnot(all(errors<=1e-8));f$cleanup();cat('PASS: Gaussian GEE against geepack\n')

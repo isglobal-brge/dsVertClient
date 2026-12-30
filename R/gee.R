@@ -160,7 +160,8 @@
   conns<-.dsvert_datasources(datasources);t<-.vert_gee_terms(formula)
   if(length(conns)<2L)stop("Gaussian GEE needs at least two owners",call.=FALSE)
   if(!is.character(id)||length(id)!=1L)stop("Name the cluster variable with id=",call.=FALSE)
-  traffic<-NULL;add<-function(x)traffic<<-if(is.null(traffic))x else Map(`+`,traffic,x)
+  # Traffic adds by name; a cached Gram reports cached=TRUE and no transfer.
+  traffic<-list();add<-function(x)for(k in names(x))if(is.numeric(x[[k]]))traffic[[k]]<<-(if(is.null(traffic[[k]]))0 else traffic[[k]])+x[[k]]
   # The certificate decides: a failed bound repeats the moments at a finer
   # quantization, up to 64 fractional bits.
   for(fraction in c(52L,58L,64L)) {

@@ -16,7 +16,7 @@ owners<-list(A=c('id','y','count','bin',paste0('x',seq.int(1L,P,by=3L)),'g'),
 f<-step1_fixture(lapply(owners,function(v)d[sample.int(n),v]),root)
 invisible(ds.vert.align('D',id='id',datasources=f$conns))
 for(name in c('bytes','calls','request_bytes','reply_bytes'))f$metrics[[name]]<-0
-tight<-glm.control(epsilon=1e-15,maxit=200);rhs<-paste0('x',seq_len(P));errors<-c();start<-proc.time()[3]
+tight<-glm.control(epsilon=1e-15,maxit=200);rhs<-paste0('x',seq_len(P));errors<-bounds<-c();start<-proc.time()[3]
 checkpoint<- -Inf
 f$metrics$observe<-function(...) {
   now<-proc.time()[3]
@@ -86,6 +86,7 @@ if(family=='gee') {
     errors[paste0(corstr,'_coef')]<-max(abs(coef(fit)-coef(ref)))
     errors[paste0(corstr,'_se')]<-max(abs(fit$se-sqrt(diag(vcov(ref)))))
     if(corstr=='exchangeable')errors['alpha']<-abs(fit$geese$alpha-ref$geese$alpha)
+    bounds[paste0(corstr,c('_bound_coef','_bound_se'))]<-c(fit$coef.error,fit$se.error)
   }
 }
 if(family=='poisson-lasso') {
@@ -117,9 +118,11 @@ if(family=='lmer') {
     errors[paste0(tag,'_coef')]<-max(abs(coef(fit)-lme4::fixef(ref)))
     errors[paste0(tag,'_se')]<-max(abs(fit$se-sqrt(diag(as.matrix(vcov(ref))))))
     errors[paste0(tag,'_loglik')]<-abs(as.numeric(logLik(fit))-as.numeric(logLik(ref)))/max(1,abs(as.numeric(logLik(ref))))
+    bounds[paste0(tag,c('_bound_coef','_bound_se'))]<-c(fit$coef.error,fit$se.error)
   }
 }
 elapsed<-proc.time()[3]-start
-result<-data.frame(family=paste('three',family),n=n,p=p,seconds=elapsed,bytes=f$metrics$bytes,calls=f$metrics$calls,t(errors))
+result<-data.frame(family=paste('three',family),n=n,p=p,seconds=elapsed,bytes=f$metrics$bytes,calls=f$metrics$calls,t(errors),
+  if(length(bounds))t(bounds))
 write.csv(result,file.path(root,'result.csv'),row.names=FALSE);print(result)
 stopifnot(length(errors)>0,all(errors<=1e-8));f$cleanup();cat('PASS: three-owner',family,'against R\n')
