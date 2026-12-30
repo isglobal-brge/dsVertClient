@@ -299,7 +299,9 @@
     })
     digest::digest(factors,algo="sha256")
   }),requested)
-  make_plan<-function(session,keys) {
+  # The admission plan precedes admitted level labels; the propensity design is
+  # bound only into the plan of the admitted model.
+  make_plan<-function(session,keys,final=TRUE) {
     p1<-list(session=session,alignment=prepared[[1]]$alignment,n=prepared[[1]]$n,keys=as.list(keys),
       columns=columns,parameters=p,formula=paste(deparse(recipe$formula),collapse=""),mode=mode)
     if(family=="ordinal")p1$levels<-prepared[[recipe$expressions[[1]]$site]]$expressions$e1$levels
@@ -313,7 +315,7 @@
     if(!is.null(recipe$weight)) {
       w<-recipe$expressions[[recipe$weight]];p1$weight<-list(id=w$id,site=w$site,code=1L,column=1L)
     }
-    if(!is.null(ipw)) {
+    if(!is.null(ipw)&&final) {
       extra_prepared<-prepared
       for(i in seq_along(extra_ids)) {
         site<-extra_recipe$expressions[[i]]$site
@@ -346,7 +348,7 @@
   }
   f<-.vert_start(data,"model",conns)
   on.exit(if(!retained)try(.vert_request(conns,call("vertCloseDS",session=f$session)),silent=TRUE),add=TRUE)
-  plan<-make_plan(f$session,f$keys)
+  plan<-make_plan(f$session,f$keys,final=!joint)
   admission<-if(joint).vert_joint_admission(conns,data,model,plan,prepared) else NULL
   if(joint) {
     prepared<-.vert_model_call(conns,data,model,"admitted")
