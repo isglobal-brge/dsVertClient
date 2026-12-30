@@ -108,7 +108,7 @@
   list(coef=coef,se=(1+1e-6)*max(fit$se)*((1+e)/(1-e)-1),deviance=(1+1e-6)*relative*fit$deviance)
 }
 
-.vert_ipw_gaussian <- function(outcome,data,subset,na.action,conns,ipw) {
+.vert_ipw_gaussian <- function(outcome,data,subset,na.action,conns,ipw,weights=NULL) {
   fraction<-36L;traffic<-list(keys=0,inputs=0,replies=0,relay_legs=0);profiles<-list();value<-NULL
   close<-function(value)if(!is.null(value$model)) {
     try(.vert_model_call(conns,data,value$model,"close"),silent=TRUE)
@@ -116,7 +116,7 @@
   }
   on.exit(close(value),add=TRUE)
   repeat {
-    value<-.vert_protected_moments(outcome,data,conns,subset,fraction,mode="score-gram",retain=TRUE,na.action=na.action,ipw=ipw)
+    value<-.vert_protected_moments(outcome,data,conns,subset,fraction,weights=weights,mode="score-gram",retain=TRUE,na.action=na.action,ipw=ipw)
     profiles<-c(profiles,attr(value$moments,"profiles"))
     traffic<-Map(`+`,traffic,attr(value$moments,"traffic")[names(traffic)])
     terms<-value$recipe$terms;columns<-vapply(value$columns,`[[`,character(1),"name")
@@ -140,7 +140,8 @@
   traffic<-Map(`+`,traffic,logw$traffic[names(traffic)]);profiles<-c(profiles,logw$profiles)
   # The used log-weights differ from the exact ones by at most log(1+e) per row.
   logw_error<-logw$error+m$n*log1p(e)
-  fit$aic<-fit$nobs*(log(2*pi*fit$deviance/fit$nobs)+1)+2*(fit$rank+1)-logw$value
+  # glm's Gaussian AIC subtracts sum(log prior weights): user weights times IPW weights.
+  fit$aic<-fit$nobs*(log(2*pi*fit$deviance/fit$nobs)+1)+2*(fit$rank+1)-logw$value-attr(m,"log_weights")
   deviance_error<-error$deviance+weights$deviance
   aic_error<-fit$nobs*deviance_error/max(fit$deviance-deviance_error,.Machine$double.xmin)+logw_error
   if(!is.finite(aic_error)||aic_error>1e-8*max(1,abs(fit$aic)))
@@ -171,6 +172,12 @@
 #' @param family Outcome family: gaussian, binomial (logit) or poisson (log).
 #' @param estimand "ATE" (1/e and 1/(1-e)), "ATT" (1 and e/(1-e)) or "ATC" ((1-e)/e and 1).
 #' @param stabilize Multiply ATE weights by the treated or control share.
+#' @param weights Optional positive integer weights (one variable at one owner): the
+#'   propensity model is \code{glm(treatment, binomial, weights = weights)} and the
+#'   outcome uses \code{weights * ipw}, as sampling weights in WeightIt.
+#' @param robust Also compute the HC0 sandwich covariance of the weighted outcome
+#'   (Gaussian and Poisson outcomes), as \code{sandwich::sandwich} on the
+#'   weighted glm; \code{vcov(fit, type = "robust")} returns it.
 #' @param subset,na.action Row selection and missing-value action for both models.
 #' @param control Optimizer settings passed to the outcome model.
 #' @param datasources DataSHIELD connections.
@@ -178,7 +185,7 @@
 #'   \code{outcome} fits.
 #' @export
 ds.vert.ipw <- function(outcome,treatment,data=NULL,family=stats::gaussian(),estimand="ATE",
-                        stabilize=FALSE,subset=NULL,na.action=NULL,control=list(),datasources=NULL) {
+                        stabilize=FALSE,weights=NULL,robust=FALSE,subset=NULL,na.action=NULL,control=list(),datasources=NULL) {
   conns<-.dsvert_datasources(datasources);na.action<-.vert_na_action(na.action)
   if(length(conns)!=2L)stop("IPW currently needs two owners",call.=FALSE)
   if(is.character(family))family<-get(family,asNamespace("stats"))()
@@ -187,7 +194,11 @@ ds.vert.ipw <- function(outcome,treatment,data=NULL,family=stats::gaussian(),est
   if(!kind%in%c("gaussian identity","binomial logit","poisson log"))
     stop("The IPW outcome supports gaussian, binomial (logit) and poisson (log) families",call.=FALSE)
   estimand<-match.arg(estimand,c("ATE","ATT","ATC"))
+  if(!is.null(weights)&&(!is.character(weights)||length(weights)!=1L||!nzchar(weights)))
+    stop("Name one weight variable with weights=",call.=FALSE)
   if(!is.logical(stabilize)||length(stabilize)!=1L||is.na(stabilize))stop("stabilize must be TRUE or FALSE",call.=FALSE)
+  if(!is.logical(robust)||length(robust)!=1L||is.na(robust))stop("robust must be TRUE or FALSE",call.=FALSE)
+  if(robust&&kind=="binomial logit")stop("Robust standard errors are available for Gaussian and Poisson outcomes",call.=FALSE)
   if(stabilize&&estimand!="ATE")stop("Stabilized weights are defined here for the ATE",call.=FALSE)
   outcome<-stats::as.formula(outcome);treatment<-stats::as.formula(treatment)
   if(attr(stats::terms(treatment),"response")!=1L)stop("The treatment formula needs the treatment as response",call.=FALSE)
@@ -198,7 +209,7 @@ ds.vert.ipw <- function(outcome,treatment,data=NULL,family=stats::gaussian(),est
   options<-list(precise=TRUE,auxiliary=outcome)
   for(attempt in 1:3) {
     message("Fitting the propensity model.")
-    ps<-.vert_binomial(treatment,data,NULL,subset,NULL,list(certificate_goal=goal),conns,na.action,model_options=options)
+    ps<-.vert_binomial(treatment,data,weights,subset,NULL,list(certificate_goal=goal),conns,na.action,model_options=options)
     ipw<-list(formula=treatment,coefficients=ps$coefficients,estimand=estimand,radius=ps$score.error)
     if(stabilize) {
       s<-ps$response.share
@@ -207,9 +218,9 @@ ds.vert.ipw <- function(outcome,treatment,data=NULL,family=stats::gaussian(),est
     }
     message("Fitting the weighted outcome model.")
     fit<-tryCatch(switch(kind,
-      "gaussian identity"=.vert_ipw_gaussian(outcome,data,subset,na.action,conns,ipw),
-      "binomial logit"=.vert_binomial(outcome,data,NULL,subset,NULL,control,conns,na.action,model_options=list(ipw=ipw,precise=TRUE)),
-      "poisson log"=.vert_poisson(outcome,data,NULL,subset,NULL,control,conns,na.action,model_options=list(ipw=ipw))),
+      "gaussian identity"=.vert_ipw_gaussian(outcome,data,subset,na.action,conns,ipw,weights),
+      "binomial logit"=.vert_binomial(outcome,data,weights,subset,NULL,control,conns,na.action,model_options=list(ipw=ipw,precise=TRUE)),
+      "poisson log"=.vert_poisson(outcome,data,weights,subset,NULL,control,conns,na.action,model_options=list(ipw=ipw))),
       dsvert_ipw_precision=function(e)e)
     if(!inherits(fit,"dsvert_ipw_precision"))break
     if(attempt==3L)stop("The propensity certificate could not support the outcome error bound",call.=FALSE)
@@ -219,14 +230,26 @@ ds.vert.ipw <- function(outcome,treatment,data=NULL,family=stats::gaussian(),est
     message("Refitting the propensity model with a tighter certificate for the outcome weights.")
   }
   if(!identical(fit$revisions,ps$revisions))stop("Model data changed between the propensity and outcome fits; restart the analysis",call.=FALSE)
-  fit$call<-call("glm",formula=outcome,family=call(family$family),weights=quote(ipw))
-  ps$call<-call("glm",formula=treatment,family=quote(binomial))
+  if(robust) {
+    message("Computing the robust (sandwich) covariance of the weighted outcome.")
+    r<-.vert_ipw_meat(fit,ps,ipw,outcome,treatment,data,weights,subset,na.action,conns,kind)
+    fit$robust.covariance<-r$covariance;fit$robust.se<-r$se;fit$robust.meat<-r$meat
+    fit$traffic<-Map(`+`,fit$traffic,r$traffic[names(fit$traffic)])
+    fit$robust.scope<-"HC0 sandwich of the weighted outcome given the weights (propensity estimation not propagated); protected quantization only"
+  }
+  fit$call<-call("glm",formula=outcome,family=call(family$family),weights=if(is.null(weights))quote(ipw) else call("*",as.name(weights),quote(ipw)))
+  ps$call<-if(is.null(weights))call("glm",formula=treatment,family=quote(binomial)) else
+    call("glm",formula=treatment,family=quote(binomial),weights=as.name(weights))
   structure(list(propensity=ps,outcome=fit,estimand=estimand,stabilize=stabilize,
     coefficients=fit$coefficients,call=match.call()),class="dsvert_ipw")
 }
 
 coef.dsvert_ipw <- function(object,...)object$outcome$coefficients
-vcov.dsvert_ipw <- function(object,...)object$outcome$covariance
+vcov.dsvert_ipw <- function(object,type=c("model","robust"),...) {
+  type<-match.arg(type)
+  if(type=="robust"&&is.null(object$outcome$robust.covariance))stop("Fit with robust = TRUE for the sandwich covariance",call.=FALSE)
+  if(type=="robust")object$outcome$robust.covariance else object$outcome$covariance
+}
 nobs.dsvert_ipw <- function(object,...)object$outcome$nobs
 summary.dsvert_ipw <- function(object,...)summary(object$outcome,...)
 print.dsvert_ipw <- function(x,...) {
@@ -235,4 +258,101 @@ print.dsvert_ipw <- function(x,...) {
   print(x$propensity$coefficients,...)
   cat("\nOutcome coefficients:\n");print(stats::coef(summary(x$outcome)),...)
   invisible(x)
+}
+
+# Robust (HC0) covariance of the weighted outcome, as sandwich::sandwich(glm(
+# outcome, weights = w)): bread B = (X'WX)^-1 from the fit and meat
+# M = sum_i w_i^2 r_i^2 x_i x_i'. The meat is the Gram of the columns w r x_j,
+# each a sum of products of one local expression per owner (propensity weight
+# terms at public coefficients, residual parts at the released outcome
+# coefficients), so only that Gram is released; rows stay at their owners.
+.vert_ipw_design_parts <- function(formula,coefficients,schema) {
+  terms<-stats::terms(stats::as.formula(formula));labels<-attr(terms,"term.labels")
+  recipe<-.vert_model_recipe(stats::as.formula(formula),schema)
+  variables<-vapply(as.list(attr(terms,"variables"))[-1L],function(e)paste(deparse(e),collapse=""),character(1))
+  lookup<-function(label){i<-match(label,variables);if(is.na(i))stop("Robust standard errors need main-effect design terms",call.=FALSE);recipe$expressions[[i]]}
+  out<-list();names<-names(coefficients)
+  for(name in names) {
+    if(name=="(Intercept)"){out[[name]]<-list(text="1",site=NA_character_);next}
+    hit<-labels[vapply(labels,function(l)startsWith(name,l),logical(1))]
+    if(!length(hit))stop("Robust standard errors need main-effect design terms",call.=FALSE)
+    label<-hit[which.max(nchar(hit))];e<-lookup(label)
+    text<-if(name==label)paste0("(",e$text,")") else
+      paste0("as.numeric((",e$text,") == ",deparse(substring(name,nchar(label)+1L)),")")
+    out[[name]]<-list(text=text,site=e$site)
+  }
+  offsets<-lapply(recipe$expressions[attr(terms,"offset")],function(e)list(text=paste0("(",e$text,")"),site=e$site))
+  response<-if(attr(terms,"response")==1L)recipe$expressions[[1]] else NULL
+  list(columns=out,offsets=offsets,response=response)
+}
+
+.vert_ipw_predictor_text <- function(parts,coefficients,site,first) {
+  number<-function(v)paste0("(",formatC(v,digits=17,format="g"),")")
+  pieces<-character()
+  for(name in names(coefficients)) {
+    col<-parts$columns[[name]]
+    own<-if(is.na(col$site))first else identical(col$site,site)
+    if(own)pieces<-c(pieces,if(name=="(Intercept)")number(coefficients[[name]]) else paste0(number(coefficients[[name]]),"*",col$text))
+  }
+  for(o in parts$offsets)if(identical(o$site,site))pieces<-c(pieces,o$text)
+  if(length(pieces))paste0("(",paste(pieces,collapse="+"),")") else "0"
+}
+
+.vert_ipw_meat <- function(fit,ps,ipw,outcome,treatment,data,weights,subset,na.action,conns,kind) {
+  model<-paste0("model-",paste(format(openssl::rand_bytes(16)),collapse=""))
+  schema<-.vert_model_call(conns,data,model,"schema");sites<-names(conns)
+  out<-.vert_ipw_design_parts(outcome,fit$coefficients,schema);prop<-.vert_ipw_design_parts(treatment,ps$coefficients,schema)
+  if(is.null(out$response)||is.null(prop$response))stop("Robust standard errors need both responses",call.=FALSE)
+  tsite<-prop$response$site;ysite<-out$response$site;other<-setdiff(sites,tsite)
+  t<-paste0("(",prop$response$text,")");a<-ps$coefficients
+  eta<-setNames(lapply(sites,function(s).vert_ipw_predictor_text(prop,a,s,s==tsite)),sites)
+  share<-ipw$share;number<-function(v)paste0("(",formatC(v,digits=17,format="g"),")")
+  # Weight terms c(T) exp(k eta) as (treatment-owner part, other-owner part).
+  coef<-switch(ipw$estimand,
+    ATE=if(is.null(share))list(`0`="1",`-1`=t,`1`=paste0("(1-",t,")")) else
+      list(`0`=paste0("(",number(share),"*",t,"+",number(1-share),"*(1-",t,"))"),`-1`=paste0(number(share),"*",t),`1`=paste0(number(1-share),"*(1-",t,")")),
+    ATT=list(`0`=t,`1`=paste0("(1-",t,")")),ATC=list(`0`=paste0("(1-",t,")"),`-1`=t))
+  weight_terms<-lapply(names(coef),function(k) {
+    k<-as.integer(k);part<-function(s)if(k==0L)character() else paste0("exp(",if(k<0)"-" else "",eta[[s]],")")
+    setNames(lapply(sites,function(s)c(if(s==tsite)coef[[as.character(k)]],part(s))),sites)
+  })
+  # Residual parts r = y - mu, one local product each.
+  b<-fit$coefficients
+  residual<-if(kind=="gaussian identity") {
+    fitted<-setNames(lapply(sites,function(s).vert_ipw_predictor_text(out,b,s,s==ysite)),sites)
+    parts<-list(list(sign=1,parts=setNames(lapply(sites,function(s)if(s==ysite)paste0("((",out$response$text,")-",fitted[[s]],")") else character()),sites)))
+    o<-setdiff(sites,ysite)
+    if(fitted[[o]]!="0")parts<-c(parts,list(list(sign=-1,parts=setNames(lapply(sites,function(s)if(s==ysite)character() else fitted[[s]]),sites))))
+    parts
+  } else {
+    linear<-setNames(lapply(sites,function(s).vert_ipw_predictor_text(out,b,s,s==ysite)),sites)
+    list(list(sign=1,parts=setNames(lapply(sites,function(s)if(s==ysite)paste0("(",out$response$text,")") else character()),sites)),
+      list(sign=-1,parts=setNames(lapply(sites,function(s)paste0("exp(",linear[[s]],")")),sites)))
+  }
+  # A constant column at an owner without a factor in a product, by a qualified local column.
+  anchor<-setNames(lapply(sites,function(s)schema[[s]]$columns[1]),sites)
+  local<-function(factors,s){factors<-factors[factors!="1"]
+    if(length(factors))paste0("I(",paste(factors,collapse="*"),")") else paste0("one(`",s,"`$`",anchor[[s]],"`)")}
+  labels<-character();signs<-numeric();owner<-character()
+  for(j in names(b)) {
+    col<-out$columns[[j]]
+    for(w in weight_terms)for(r in residual) {
+      factors<-lapply(sites,function(s)c(w[[s]],r$parts[[s]],if(!is.na(col$site)&&col$site==s)col$text))
+      labels<-c(labels,paste(vapply(seq_along(sites),function(i)local(factors[[i]],sites[i]),character(1)),collapse=":"))
+      signs<-c(signs,r$sign);owner<-c(owner,j)
+    }
+  }
+  if(anyDuplicated(labels))stop("Repeated robust meat column",call.=FALSE)
+  formula<-stats::as.formula(paste("~",paste(labels,collapse=" + "),"- 1"),env=baseenv())
+  square<-if(is.null(weights))NULL else paste0("I((",weights,")^2)")
+  moments<-.vert_protected_moments(formula,data,conns,subset,fraction=52L,weights=square,mode="gram",na.action=na.action)
+  m<-moments$moments
+  if(m$n!=fit$nobs)stop("The robust meat used different rows from the outcome fit",call.=FALSE)
+  raw<-m$scatter+m$mass*outer(m$center,m$center)
+  if(nrow(raw)!=length(labels))stop("Unexpected robust meat layout",call.=FALSE)
+  A<-matrix(0,length(labels),length(b));A[cbind(seq_along(labels),match(owner,names(b)))]<-signs
+  meat<-crossprod(A,raw%*%A);dimnames(meat)<-list(names(b),names(b))
+  bread<-if(kind=="gaussian identity")fit$covariance/fit$dispersion else fit$covariance
+  V<-bread%*%meat%*%bread;V<-(V+t(V))/2
+  list(covariance=V,se=sqrt(diag(V)),meat=meat,bread=bread,traffic=attr(m,"traffic"),columns=length(labels))
 }

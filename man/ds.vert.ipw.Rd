@@ -3,8 +3,8 @@
 \title{Inverse-probability-weighted regression}
 \usage{
 ds.vert.ipw(outcome, treatment, data = NULL, family = stats::gaussian(),
-  estimand = "ATE", stabilize = FALSE, subset = NULL, na.action = NULL,
-  control = list(), datasources = NULL)
+  estimand = "ATE", stabilize = FALSE, weights = NULL, robust = FALSE,
+  subset = NULL, na.action = NULL, control = list(), datasources = NULL)
 }
 \arguments{
 \item{outcome}{Outcome model formula or string.}
@@ -13,6 +13,14 @@ ds.vert.ipw(outcome, treatment, data = NULL, family = stats::gaussian(),
 \item{family}{Outcome family: gaussian, binomial (logit) or poisson (log).}
 \item{estimand}{"ATE" (weights 1/e and 1/(1-e)), "ATT" (1 and e/(1-e)) or "ATC" ((1-e)/e and 1).}
 \item{stabilize}{Multiply ATE weights by the treated or control share.}
+\item{weights}{Optional positive integer weights (one variable at one owner): the
+propensity model is \code{glm(treatment, binomial, weights = weights)} and the
+outcome uses \code{weights * ipw}, as sampling weights in WeightIt.}
+\item{robust}{Also compute the HC0 sandwich covariance of a Gaussian or Poisson
+outcome, as \code{sandwich::sandwich} on the weighted glm (the weights taken as
+given). Its meat is the released Gram of the columns \code{w r x_j}, each built
+from one local expression per owner at the public propensity and outcome
+coefficients. \code{vcov(fit, type = "robust")} returns it.}
 \item{subset}{A server expression or named list of local subset expressions, for both models.}
 \item{na.action}{Missing-value action, currently na.omit or na.exclude.}
 \item{control}{Outcome optimizer controls; \code{propensity_goal} sets the initial
