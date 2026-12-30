@@ -175,9 +175,10 @@
 #' @param weights Optional positive integer weights (one variable at one owner): the
 #'   propensity model is \code{glm(treatment, binomial, weights = weights)} and the
 #'   outcome uses \code{weights * ipw}, as sampling weights in WeightIt.
-#' @param robust Also compute the HC0 sandwich covariance of the weighted outcome
-#'   (Gaussian and Poisson outcomes), as \code{sandwich::sandwich} on the
-#'   weighted glm; \code{vcov(fit, type = "robust")} returns it.
+#' @param robust Also compute the HC0 sandwich covariance of the weighted outcome,
+#'   as \code{sandwich::sandwich} on the weighted glm; \code{vcov(fit, type =
+#'   "robust")} returns it. For a binary outcome its standard errors are
+#'   certified within 1e-8 (\code{robust.se.error}).
 #' @param subset,na.action Row selection and missing-value action for both models.
 #' @param control Optimizer settings passed to the outcome model.
 #' @param datasources DataSHIELD connections.
@@ -198,7 +199,6 @@ ds.vert.ipw <- function(outcome,treatment,data=NULL,family=stats::gaussian(),est
     stop("Name one weight variable with weights=",call.=FALSE)
   if(!is.logical(stabilize)||length(stabilize)!=1L||is.na(stabilize))stop("stabilize must be TRUE or FALSE",call.=FALSE)
   if(!is.logical(robust)||length(robust)!=1L||is.na(robust))stop("robust must be TRUE or FALSE",call.=FALSE)
-  if(robust&&kind=="binomial logit")stop("Robust standard errors are available for Gaussian and Poisson outcomes",call.=FALSE)
   if(stabilize&&estimand!="ATE")stop("Stabilized weights are defined here for the ATE",call.=FALSE)
   outcome<-stats::as.formula(outcome);treatment<-stats::as.formula(treatment)
   if(attr(stats::terms(treatment),"response")!=1L)stop("The treatment formula needs the treatment as response",call.=FALSE)
@@ -232,10 +232,15 @@ ds.vert.ipw <- function(outcome,treatment,data=NULL,family=stats::gaussian(),est
   if(!identical(fit$revisions,ps$revisions))stop("Model data changed between the propensity and outcome fits; restart the analysis",call.=FALSE)
   if(robust) {
     message("Computing the robust (sandwich) covariance of the weighted outcome.")
-    r<-.vert_ipw_meat(fit,ps,ipw,outcome,treatment,data,weights,subset,na.action,conns,kind)
-    fit$robust.covariance<-r$covariance;fit$robust.se<-r$se;fit$robust.meat<-r$meat
+    r<-if(kind=="binomial logit").vert_ipw_binomial_meat(fit,outcome,data,weights,subset,na.action,conns,ipw) else
+      .vert_ipw_meat(fit,ps,ipw,outcome,treatment,data,weights,subset,na.action,conns,kind)
+    if(kind=="binomial logit"&&!isTRUE(r$valid))
+      stop("The robust standard errors could not be certified within 1e-8",call.=FALSE)
+    fit$robust.covariance<-r$covariance;fit$robust.se<-r$se;fit$robust.meat<-r$meat;fit$robust.se.error<-r$se.error
     fit$traffic<-Map(`+`,fit$traffic,r$traffic[names(fit$traffic)])
-    fit$robust.scope<-"HC0 sandwich of the weighted outcome given the weights (propensity estimation not propagated); protected quantization only"
+    fit$robust.scope<-if(kind=="binomial logit")
+      "HC0 sandwich of the weighted outcome given the weights (propensity estimation not propagated); quantization, link approximation, coefficient and weight errors bounded" else
+      "HC0 sandwich of the weighted outcome given the weights (propensity estimation not propagated); protected quantization only"
   }
   fit$call<-call("glm",formula=outcome,family=call(family$family),weights=if(is.null(weights))quote(ipw) else call("*",as.name(weights),quote(ipw)))
   ps$call<-if(is.null(weights))call("glm",formula=treatment,family=quote(binomial)) else
@@ -355,4 +360,57 @@ print.dsvert_ipw <- function(x,...) {
   bread<-if(kind=="gaussian identity")fit$covariance/fit$dispersion else fit$covariance
   V<-bread%*%meat%*%bread;V<-(V+t(V))/2
   list(covariance=V,se=sqrt(diag(V)),meat=meat,bread=bread,traffic=attr(m,"traffic"),columns=length(labels))
+}
+
+# HC0 sandwich of a weighted logistic outcome, as sandwich::sandwich on
+# glm(outcome, binomial, weights = w): bread B = (X'W mu(1-mu) X)^-1 (the
+# certified fit's covariance) and meat M = sum_i w_i^2 (y_i - mu_i)^2 x_i x_i'
+# from one protected pass at the outcome coefficients. Bound of the exact
+# B*M*B* (exact weights and coefficients): the meat's quantization and series
+# error, at most (fm + fi) sqrt(S_aa S_bb) with S_aa = sum w^2 x_a^2; the
+# coefficient radius r moves each (y - mu)^2 by at most R r / 2 (R the row
+# bound); exact weights scale each row by (1 + d)^2, |d| <= e (Loewner order);
+# the bread is the certified inverse within its covariance bound.
+.vert_ipw_robust_bound <- function(bread,bread_error,meat,meat_error,squares,radius,row_bound,weight_error) {
+  two<-function(x)norm(as.matrix(x),"2");eps<-.Machine$double.eps;p<-nrow(meat)
+  if(any(!is.finite(c(bread_error,radius,row_bound,weight_error,meat_error,squares)))||weight_error>=1)
+    return(list(covariance=bread%*%meat%*%bread,error=Inf,se=Inf))
+  # Symmetric matrices: the 2-norm is below the infinity norm.
+  d1<-max(rowSums(meat_error));d2<-row_bound*radius/2*sum(squares)
+  d3<-(2*weight_error+weight_error^2)*(two(meat)+d1+d2)
+  dM<-d1+d2+d3;nM<-two(meat);nB<-two(bread)
+  dV<-nB^2*dM+2*bread_error*(nM+dM)*nB+bread_error^2*(nM+dM)+4*p*eps*nB^2*nM
+  V<-bread%*%meat%*%bread;V<-(V+t(V))/2;v<-diag(V)
+  se<-max(ifelse(v>dV,dV/(sqrt(v)+sqrt(pmax(0,v-dV))),sqrt(dV)))
+  list(covariance=V,error=dV,se=se)
+}
+
+.vert_ipw_binomial_meat <- function(fit,outcome,data,weights,subset,na.action,conns,ipw,goal=1e-8) {
+  base<-.vert_protected_moments(outcome,data,conns,subset,fit$fraction,family="binomial",weights=weights,
+    mode="score-gram",retain=TRUE,na.action=na.action,ipw=ipw,precise=TRUE)
+  on.exit(try(.vert_model_call(conns,data,base$model,"close"),silent=TRUE),add=TRUE)
+  on.exit(try(.vert_request(conns,call("vertCloseDS",session=base$plan$session)),silent=TRUE),add=TRUE)
+  if(!identical(lapply(base$prepared,`[[`,"revision"),fit$revisions))stop("Model data changed during the robust pass; restart the analysis",call.=FALSE)
+  beta<-unname(fit$coefficients);p<-length(beta)
+  bands<-.vert_model_call(conns,data,base$model,"bands",list(coefficients=as.list(beta)))
+  radius<-vapply(bands,`[[`,numeric(1),"radius");predictor_error<-sum(vapply(bands,`[[`,numeric(1),"predictor_error"))
+  row_bound<-max(fit$row.bound,sqrt(sum(vapply(bands,`[[`,numeric(1),"design_radius")^2)))
+  tolerance<-1e-14
+  series<-.vert_model_call(conns[1],data,base$model,"series",list(coefficients=as.list(beta),kind="meat",
+    radius=as.list(radius),tolerance=tolerance))[[1]]$series
+  z<-.vert_score_pass(base,beta,"meat",data,conns,fit$fraction,list(radius=as.list(radius),tolerance=tolerance,series=series))
+  # The owners' predictors are off by at most predictor_error in t; mu and
+  # mu(1-mu) change by at most a quarter of that.
+  fe<-sum(z$function_error[c("mean","information")])+.5*predictor_error
+  pairs<-unlist(lapply(seq_len(p),function(i)lapply(seq_len(i),function(j)c(i,j))),recursive=FALSE);np<-length(pairs)
+  if(length(z$value)!=np+p)stop("Unexpected robust meat layout",call.=FALSE)
+  meat<-error<-matrix(0,p,p,dimnames=list(names(fit$coefficients),names(fit$coefficients)))
+  squares<-z$value[np+seq_len(p)]+z$error[np+seq_len(p)]
+  for(k in seq_along(pairs)) {
+    ij<-pairs[[k]];meat[ij[1],ij[2]]<-meat[ij[2],ij[1]]<-z$value[k]
+    error[ij[1],ij[2]]<-error[ij[2],ij[1]]<-z$error[k]+fe*sqrt(squares[ij[1]]*squares[ij[2]])
+  }
+  bound<-.vert_ipw_robust_bound(fit$covariance,fit$covariance.error,meat,error,squares,fit$score.error,row_bound,fit$weight.error)
+  list(covariance=bound$covariance,se=sqrt(diag(bound$covariance)),se.error=bound$se,meat=meat,traffic=z$traffic,
+    valid=isTRUE(is.finite(bound$se)&&bound$se<=goal))
 }

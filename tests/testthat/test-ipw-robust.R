@@ -29,3 +29,39 @@ test_that("the IPW sandwich meat columns reproduce R's HC0 for every estimand", 
     expect_equal(unname(r$covariance),unname(hc0),tolerance=1e-10,info=paste(family,estimand,weighted))
   }
 })
+
+test_that("the logistic IPW sandwich reproduces HC0 within its certified bound", {
+  set.seed(813);n<-400L
+  d<-data.frame(x1=rnorm(n),x2=rnorm(n),sw=sample(1:3,n,TRUE))
+  d$t<-rbinom(n,1,plogis(-.2+.5*d$x1-.4*d$x2));d$y<-rbinom(n,1,plogis(-.3+.6*d$t+.4*d$x1-.3*d$x2))
+  tight<-glm.control(epsilon=1e-15,maxit=100)
+  for(weighted in c(FALSE,TRUE)) {
+    sw<-if(weighted)d$sw else rep(1,n)
+    ps<-glm(t~x1+x2,binomial,d,weights=sw,control=tight);e<-fitted(ps);w<-ifelse(d$t==1,1/e,1/(1-e))*sw
+    ref<-suppressWarnings(glm(y~t+x1+x2,binomial,d,weights=w,control=tight))
+    x<-model.matrix(ref);mu<-fitted(ref)
+    # sandwich::sandwich(ref): bread (X'W mu(1-mu) X)^-1, estfun w (y - mu) x.
+    bread<-solve(crossprod(x*sqrt(w*mu*(1-mu))));meat<-crossprod(x*(w*(d$y-mu)));hc0<-bread%*%meat%*%bread
+    fit<-list(coefficients=coef(ref),covariance=bread,covariance.error=1e-12,score.error=1e-12,weight.error=1e-13,
+      row.bound=sqrt(max(rowSums(x^2))),fraction=56L,revisions=list(A="r",B="r"))
+    value<-c(unlist(lapply(seq_len(ncol(x)),function(i)meat[i,seq_len(i)])),colSums(w^2*x^2))
+    testthat::local_mocked_bindings(
+      .vert_protected_moments=function(...)list(model="m",plan=list(session="s"),prepared=list(A=list(revision="r"),B=list(revision="r"))),
+      .vert_model_call=function(conns,data,model,action,request=list(),...) {
+        if(action=="bands")return(list(A=list(radius=4,predictor_error=1e-15,design_radius=2),B=list(radius=4,predictor_error=1e-15,design_radius=2)))
+        if(action=="series")return(list(A=list(series=list(mean=list(),information=list()))))
+        list()
+      },.vert_request=function(...)list(),
+      .vert_score_pass=function(base,coefficients,kind,data,conns,fraction,approximation)
+        list(value=value,error=rep(1e-12,length(value)),function_error=c(mean=1e-13,information=1e-13),traffic=list(keys=0)),
+      .package="dsVertClient")
+    r<-.vert_ipw_binomial_meat(fit,y~t+x1+x2,"D",if(weighted)"sw",NULL,"na.omit",list(A="a",B="b"),list(estimand="ATE"))
+    expect_equal(unname(r$covariance),unname(hc0),tolerance=1e-10)
+    expect_true(r$valid);expect_lt(r$se.error,1e-8)
+    expect_lte(max(abs(r$se-sqrt(diag(hc0)))),r$se.error)
+    expect_false(.vert_ipw_binomial_meat(fit,y~t+x1+x2,"D",if(weighted)"sw",NULL,"na.omit",list(A="a",B="b"),
+      list(estimand="ATE"),goal=r$se.error/2)$valid)
+    fit$weight.error<-1e-6
+    expect_false(.vert_ipw_binomial_meat(fit,y~t+x1+x2,"D",if(weighted)"sw",NULL,"na.omit",list(A="a",B="b"),list(estimand="ATE"))$valid)
+  }
+})

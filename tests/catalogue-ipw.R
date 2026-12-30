@@ -28,7 +28,7 @@ invisible(ds.vert.align('D',id='id',datasources=f$conns))
 for(name in c('bytes','calls','request_bytes','reply_bytes'))f$metrics[[name]]<-0
 stabilize<-estimand=='stabilized';target<-if(stabilize)'ATE' else estimand
 start<-proc.time()[3]
-robust<-family!='binomial'
+robust<-TRUE
 fit<-ds.vert.ipw(outcome,treatment,'D',family=family,estimand=target,stabilize=stabilize,weights=weights,robust=robust,subset=subset,datasources=f$conns)
 elapsed<-proc.time()[3]-start
 variables<-unique(c(all.vars(outcome),all.vars(treatment)))
@@ -50,7 +50,8 @@ exact_se<-function(g) {
 }
 # HC0 sandwich of the weighted glm at its returned coefficients (sandwich::sandwich).
 hc0<-function(g) {
-  x<-model.matrix(g);w<-g$prior.weights;mu<-fitted(g);v<-if(g$family$family=='poisson')mu else 1
+  x<-model.matrix(g);w<-g$prior.weights;mu<-fitted(g)
+  v<-switch(g$family$family,poisson=mu,binomial=mu*(1-mu),1)
   bread<-solve(crossprod(x*sqrt(w*v)));meat<-crossprod(x*(w*(g$y-mu)));sqrt(diag(bread%*%meat%*%bread))
 }
 errors<-c(propensity_coef=max(abs(coef(fit$propensity)-coef(ps))),propensity_se=max(abs(fit$propensity$se-exact_se(ps))),
@@ -62,7 +63,8 @@ errors<-c(propensity_coef=max(abs(coef(fit$propensity)-coef(ps))),propensity_se=
   robust_se=if(robust)max(abs(o$robust.se-hc0(ref))/hc0(ref)) else 0)
 result<-data.frame(family=family,variant=variant,estimand=estimand,n=n,p=p,rows=o$nobs,seconds=elapsed,bytes=f$metrics$bytes,
   calls=f$metrics$calls,t(errors),stored_R_se=max(abs(o$se-sqrt(diag(vcov(ref))))),bound_coef=o$score.error,bound_se=o$se.error,
-  weight_error=o$weight.error)
+  weight_error=o$weight.error,bound_robust_se=if(is.null(o$robust.se.error))NA_real_ else o$robust.se.error,
+  robust_se_absolute=if(robust)max(abs(o$robust.se-hc0(ref))) else 0)
 write.csv(result,file.path(root,'result.csv'),row.names=FALSE)
 saveRDS(list(fit=fit,reference=ref,propensity=ps),file.path(root,'fit.rds'));print(result)
 stopifnot(all(errors<=1e-8),family!='binomial'||is.na(o$aic));f$cleanup();cat('PASS: IPW R comparison\n')
