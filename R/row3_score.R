@@ -18,6 +18,33 @@
   for(s in sites)if(!identical(prepared[[s]]$groups,groups)||!identical(prepared[[s]]$branches,branches)||
       !identical(prepared[[s]]$combos,combos)||prepared[[s]]$inputs!=prepared[[A]]$inputs)
     stop("Owners received different protected-row graphs",call.=FALSE)
+  quantization<-function(g,bits) {
+    indices<-unlist(g$outputs);co<-combos[[g$combo]];members<-unlist(co$branches)
+    bscale<-prepared[[B]]$branch_scales[[members[1]]]
+    scale<-prepared[[C]]$input_scale*bscale*prepared[[A]]$combo_scales[[g$combo]]*unlist(prepared[[g$owner]]$output_scales)[indices]
+    if(any(!is.finite(scale)|scale<=0))stop("Protected-row reconstruction exceeds numerical range",call.=FALSE)
+    term<-0;count<-0L;u<-2^(-bits-1L)
+    nodes<-!is.null(prepared[[A]]$combo_node_bands)&&!is.null(prepared[[B]]$branch_node_bands)
+    for(j in seq_along(members)) {
+      br<-branches[[members[j]]];aC<-unlist(prepared[[C]]$input_bands[unlist(br$inputs)])
+      aA<-if(nodes)unlist(prepared[[A]]$combo_node_bands[[g$combo]][[j]]) else unlist(prepared[[A]]$combo_bands[[g$combo]])[j]
+      aB<-if(nodes)unlist(prepared[[B]]$branch_node_bands[[members[j]]]) else unlist(prepared[[B]]$branch_bands[[members[j]]])
+      if((nodes&&length(aA)!=prepared[[A]]$positions)||length(aB)!=length(aC)*length(aA)||any(!is.finite(c(aA,aB,aC))|c(aA,aB,aC)<0|c(aA,aB,aC)>1))
+        stop("Invalid protected-factor magnitude bands",call.=FALSE)
+      term<-term+sum(.vert_row3_product_error(rep(aA,each=length(aC)),aB,rep(aC,length(aA)),u))
+      count<-count+length(aB)
+    }
+    slots<-base$plan$n*if(nodes)1 else prepared[[A]]$positions
+    list(scale=scale,error=slots*term*(1+64*.Machine$double.eps*max(1,count))*scale)
+  }
+  target<-approximation$quantization_target
+  if(!is.null(target)) {
+    if(length(target)!=1L||!is.finite(target)||target<=0)stop("Invalid information quantization target",call.=FALSE)
+    while(max(unlist(lapply(groups,function(g)quantization(g,fraction)$error)))>target) {
+      fraction<-fraction+1L
+      if(fraction>1024L)stop("Information precision exceeds numerical range",call.=FALSE)
+    }
+  }
   metrics<-list(keys=0,inputs=0,replies=0,relay_legs=0);profiles<-list()
   keys<-base$plan$keys;keysites<-setNames(sites,unlist(keys))
   invoke<-function(site,action,request=list(),number=0L) {
@@ -83,29 +110,11 @@
       for(s in sites)invoke(s,"next")
     }
   }
-  values<-errors<-numeric();u<-2^(-fraction-1L)
+  values<-errors<-numeric()
   for(g in groups) {
-    value<-check(g$owner);indices<-unlist(g$outputs);co<-combos[[g$combo]];members<-unlist(co$branches)
-    bscale<-prepared[[B]]$branch_scales[[members[1]]]
-    scale<-prepared[[C]]$input_scale*bscale*prepared[[A]]$combo_scales[[g$combo]]*unlist(prepared[[g$owner]]$output_scales)[indices]
-    if(any(!is.finite(scale)|scale<=0))stop("Protected-row reconstruction exceeds numerical range",call.=FALSE)
-    term<-0;count<-0L
-    nodes<-!is.null(prepared[[A]]$combo_node_bands)&&!is.null(prepared[[B]]$branch_node_bands)
-    for(j in seq_along(members)) {
-      br<-branches[[members[j]]];aC<-unlist(prepared[[C]]$input_bands[[unlist(br$inputs)]])
-      aA<-if(nodes)unlist(prepared[[A]]$combo_node_bands[[g$combo]][[j]]) else unlist(prepared[[A]]$combo_bands[[g$combo]])[j]
-      aB<-if(nodes)unlist(prepared[[B]]$branch_node_bands[[members[j]]]) else unlist(prepared[[B]]$branch_bands[[members[j]]])
-      if((nodes&&length(aA)!=prepared[[A]]$positions)||length(aB)!=length(aC)*length(aA)||any(!is.finite(c(aA,aB,aC))|c(aA,aB,aC)<0|c(aA,aB,aC)>1))
-        stop("Invalid protected-factor magnitude bands",call.=FALSE)
-      term<-term+sum(.vert_row3_product_error(rep(aA,each=length(aC)),aB,rep(aC,length(aA)),u))
-      count<-count+length(aB)
-    }
-    # Each node/inner-term slot is counted once. Old servers supply group
-    # maxima, which still need the conservative position multiplier.
-    slots<-base$plan$n*if(nodes)1 else prepared[[A]]$positions
-    term<-term*(1+64*.Machine$double.eps*max(1,count))
-    values[as.character(indices)]<-value*scale
-    errors[as.character(indices)]<-slots*term*scale+32*.Machine$double.eps*abs(value*scale)
+    value<-check(g$owner);indices<-unlist(g$outputs);q<-quantization(g,fraction)
+    values[as.character(indices)]<-value*q$scale
+    errors[as.character(indices)]<-q$error+32*.Machine$double.eps*abs(value*q$scale)
   }
   # Per-row error of the evaluated separable functions: certified approximation
   # plus local Clenshaw rounding of the three role factors.
