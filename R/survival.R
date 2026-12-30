@@ -20,7 +20,6 @@
   conns<-.dsvert_datasources(datasources);parsed<-.vert_surv_formula(formula)
   if(!link%in%c("logit","cloglog"))stop("Use the logit or complementary log-log link",call.=FALSE)
   cloglog<-link=="cloglog"
-  if(cloglog&&length(conns)!=2L)stop("The complementary log-log link needs two owners for now",call.=FALSE)
   if(!length(conns)%in%2:3)stop("Discrete-time survival needs two or three owners",call.=FALSE)
   if(!is.numeric(breaks)||!length(breaks)||any(!is.finite(breaks))||any(breaks<=0)||any(diff(breaks)<=0))
     stop("Supply positive increasing breaks, as the cut points of survival::survSplit",call.=FALSE)
@@ -363,7 +362,7 @@
 #' @param control Optimizer controls, including maxit.
 #' @param datasources DataSHIELD connections (two or three owners).
 #' @param link \code{"logit"} (default) or \code{"cloglog"}, the complementary
-#'   log-log link of \code{binomial(link = "cloglog")} (two owners).
+#'   log-log link of \code{binomial(link = "cloglog")}.
 #' @export
 ds.vert.survglm <- function(formula,data=NULL,breaks,weights=NULL,subset=NULL,na.action=NULL,
                             offset=NULL,control=list(),datasources=NULL,link=c("logit","cloglog")) {
