@@ -55,10 +55,12 @@
     converged=stopped())
 }
 
-.vert_poisson <- function(formula,data,weights,subset,offset,control,datasources,na.action="na.omit") {
+.vert_poisson <- function(formula,data,weights,subset,offset,control,datasources,na.action="na.omit",model_options=list()) {
   terms<-stats::terms(stats::as.formula(formula))
-  conns<-.dsvert_datasources(datasources)
-  base<-.vert_protected_moments(formula,data,conns,subset,fraction=40L,family="poisson",weights=weights,offset=offset,mode="score-base",retain=TRUE,na.action=na.action)
+  conns<-.dsvert_datasources(datasources);ipw<-model_options$ipw
+  prepare<-function(fraction)do.call(.vert_protected_moments,c(list(formula=formula,data=data,datasources=conns,subset=subset,
+    fraction=fraction,family="poisson",weights=weights,offset=offset,mode="score-base",retain=TRUE,na.action=na.action),model_options))
+  base<-prepare(40L);weight_error<-.vert_ipw_error(base$moments,ipw)
   on.exit(try(.vert_model_call(conns,data,base$model,"close"),silent=TRUE),add=TRUE)
   on.exit(try(.vert_request(conns,call("vertCloseDS",session=base$plan$session)),silent=TRUE),add=TRUE)
   columns<-vapply(base$columns,`[[`,character(1),"name")
@@ -95,6 +97,14 @@
   maxit<-if(is.null(control$maxit))100L else control$maxit
   pairs<-unlist(lapply(seq_along(design),function(i)lapply(seq_len(i),function(j)c(i,j))),recursive=FALSE)
   iterations_total<-trials_total<-information_passes<-0L
+  row_bound<-NULL
+  if(!is.null(ipw)) {
+    # Propensity weights may lie below one: bound design rows locally.
+    norms<-vapply(.vert_model_call(conns,data,base$model,"bands",list(design=TRUE,coefficients=as.list(unname(start)))),
+      `[[`,numeric(1),"design_radius")
+    if(any(!is.finite(norms)|norms<0))stop("Invalid local design norm bands",call.=FALSE)
+    row_bound<-sqrt(sum(norms^2))
+  }
   repeat {
     opt<-.vert_bfgs(evaluate,start,scale,tolerance=epsilon,maxit=maxit,
       curvature=if(m$center[response]>0)m$center[response] else 1)
@@ -107,20 +117,27 @@
     h<-matrix(0,length(design),length(design),dimnames=list(names(design),names(design)))
     for(k in seq_along(pairs)){ij<-pairs[[k]];h[ij[1],ij[2]]<-h[ij[2],ij[1]]<-info$value[k]}
     inverse<-.vert_inverse(h)
+    # sum(w*|y-mu|*||x||) <= row_bound*(sum(w*y)+sum(w*mu)).
+    residual_mass<-if(weight_error>0)row_bound*(m$mass*m$center[response]+opt$evaluation$mu+opt$evaluation$error[1]+
+      if(is.null(attr(m,"raw.error")))0 else attr(m,"raw.error")$first[response]) else 0
     certificate<-.vert_glm_certificate(m,h,inverse,opt$evaluation$gradient,opt$evaluation$error[-1],
-      info$error,response,predictors,intercept)
+      info$error,response,predictors,intercept,row_bound,weight_error=weight_error,residual_mass=unname(residual_mass))
+    if(!certificate$valid&&weight_error>0) {
+      plain<-.vert_glm_certificate(m,h,inverse,opt$evaluation$gradient,opt$evaluation$error[-1],
+        info$error,response,predictors,intercept,row_bound)
+      if(plain$valid).vert_ipw_precision(.vert_ipw_factor(certificate,plain,1e-8))
+    }
     deviance<-2*(constants[1]-sum(opt$coefficients*xy)-m$mass*m$center[response]+opt$evaluation$mu)
     raw_error<-attr(m,"raw.error")
     response_error<-if(is.null(raw_error))0 else raw_error$first[response]
     constant_error<-sum(constant_totals$error[c(1,3:constant_end)])
     deviance_error<-2*(constant_error+sum(abs(opt$coefficients)*certificate$xy)+response_error+
-      opt$evaluation$error[1]+certificate$score*certificate$coef)
+      opt$evaluation$error[1]+certificate$score*certificate$coef)+weight_error/(1-weight_error)*abs(deviance)
     if(certificate$valid&&deviance_error<=1e-8*max(1,abs(deviance)))break
     fraction<-fraction+4L;epsilon<-epsilon/4;start<-opt$coefficients
     message("Increasing Poisson accumulation precision to meet the inference error budget.")
     old<-base
-    base<-.vert_protected_moments(formula,data,conns,subset,fraction= fraction,family="poisson",weights=weights,
-      offset=offset,mode="score-base",retain=TRUE,na.action=na.action)
+    base<-prepare(fraction);weight_error<-.vert_ipw_error(base$moments,ipw)
     .vert_model_call(conns,data,old$model,"close")
     .vert_request(conns,call("vertCloseDS",session=old$plan$session))
     if(!identical(lapply(base$prepared,`[[`,"revision"),lapply(old$prepared,`[[`,"revision"))||
@@ -141,5 +158,6 @@
     aic=2*(opt$evaluation$value+constants[2])+2*length(design),df.null=m$n-as.integer(intercept),
     score.error=certificate$coef,se.error=certificate$se,deviance.error=deviance_error,
     error.scope="Protected quantization and optimizer residual; local floating point is not fully certified",stage=attr(m,"stage"))
+  if(!is.null(ipw)){fit$revisions<-lapply(base$prepared,`[[`,"revision");fit$weight.error<-weight_error}
   class(fit)<-c("dsvert_glm","glm","lm");fit
 }

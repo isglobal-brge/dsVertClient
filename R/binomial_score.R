@@ -1,7 +1,10 @@
-.vert_binomial <- function(formula,data,weights,subset,offset,control,datasources,na.action="na.omit") {
+.vert_binomial <- function(formula,data,weights,subset,offset,control,datasources,na.action="na.omit",model_options=list()) {
   conns<-.dsvert_datasources(datasources)
-  base<-.vert_protected_moments(formula,data,conns,subset,fraction=40L,family="binomial",
-    weights=weights,offset=offset,mode="score-gram",retain=TRUE,na.action=na.action)
+  prepare<-function(fraction)do.call(.vert_protected_moments,c(list(formula=formula,data=data,datasources=conns,
+    subset=subset,fraction=fraction,family="binomial",weights=weights,offset=offset,mode="score-gram",retain=TRUE,na.action=na.action),model_options))
+  precise<-isTRUE(model_options$precise);ipw<-model_options$ipw
+  fraction<-if(precise)56L else 40L
+  base<-prepare(fraction);weight_error<-.vert_ipw_error(base$moments,ipw)
   on.exit(try(.vert_model_call(conns,data,base$model,"close"),silent=TRUE),add=TRUE)
   on.exit(try(.vert_request(conns,call("vertCloseDS",session=base$plan$session)),silent=TRUE),add=TRUE)
   terms<-base$recipe$terms;intercept<-attr(terms,"intercept")==1L
@@ -11,29 +14,37 @@
   if(intercept)xy<-c("(Intercept)"=unname(m$mass*m$center[response]),xy)
   scale<-setNames(vapply(design,function(name)if(name=="(Intercept)")m$mass else
     m$scatter[name,name]+m$mass*m$center[name]^2,numeric(1)),design)
-  traffic<-attr(m,"traffic");fraction<-40L;tolerance<-1e-12;evaluations<-0L;row_bound<-NULL
+  traffic<-attr(m,"traffic");tolerance<-if(precise)1e-14 else 1e-12;evaluations<-0L;row_bound<-NULL
   # A starting proposal only: standard errors usually scale as n^(-1/2),
   # while the matrix error bound grows with dimension. The certificate below
   # independently decides whether this proposal is sufficient.
   information_tolerance<-min(1e-8,1e-9*sqrt(m$n/1000)*20/length(design))
   gram_bound<-.vert_design_gram_bound(m,base$columns,intercept)
   if(!is.null(gram_bound))information_tolerance<-min(1e-7,1e-8*sqrt(m$n/1000))
+  if(precise)information_tolerance<-tolerance
   score_budget<-1e-6
   profiles<-list(attr(base$moments,"profiles"))
   series<-function(beta,kind) {
     bands<-.vert_model_call(conns,data,base$model,"bands",list(coefficients=as.list(beta)))
     norms<-vapply(bands,`[[`,numeric(1),"design_radius")
     if(any(!is.finite(norms)|norms<0))stop("Invalid local design norm bands",call.=FALSE)
-    row_bound<<-if(any(norms>0))max(norms)*2^ceiling(log2(sum(norms>0))/2) else 0
+    # Weighted (IPW) outcomes receive row-norm bands; ||x||^2 sums over owners.
+    row_bound<<-if(!is.null(ipw))sqrt(sum(norms^2)) else if(any(norms>0))max(norms)*2^ceiling(log2(sum(norms>0))/2) else 0
     radius<-vapply(bands,`[[`,numeric(1),"radius")
     budget<-if(kind=="information")information_tolerance else max(tolerance,score_budget)
     args<-list(coefficients=as.list(beta),kind=kind,radius=as.list(radius),tolerance=budget)
     result<-.vert_model_call(conns[1],data,base$model,"series",args)[[1]]
-    list(radius=as.list(radius),tolerance=budget,series=result$series)
+    list(radius=as.list(radius),tolerance=budget,series=result$series,
+      predictor_error=if(precise)sum(vapply(bands,`[[`,numeric(1),"predictor_error")) else 0)
   }
   run<-function(beta,kind) {
     approximation<-series(beta,kind)
     z<-.vert_score_pass(base,beta,kind,data,conns,fraction,approximation)
+    if(precise) {
+      derivatives<-ifelse(names(z$function_error)=="softplus",1,.25)
+      z$function_error<-z$function_error+derivatives*approximation$predictor_error
+      z$function_rounding<-z$function_rounding+derivatives*approximation$predictor_error
+    }
     traffic<<-Map(`+`,traffic,z$traffic);profiles[[length(profiles)+1L]]<<-z$profiles
     z$radius<-sum(unlist(approximation$radius));z
   }
@@ -93,7 +104,8 @@
   }
   pairs<-unlist(lapply(seq_along(design),function(i)lapply(seq_len(i),function(j)c(i,j))),recursive=FALSE)
   iterations_total<-trials_total<-information_passes<-0L
-  coefficient_goal<-2e-9
+  certificate_goal<-if(is.null(control$certificate_goal))1e-8 else control$certificate_goal
+  coefficient_goal<-min(2e-9,certificate_goal/16);best<-Inf;increases<-0L
   initial<-NULL
   if(!length(offsets)&&is.null(attr(m,"raw.error"))) {
     mean<-if(intercept)m$center[response] else .5
@@ -129,10 +141,15 @@
       h<-matrix(0,length(design),length(design),dimnames=list(design,design))
       for(k in seq_along(pairs)){ij<-pairs[[k]];h[ij[1],ij[2]]<-h[ij[2],ij[1]]<-info$value[k]}
       inverse<-.vert_inverse(h)
-      certify<-function(function_error) {
+      certify<-function(function_error,weights=weight_error) {
         norm<-if(is.null(gram_bound))NULL else length(design)*max(info$error)+gram_bound*function_error
-        .vert_glm_certificate(m,h,inverse,opt$evaluation$gradient,opt$evaluation$error[-1],
-          info$error+information_scale*function_error,response,predictors,intercept,row_bound,norm)
+        # |y-mu|<=1 for a binary response, so by Cauchy-Schwarz
+        # sum(w*|y-mu|*||x||) <= sqrt(sum(w)*sum(w*||x||^2)).
+        z<-.vert_glm_certificate(m,h,inverse,opt$evaluation$gradient,opt$evaluation$error[-1],
+          info$error+information_scale*function_error,response,predictors,intercept,row_bound,norm,
+          weight_error=weights,residual_mass=if(weights>0)(1+1e-6)*sqrt(m$mass*sum(scale)) else 0,
+          weight_score=if(weights>0).vert_ipw_score_shift(m,ipw,(1+1e-6)*sum(scale),weights))
+        z$hard<-z$valid;z$valid<-z$valid&&z$coef<=certificate_goal;z
       }
       certificate<-certify(info$function_error["information"])
       # This counterfactual is only a refinement decision. Only the complete
@@ -140,6 +157,12 @@
       if(certificate$valid||!certify(info$function_rounding["information"])$valid)break
       information_tolerance<-information_tolerance/16
       message("Refining the logistic information approximation to meet the inference error budget.")
+    }
+    # When only the propagated propensity error blocks the certificate, more
+    # outcome precision cannot help: ask for a tighter propensity fit.
+    if(!certificate$valid&&weight_error>0) {
+      plain<-certify(info$function_error["information"],0)
+      if(plain$valid).vert_ipw_precision(.vert_ipw_factor(certificate,plain,certificate_goal))
     }
     if(!certificate$valid&&
        sqrt(sum(opt$evaluation$gradient^2))>4*sqrt(sum(opt$evaluation$error[-1]^2))) {
@@ -152,13 +175,18 @@
     objective_error<-objective$error[1]+m$mass*objective$function_error["softplus"]
     deviance<-2*(objective$value[1]-sum(opt$coefficients*xy)-yoffset)
     deviance_error<-2*(objective_error+sum(abs(opt$coefficients)*certificate$xy)+
-      yoffset_error+certificate$score*certificate$coef)
+      yoffset_error+certificate$score*certificate$coef)+weight_error/(1-weight_error)*abs(deviance)
     if(certificate$valid&&deviance_error<=1e-8*max(1,abs(deviance)))break
+    # A tighter optional goal (as for a propensity score) is a target: when more
+    # precision stops reducing the radius, the 1e-8 certificate still decides.
+    if(certificate_goal<1e-8&&isTRUE(certificate$hard)&&deviance_error<=1e-8*max(1,abs(deviance))&&
+       certificate$coef>=.5*best){message("Accepting the smallest certified logistic radius reachable here.");break}
+    best<-min(best,certificate$coef);increases<-increases+1L
+    if(increases>8L)stop("The logistic numerical certificate needs tighter local arithmetic",call.=FALSE)
     fraction<-fraction+4L;tolerance<-tolerance/16;epsilon<-epsilon/4;start<-opt$coefficients
     message("Increasing logistic approximation and accumulation precision to meet the inference error budget.")
     old<-base
-    base<-.vert_protected_moments(formula,data,conns,subset,fraction=fraction,family="binomial",
-      weights=weights,offset=offset,mode="score-gram",retain=TRUE,na.action=na.action)
+    base<-prepare(fraction);weight_error<-.vert_ipw_error(base$moments,ipw)
     .vert_model_call(conns,data,old$model,"close")
     .vert_request(conns,call("vertCloseDS",session=old$plan$session))
     if(!identical(lapply(base$prepared,`[[`,"revision"),lapply(old$prepared,`[[`,"revision"))||
@@ -176,5 +204,12 @@
     score.error=certificate$coef,se.error=certificate$se,deviance.error=deviance_error,
     error.scope="Analytic link approximation, protected quantization and optimizer residual; local moment arithmetic is not fully certified",
     stage=attr(m,"stage"))
+  if(precise)fit$revisions<-lapply(base$prepared,`[[`,"revision")
+  if(precise)fit$response.share<-.vert_response_share(m,response)
+  if(!is.null(ipw)) {
+    fit$revisions<-lapply(base$prepared,`[[`,"revision");fit$weight.error<-weight_error
+    fit$aic<-NA_real_
+    fit$aic.reason<-"R rounds non-integer binomial weights in its AIC; that rounding of protected weights is not computed"
+  }
   class(fit)<-c("dsvert_glm","glm","lm");fit
 }

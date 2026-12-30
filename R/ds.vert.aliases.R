@@ -12,7 +12,6 @@
 #' @param var1,var2 Column selections for bivariate routes.
 #' @param cluster_col Grouping column for the mixed-model routes.
 #' @param precision,method Precision preset and estimator selector.
-#' @param outcome_formula,propensity_formula Outcome and propensity models (IPW).
 #' @param weights,subset,na.action,offset,control Model weights, row selection,
 #'   missing-value action, offset and optimizer control.
 #' @param init.theta Optional positive initial negative-binomial dispersion.
@@ -241,27 +240,6 @@ ds.vert.glmm <- function(formula, data = NULL, cluster_col,
   out <- .dsvert_set_frontdoor(out, "ds.vert.glmm", "ds.vertGLMM",
                                length(datasources))
   .dsvert_add_policy(out, method = method)
-}
-
-#' @rdname ds.vert.aliases
-#' @export
-ds.vert.ipw <- function(outcome_formula, propensity_formula, data = NULL,
-                        precision = c("auto", "high", "fast"),
-                        datasources = NULL, ...) {
-  stop("This family requires the new dsVert computation core; alignment and saved row orders are available now", call. = FALSE)
-  precision <- match.arg(precision)
-  datasources <- .dsvert_datasources(datasources)
-  args <- .dsvert_apply_binomial_precision(
-    c(list(outcome_formula = outcome_formula,
-           propensity_formula = propensity_formula,
-           data = data, datasources = datasources),
-      list(...)),
-    precision = precision,
-    force_binomial = TRUE)
-  out <- do.call(ds.vertIPW, args)
-  out <- .dsvert_set_frontdoor(out, "ds.vert.ipw", "ds.vertIPW",
-                               length(datasources))
-  .dsvert_add_policy(out, precision = precision)
 }
 
 #' @rdname ds.vert.aliases

@@ -1,7 +1,10 @@
 # Canonical Poisson and binomial information changes by at most exp(B*r)
 # on a coefficient ball of radius r when every design row has norm <= B.
+# weight_error bounds |w_exact/w_used - 1| for every row (propagated propensity
+# error); residual_mass bounds sum(w_used*|y-mu|*||x||) at the returned point.
 .vert_glm_certificate <- function(m,h,inverse,gradient,score_error,information_error,
-                                  response,predictors,intercept,row_bound=NULL,information_norm=NULL) {
+                                  response,predictors,intercept,row_bound=NULL,information_norm=NULL,
+                                  weight_error=0,residual_mass=0,weight_score=NULL) {
   eps<-.Machine$double.eps;dimension<-nrow(h)
   residual<-max(rowSums(abs(diag(1,dimension)-h%*%inverse)))+
     (dimension*eps/(1-dimension*eps))*max(rowSums(abs(h)%*%abs(inverse)))
@@ -21,6 +24,15 @@
     if(intercept)xyerror<-c(0,xyerror)
   }
   g<-sqrt(sum((abs(gradient)+score_error+xyerror)^2))
+  if(length(weight_error)!=1L||!is.finite(weight_error)||weight_error<0||weight_error>=1||
+     length(residual_mass)!=1L||!is.finite(residual_mass)||residual_mass<0)stop("Invalid weight error bound",call.=FALSE)
+  relative<-weight_error/(1-weight_error)
+  # Exact weights move the score by at most relative*residual_mass (or a
+  # supplied sharper weight_score) and scale the information by a factor in
+  # [1/(1+e), 1/(1-e)].
+  shift<-if(is.null(weight_score))relative*residual_mass else weight_score
+  if(length(shift)!=1L||!is.finite(shift)||shift<0)stop("Invalid weight score bound",call.=FALSE)
+  g<-g+shift;lower<-lower/(1+weight_error)
   radius<-2*g/lower
   if(is.null(row_bound)) {
     rows<-vapply(predictors,function(name)
@@ -30,13 +42,16 @@
   if(length(row_bound)!=1L||!is.finite(row_bound)||row_bound<0)
     stop("Invalid design norm bound",call.=FALSE)
   change<-expm1(row_bound*radius)*(max(rowSums(abs(h)))+information_error)+information_error
+  # In Loewner order |H(w_exact)-H(w)| <= relative*H(w), and on the ball
+  # H(w) <= exp(row_bound*radius)*(h+error); the 2-norm is below the inf-norm.
+  if(weight_error>0)change<-change+relative*exp(row_bound*radius)*(max(rowSums(abs(h)))+information_error)
   covariance_error<-norm_inverse^2*change/(1-norm_inverse*change)+norm_inverse*residual
   variances<-diag(inverse)
   se_error<-max(ifelse(variances>covariance_error,
     covariance_error/(sqrt(variances)+sqrt(pmax(0,variances-covariance_error))),sqrt(covariance_error)))
   valid<-is.finite(residual)&&residual<1&&lower>0&&is.finite(radius)&&radius*row_bound<=log(2)&&
     radius<=1e-8&&norm_inverse*change<1&&is.finite(se_error)&&se_error<=1e-8
-  list(valid=isTRUE(valid),coef=radius,se=se_error,score=g,xy=xyerror)
+  list(valid=isTRUE(valid),coef=radius,se=se_error,score=g,xy=xyerror,weights=2*shift/lower)
 }
 
 # A uniform row-weight error perturbs information by X' diag(e) X. The

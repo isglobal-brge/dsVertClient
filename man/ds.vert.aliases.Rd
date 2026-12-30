@@ -14,7 +14,6 @@
 \alias{ds.vert.ordinal}
 \alias{ds.vert.gee}
 \alias{ds.vert.glmm}
-\alias{ds.vert.ipw}
 \alias{ds.vert.lasso_iter}
 \alias{ds.vert.lasso_proximal}
 \alias{ds.vert.lasso_1step}
@@ -70,15 +69,6 @@ ds.vert.glmm(
   ...
 )
 
-ds.vert.ipw(
-  outcome_formula,
-  propensity_formula,
-  data = NULL,
-  precision = c("auto", "high", "fast"),
-  datasources = NULL,
-  ...
-)
-
 ds.vert.lasso_iter(
   formula,
   data = NULL,
@@ -117,7 +107,6 @@ missing-value action, offset and optimizer control.}
 
 \item{cluster_col}{Grouping column for the mixed-model routes.}
 
-\item{outcome_formula, propensity_formula}{Outcome and propensity models (IPW).}
 
 \item{m}{Null values for a contrast.}
 
