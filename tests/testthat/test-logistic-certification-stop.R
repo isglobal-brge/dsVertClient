@@ -1,4 +1,5 @@
 test_that("coarse score uncertainty is refined before buying information", {
+  for(owners in 2:3) {
   source(test_path('..','step2k-logistic-fixture.R'),local=TRUE)
   d<-step2k_logistic_fixture();x<-cbind(1,d$x);y<-d$y;n<-nrow(x);p<-ncol(x)
   formula<-reformulate(colnames(d$x),response='y');all<-cbind(y=y,d$x)
@@ -9,13 +10,13 @@ test_that("coarse score uncertainty is refined before buying information", {
   attr(m,'weight_min')<-1;attr(m,'prepared')<-list(A=list(),B=list())
   cols<-lapply(seq_len(ncol(all)),function(i)list(name=colnames(all)[i],site=if(i<=11)'A' else 'B'))
   base<-list(moments=m,recipe=list(terms=terms(formula)),columns=cols,model='model-test',plan=list(session='test',n=n))
-  passes<-character();conns<-list(A='a',B='b')
+  passes<-character();conns<-list(A='a',B='b',C='c')[seq_len(owners)]
   testthat::local_mocked_bindings(
     .dsvert_datasources=function(...)conns,
     .vert_protected_moments=function(...)base,
     .vert_request=function(...)list(),
     .vert_model_call=function(conns,data,model,action,request=list(),...) {
-      if(action=='bands')return(list(A=list(radius=4,design_radius=16),B=list(radius=4,design_radius=16)))
+      if(action=='bands')return(setNames(rep(list(list(radius=4,design_radius=16)),owners),names(conns)))
       if(action=='series')return(list(A=list(series=list())))
       list()
     },
@@ -31,7 +32,8 @@ test_that("coarse score uncertainty is refined before buying information", {
   fit<-dsVertClient:::.vert_binomial(formula,'D',NULL,NULL,NULL,list(),conns)
   reference<-glm.fit(x,y,family=binomial(),control=glm.control(epsilon=1e-14))$coefficients
   expect_lt(max(abs(coef(fit)-reference)),1e-8)
-  expect_lte(sum(passes=='gradient'),10L)
+  expect_lte(sum(passes=='gradient'),if(owners==2L)10L else 12L)
   expect_lte(sum(passes=='information'),2L)
   expect_equal(sum(passes=='objective'),1L)
+  }
 })

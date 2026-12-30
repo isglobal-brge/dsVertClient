@@ -1,3 +1,37 @@
+# A starting proposal from already released moments. The common-covariance
+# discriminant start and a Gaussian working metric cost no protected pass.
+# Neither distributional assumption enters the likelihood or its certificate:
+# the actual protected score must improve before this proposal is used.
+.vert_binomial_proposal <- function(m,response,predictors) {
+  tryCatch({
+    n<-m$mass;mu<-unname(m$center[response]);curvature<-mu*(1-mu)
+    center<-unname(m$center[predictors]);covariance<-m$scatter[predictors,predictors,drop=FALSE]/n
+    cross<-unname(m$scatter[predictors,response])/n
+    linear<-drop(solve(covariance,cross))/curvature
+    explained<-sum(cross*linear)
+    # A nearly singular within-class covariance is a poor starting proposal.
+    if(!is.finite(explained)||explained<0||explained>=.5)return(NULL)
+    slopes<-linear/(1-explained)
+    start<-c(qlogis(mu)-sum((center+.5*(1-2*mu)*cross/curvature)*slopes),slopes)
+    C<-rbind(0,cbind(0,covariance));a<-c(1,center)
+    variance<-sum(start*drop(C%*%start))
+    if(!is.finite(variance)||variance<=.Machine$double.eps)return(NULL)
+    k<-drop(C%*%start)/sqrt(variance)
+    # Gaussian quadrature only proposes a positive working metric. Its error
+    # does not enter the model; BFGS uses certified protected score evaluations.
+    J<-matrix(0,20L,20L)
+    J[cbind(1:19,2:20)]<-J[cbind(2:20,1:19)]<-sqrt(1:19)
+    rule<-eigen(J,symmetric=TRUE);nodes<-rule$values;weights<-rule$vectors[1L,]^2
+    eta<-sum(a*start)+sqrt(variance)*nodes
+    q<-stats::plogis(eta)*stats::plogis(-eta)
+    m0<-sum(weights*q);m1<-sum(weights*q*nodes);m2<-sum(weights*q*nodes^2)
+    H<-n*(m0*(C+tcrossprod(a))+m1*(tcrossprod(a,k)+tcrossprod(k,a))+(m2-m0)*tcrossprod(k))
+    inverse<-chol2inv(chol(H))
+    if(any(!is.finite(c(start,inverse))))return(NULL)
+    list(start=start,inverse=inverse)
+  },error=function(e)NULL)
+}
+
 .vert_binomial <- function(formula,data,weights,subset,offset,control,datasources,na.action="na.omit",model_options=list()) {
   conns<-.dsvert_datasources(datasources)
   # fraction, tolerance and start tune a precise fit (a propensity score or its
@@ -128,7 +162,10 @@
   pairs<-unlist(lapply(seq_along(design),function(i)lapply(seq_len(i),function(j)c(i,j))),recursive=FALSE)
   iterations_total<-trials_total<-information_passes<-0L
   certificate_goal<-if(is.null(control$certificate_goal))1e-8 else control$certificate_goal
-  coefficient_goal<-min(2e-9,certificate_goal/16);best<-Inf;increases<-0L
+  # This is only the proposal to buy information. The full certificate still
+  # decides whether another score/precision round is necessary.
+  divisor<-if(length(conns)==3L&&!precise&&is.null(attr(m,"raw.error")))4 else 16
+  coefficient_goal<-min(2e-9,certificate_goal/divisor);best<-Inf;increases<-0L
   initial<-NULL
   # The null-model score is the optimizer's first evaluation only at the null
   # start; a supplied start (a warm restart) is evaluated afresh.
@@ -146,6 +183,19 @@
       gram<-rbind(c(m$mass,first),cbind(first,gram))
     }
     initial_inverse<-.vert_inverse(gram)/curvature
+    if(length(conns)==3L&&!precise&&is.null(ipw)&&!length(offsets)&&
+       !is.null(initial)&&intercept&&length(predictors)) {
+      proposal<-.vert_binomial_proposal(m,response,predictors)
+      if(!is.null(proposal)) {
+        candidate<-setNames(proposal$start,design);trial<-evaluate(candidate)
+        unit<-sqrt(pmax(scale,1))
+        upper<-sqrt(sum(((abs(trial$gradient)+trial$error[-1L])/unit)^2))
+        lower<-sqrt(sum((pmax(0,abs(initial$gradient)-initial$error[-1L])/unit)^2))
+        if(is.finite(upper)&&upper<lower) {
+          start<-candidate;initial<-trial;initial_inverse<-proposal$inverse
+        }
+      }
+    }
     # The inverse BFGS metric proposes when to buy final information. Only the
     # unchanged information certificate below can authorize a returned fit.
     final_metric<-initial_inverse
