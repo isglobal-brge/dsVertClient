@@ -1,3 +1,9 @@
+# dsVert 2 three owners (development; incomplete)
+
+- With three or more owners, weighted, offset, cross-owner interaction and total products run on the keyed chain (one local factor per owner and row, separate key parts) instead of being refused: weighted Gaussian and Poisson GLMs, inference on their fits, Gaussian GEE and the Poisson lasso work on the complete aligned cohort, compared with plain R in `tests/catalogue-three.R`. lmer already did.
+- A table whose variables and subset sit at two owners runs between those two on the common aligned cohort; counts spanning three owners are refused until a multi-owner admission lane is specified.
+- Still refused across three owners: private cohorts (subsets, missing values) and the separable-link families (logistic, negative binomial, ordinal, IPW, discrete-time survival, binomial lasso), which need the three-owner protected-row producer.
+
 # dsVert 2 catalogue A, phases 2 to 4 and phase-1 options (development)
 
 - Add `ds.vert.table(x, y, z, data, subset)` and, on its released counts, `ds.vert.chisq.test`, `ds.vert.fisher.test`, `ds.vert.mantelhaen.test`, `ds.vert.epi2x2` and `ds.vert.standardize(event, stratum, data, standard, method)`, shaped like the R functions. Cells across owners come from the masked joint counts of admission (independent masks per count): one admitted run per combination of the level side, whose owner restricts its eligibility while the other owner's level combinations are counted. Both owners refuse any cell between zero and nfilter.tab and any cohort below nfilter.subset before the new `table` action releases the counts.

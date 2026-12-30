@@ -29,7 +29,9 @@
 .vert_lasso <- function(formula,data,family,lambda,standardize,weights,subset,offset,control,datasources,na.action,
                         nlambda=100L,lambda.min.ratio=NULL,at=NULL) {
   conns<-.dsvert_datasources(datasources);kind<-family$family
-  if(length(conns)!=2L)stop("The binomial and Poisson lasso currently need two owners",call.=FALSE)
+  if(length(conns)<2L)stop("The lasso needs at least two owners",call.=FALSE)
+  if(length(conns)>2L&&!identical(kind,"poisson"))
+    stop("A binomial lasso across three or more owners needs the multi-owner separable-link producer",call.=FALSE)
   if(!is.null(lambda)&&(!is.numeric(lambda)||!length(lambda)||any(!is.finite(lambda))||any(lambda<0)))
     stop("Supply nonnegative finite lambda values",call.=FALSE)
   binomial<-identical(kind,"binomial")
