@@ -37,6 +37,10 @@ Surv<-survival::Surv
 pp<-survival::survSplit(Surv(time,event)~.,data=cc,cut=breaks,episode='period');pp$period<-factor(pp$period)
 ref<-glm(reformulate(c('period',terms),response='event'),family=binomial(link),data=pp,weights=w,
   control=glm.control(epsilon=1e-15,maxit=200))
+# Fisher scoring converges only linearly for a non-canonical link: glm's deviance
+# stop leaves cloglog scores near 1e-6. Continue its iterations to the solution.
+if(link=='cloglog')ref<-suppressWarnings(glm(reformulate(c('period',terms),response='event'),family=binomial(link),data=pp,
+  weights=w,start=coef(ref),control=glm.control(epsilon=1e-300,maxit=2000)))
 # glm stores the covariance of its last IRLS iterate; use the (Fisher) information at its coefficients.
 mu<-fitted(ref);eta<-ref$linear.predictors
 fisher<-if(link=='cloglog')exp(2*eta)/expm1(exp(eta)) else mu*(1-mu)
