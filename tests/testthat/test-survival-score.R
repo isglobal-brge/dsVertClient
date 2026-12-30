@@ -72,5 +72,5 @@ test_that("survival formulas and breaks are checked before computing", {
   expect_identical(deparse(z$formula[[2]]),"e")
   conns<-list(A=structure(list(),class="mock"),B=structure(list(),class="mock"))
   expect_error(ds.vert.survglm(Surv(t,e)~x,"D",breaks=c(2,1),datasources=conns),"increasing")
-  expect_error(ds.vert.survglm(Surv(t,e)~x,"D",breaks=c(1,2),datasources=conns["A"]),"two owners")
+  expect_error(ds.vert.survglm(Surv(t,e)~x,"D",breaks=c(1,2),datasources=conns["A"]),"two or three owners")
 })

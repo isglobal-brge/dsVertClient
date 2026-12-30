@@ -40,28 +40,13 @@ test_that("DSV1 package generations fail closed in both directions and mixed", {
   expect_false(protected_access_started)
 })
 
-test_that("DSI JSON framing declares only the retained relay field", {
-  expect_identical(names(.DSVERT_DSI_TEXT_REMOTE_FORMALS), "psiPaddedRelayExchangeDS")
-  expect_identical(.DSVERT_DSI_TEXT_REMOTE_FORMALS[[1L]], "request_json")
+test_that("DSI JSON framing promotes no remote field", {
+  # The padded matching relay, the last promoted endpoint, is retired.
+  expect_length(.DSVERT_DSI_TEXT_REMOTE_FORMALS, 0L)
   expect_false("exactGCExchangeDS" %in%
                  names(.DSVERT_DSI_TEXT_REMOTE_FORMALS))
   expect_false("psiPaddedFilterDS" %in%
                  names(.DSVERT_DSI_TEXT_REMOTE_FORMALS))
-
-  skip_if_not_installed("dsVert")
-  server <- asNamespace("dsVert")
-  if (!all(vapply(names(.DSVERT_DSI_TEXT_REMOTE_FORMALS), exists,
-                  logical(1L), envir = server, inherits = FALSE))) {
-    skip("requires the paired current dsVert source namespace")
-  }
-  for (method in names(.DSVERT_DSI_TEXT_REMOTE_FORMALS)) {
-    expect_true(exists(method, envir = server, inherits = FALSE),
-                info = method)
-    expect_setequal(
-      intersect(names(formals(get(method, envir = server))),
-                .DSVERT_DSI_TEXT_REMOTE_FORMALS[[method]]),
-      .DSVERT_DSI_TEXT_REMOTE_FORMALS[[method]])
-  }
 })
 
 test_that("rewriter frames only the explicit promoted arguments once", {
