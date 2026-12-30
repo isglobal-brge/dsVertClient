@@ -3,6 +3,10 @@
 - `ds.vert.survglm` and the binomial `ds.vert.lasso` run with three owners on the three-owner protected-row passes (survival always through the joint admission of its period counts); one-pass checks at R's solution in `tests/catalogue-row3-survival.R` and `tests/catalogue-row3-lasso.R`, full fits in `tests/catalogue-row3-fit.R`.
 - `ds.vert.survglm(link = "cloglog")` fits `glm(event ~ factor(period) + terms, binomial("cloglog"))` on survSplit rows for two owners, with an absolute information-drift certificate. Logit survival certificates use the sharper Loewner-order standard-error bound.
 
+# dsVert 2 multi-owner people matching (development)
+
+- `ds.vert.align()` with three or more servers matches people with PSImple (AsiaCCS 2022): every server learns the people that all servers hold and nothing about smaller overlaps, and the analyst only their number, where the previous collector saw overlaps between other hospitals. Two servers keep the previous matching. A changed or replayed packet ends the alignment as an incident that the server's administrator clears. Matching is the slow step and runs once per cohort, since saved alignments are reused as before: at n = 10,000 with three servers it took 385-439 s and 1.78 GB relayed through DSLite, about 17 GB at n = 100,000 (`tests/multi-owner-matching.R`, `tests/multi-owner-incident.R`, `tests/alignment-reuse.R`).
+
 # dsVert 2 alignment reuse (development)
 
 - A later `ds.vert.align()` on the same servers, tables and identifier columns in one R session reuses the sealed row orders of the last alignment, as `ds.vert.align(saved)` does: a fresh federation with fresh keys and no matching. A server whose identifier column changed, or another set of servers, matches people again. At n = 100,000 a repeat fit saves about 70 s and 68 MB with two owners and 135 s and 149 MB with three (`tests/alignment-reuse.R`).
