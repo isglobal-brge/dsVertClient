@@ -1,65 +1,134 @@
-# Phase 5 partial cost ledger and gate
+# Phase 5 engine measurements and workload gate
 
-Milestone 3b is incomplete. These are reporting statuses, not family exclusions.
-The gate is a cold n=100,000, p=20 fit: 3,600 seconds, 100 GB decimal DSI traffic,
-and 2 GB decimal process-tree RSS on one CPU. Unknown work is not zero.
+Milestones 3b and 4 remain incomplete. No phase-5 real-data endpoint is registered.
+The cold n=100,000, p=20 target is 3,600 seconds, 100 GB decimal DSI traffic and
+2 GB decimal process-tree RSS on one CPU. Statuses apply to this implementation
+and public workload; no catalogue family is removed. Unknown work is not zero.
 
-No complete current-snapshot family estimate or measured lower bound supports
-go/no-go yet. Existing catalogue implementations are retained; their earlier
-measurements are not silently re-keyed to this snapshot.
+No family has a complete current certificate or cost, so none is go. The no-go
+rows below follow a derived traffic floor for the literal final outer products:
+C*p*(p+1)/2 for GEE's sandwich and E*p*(p+1)/2 for Breslow's final information.
+The profile is MASCOT tau=4, 256-bit field, 128-bit checked OT; both relay legs
+carry base64. Per product the floor is nOwners*(nOwners-1)*(4*128*256+9*256^2)/8*8/3
+bytes, from MASCOT section 7.1. Actual completed product traffic exceeds this floor.
+Input masks, checks, encoding overhead and all other fit work are omitted from
+the floor. Exact public synthetic shapes are used; a private 5% band is not an exact count.
 
-| Family / public workload | Two owners | Three owners |
-| --- | --- | --- |
-| cox-breslow-E100 | undecided | undecided |
-| cox-breslow-E1000 | undecided | undecided |
-| cox-breslow-E10000 | undecided | undecided |
-| cox-efron-D30000 | undecided | undecided |
-| cox-exact | undecided | undecided |
-| gee-independence-size5 | undecided | undecided |
-| gee-exchangeable-size5 | undecided | undecided |
-| gee-ar1-size5 | undecided | undecided |
-| gee-unstructured-size5 | undecided | undecided |
-| glmer-size5 | undecided | undecided |
-| glmmPQL-size5 | undecided | undecided |
-| gee-independence-size100 | undecided | undecided |
-| gee-exchangeable-size100 | undecided | undecided |
-| gee-ar1-size100 | undecided | undecided |
-| gee-unstructured-size100 | undecided | undecided |
-| glmer-size100 | undecided | undecided |
-| glmmPQL-size100 | undecided | undecided |
-| multinom-3 | undecided | undecided |
-| multinom-4 | undecided | undecided |
-| gaussian | undecided | undecided |
-| poisson | undecided | undecided |
-| binomial | undecided | undecided |
-| negative-binomial | undecided | undecided |
-| ordinal | undecided | undecided |
-| ipw | undecided | undecided |
-| gaussian-lasso | undecided | undecided |
-| binomial-lasso | undecided | undecided |
-| poisson-lasso | undecided | undecided |
-| lasso-cv | undecided | undecided |
-| discrete-time-survival | undecided | undecided |
-| lmer | undecided | undecided |
-| gaussian-gee-independence | undecided | undecided |
-| gaussian-gee-exchangeable | undecided | undecided |
-| chisq | undecided | undecided |
-| fisher | undecided | undecided |
-| mantel-haenszel | undecided | undecided |
-| epi2x2 | undecided | undecided |
-| standardisation | undecided | undecided |
-| inference | undecided | undecided |
-| predict | undecided | undecided |
+| Family / public workload | Two owners | Three owners | Traffic floor GB (2 / 3) |
+| --- | --- | --- | --- |
+| cox-breslow-E100 | undecided | undecided | 10.093 / 30.278 |
+| cox-breslow-E1000 | no-go | no-go | 100.925 / 302.776 |
+| cox-breslow-E10000 | no-go | no-go | 1009.254 / 3027.763 |
+| cox-efron-D30000 | undecided | undecided | unknown |
+| cox-exact | undecided | undecided | unknown |
+| gee-independence-size5 | no-go | no-go | 2018.509 / 6055.526 |
+| gee-exchangeable-size5 | no-go | no-go | 2018.509 / 6055.526 |
+| gee-ar1-size5 | no-go | no-go | 2018.509 / 6055.526 |
+| gee-unstructured-size5 | no-go | no-go | 2018.509 / 6055.526 |
+| glmer-size5 | undecided | undecided | unknown |
+| glmmPQL-size5 | undecided | undecided | unknown |
+| gee-independence-size100 | no-go | no-go | 100.925 / 302.776 |
+| gee-exchangeable-size100 | no-go | no-go | 100.925 / 302.776 |
+| gee-ar1-size100 | no-go | no-go | 100.925 / 302.776 |
+| gee-unstructured-size100 | no-go | no-go | 100.925 / 302.776 |
+| glmer-size100 | undecided | undecided | unknown |
+| glmmPQL-size100 | undecided | undecided | unknown |
+| multinom-3 | undecided | undecided | unknown |
+| multinom-4 | undecided | undecided | unknown |
+| gaussian | undecided | undecided | unknown |
+| poisson | undecided | undecided | unknown |
+| binomial | undecided | undecided | unknown |
+| negative-binomial | undecided | undecided | unknown |
+| ordinal | undecided | undecided | unknown |
+| ipw | undecided | undecided | unknown |
+| gaussian-lasso | undecided | undecided | unknown |
+| binomial-lasso | undecided | undecided | unknown |
+| poisson-lasso | undecided | undecided | unknown |
+| lasso-cv | undecided | undecided | unknown |
+| discrete-time-survival | undecided | undecided | unknown |
+| lmer | undecided | undecided | unknown |
+| gaussian-gee-independence | undecided | undecided | unknown |
+| gaussian-gee-exchangeable | undecided | undecided | unknown |
+| chisq | undecided | undecided | unknown |
+| fisher | undecided | undecided | unknown |
+| mantel-haenszel | undecided | undecided | unknown |
+| epi2x2 | undecided | undecided | unknown |
+| standardisation | undecided | undecided | unknown |
+| inference | undecided | undecided | unknown |
+| predict | undecided | undecided | unknown |
 
-The JSON ledger retains public reduction counts, assumptions, and missing work
-at n=1,000/10,000/100,000/1,000,000. Pass counts are declared budgets, not universal
-convergence bounds. Cox exact ties await actual risk-set/tie sizes and derivatives.
-AR1/unstructured GEE, PQL and full GLMM/multinomial graphs remain unspecified or
-unimplemented. The reduction counts are not a flattened, implemented circuit.
+The JSON ledger retains the four row sizes and both owner rosters. Pass counts
+are declared budgets, not universal convergence bounds. Draft-2 family reductions
+are recorded; complete implemented operation graphs and production entry are absent.
 
-Native unit measurements (median of three fresh sessions; no DSLite price):
+## Independent owner workers through strict DSLite
 
-| Owners | Labels per directed pair | Workers | Core us/label | Extension batch ms | Base OT ms | Raw extension bytes/label |
+All numbers below are inclusive synthetic primitive measurements, not fitted-model
+prices. CPU covers the process tree; DSI bytes cover serialized requests and replies
+on both relay legs. Primitive wall time excludes service/federation/dealer setup;
+resource CPU/RSS includes harness startup. Medians use only completed trials with
+the same compiled-fixture hash. Trial counts below three are provisional observations.
+Each owner has one Go thread; CPUs=2 permits owner processes to overlap. New runs
+use nice=10, an immutable R harness and the unchanged half-container/two-CPU cap.
+
+| Primitive | Backend | Owners | Batch | CPUs | Trials | CPU s/unit | DSI MB/unit | Batch wall s | Rounds/batch | Peak MB | Binary hash |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| cold | MASCOT | 2 | 1 | 1 | 1 | 231.47853 | 1105.12933 | 246.699 | 907 | 870.7 | feddbfc43e |
+| cold | dealer | 2 | 1 | 1 | 3 | 1.94759 | 0.09155 | 0.708 | 21 | 162.0 | b995d35efd |
+| cold | dealer | 2 | 1 | 1 | 1 | 2.09473 | 0.09155 | 0.817 | 21 | 161.9 | feddbfc43e |
+| cold | dealer | 3 | 1 | 1 | 3 | 2.39243 | 0.21896 | 1.046 | 21 | 173.6 | b995d35efd |
+| compare | dealer | 2 | 1 | 1 | 3 | 1.89835 | 0.12035 | 0.611 | 14 | 158.1 | b995d35efd |
+| compare | dealer | 3 | 1 | 1 | 3 | 2.02632 | 0.32369 | 0.760 | 14 | 171.5 | b995d35efd |
+| product | MASCOT | 2 | 1 | 1 | 1 | 3.60868 | 1.25087 | 2.373 | 82 | 171.0 | d9552afd68 |
+| product | MASCOT | 2 | 64 | 1 | 3 | 0.22857 | 0.60946 | 13.106 | 82 | 348.7 | b1a1160188 |
+| product | MASCOT | 2 | 64 | 1 | 3 | 0.17339 | 0.60923 | 10.093 | 82 | 350.0 | d9552afd68 |
+| product | MASCOT | 2 | 64 | 2 | 3 | 0.28954 | 0.60980 | 15.218 | 82 | 341.3 | b1a1160188 |
+| product | MASCOT | 3 | 1 | 1 | 1 | 6.49601 | 3.53822 | 4.785 | 93 | 213.6 | d9552afd68 |
+| product | MASCOT | 3 | 64 | 1 | 3 | 0.68858 | 1.82409 | 42.821 | 93 | 539.5 | b1a1160188 |
+| product | MASCOT | 3 | 64 | 1 | 3 | 0.41521 | 1.82248 | 25.765 | 93 | 543.9 | d9552afd68 |
+| product | MASCOT | 3 | 64 | 2 | 3 | 0.70875 | 1.82384 | 39.993 | 93 | 547.1 | b1a1160188 |
+| product | dealer | 2 | 1 | 1 | 1 | 2.61829 | 0.03697 | 0.719 | 9 | 153.8 | d9552afd68 |
+| product | dealer | 3 | 1 | 1 | 1 | 2.17808 | 0.08514 | 0.582 | 9 | 162.3 | d9552afd68 |
+| truncpr | MASCOT | 2 | 1 | 1 | 1 | 25.81721 | 96.35651 | 25.127 | 94 | 526.9 | b995d35efd |
+| truncpr | dealer | 2 | 1 | 1 | 3 | 1.74687 | 0.03246 | 0.464 | 8 | 155.1 | b995d35efd |
+| truncpr | dealer | 3 | 1 | 1 | 3 | 1.83410 | 0.07550 | 0.561 | 8 | 163.9 | b995d35efd |
+| warm | dealer | 2 | 1 | 1 | 3 | 2.29521 | 0.10893 | 0.915 | 25 | 163.7 | b995d35efd |
+| warm | dealer | 3 | 1 | 1 | 3 | 2.88724 | 0.26082 | 1.235 | 25 | 175.9 | b995d35efd |
+
+Products use x=-13,y=7; cold reciprocals use d=13/8 and four Goldschmidt steps.
+Warm fixtures include that cold seed followed by one Newton step for zero denominator
+change. They are not nonzero-change pass timings. Signed truncation/comparison and
+both reciprocal schedules are checked against exact functional references before pricing.
+The current baseline uses arithmetic PRandBit/PRandM, not Escudero edaBits.
+
+Component observations in engine_components retain usable-triple and input-mask
+DSI bytes, owner CPU and idle-to-ready intervals where instrumented. Component CPU
+does not include every R encoding operation, so no complete flattened CPU price is
+inferred. Inclusive arithmetic-bit/reciprocal work is never billed again as triples.
+
+Failures/censors are retained separately:
+
+| Trial | Status | Wall s | Peak MB |
+| --- | --- | --- | --- |
+| bench-mascot-2-1024-1 | censored-memory | 43.65 | 2009.4 |
+| bench-mascot-2-64-1 | harness-failure | 32.37 | 241.9 |
+| bench-truncpr-dealer-2-1 | failed | 3.60 | 154.7 |
+| bench-truncpr-dealer-2-2 | failed | 3.09 | 154.3 |
+| bench-truncpr-dealer-2-3 | failed | 3.49 | 154.4 |
+| bench-truncpr-dealer-3-1 | failed | 3.50 | 162.8 |
+| bench-truncpr-dealer-3-2 | failed | 3.60 | 162.3 |
+| bench-v5-cold-mascot-3-1 | harness-failure-after-completed-engine | 691.69 | 1617.8 |
+
+The first 1,024-item MASCOT batch exceeded the memory watchdog. Later binaries
+tile generation before filling a one-use queue; the working reservation is not a
+whole-runtime memory proof. The first three-owner cold reciprocal saved a validated
+result before an R script-tail editing error; it is excluded from completed medians.
+
+## Native checked-OT measurements
+
+These are medians of three fresh sessions and cannot price a usable MPC primitive.
+
+| Owners | Labels/pair | CPUs | Core us/label | Extension ms | Base OT ms | Raw bytes/label |
 | --- | --- | --- | --- | --- | --- | --- |
 | 2 | 1 | 1 | 580.500 | 1.160 | 54.425 | 160.0000 |
 | 2 | 1 | 2 | 488.500 | 0.562 | 19.480 | 160.0000 |
@@ -78,24 +147,31 @@ Native unit measurements (median of three fresh sessions; no DSLite price):
 | 3 | 16384 | 1 | 1.650 | 162.216 | 102.295 | 16.0020 |
 | 3 | 16384 | 2 | 2.057 | 105.342 | 69.663 | 16.0020 |
 
-All ordered pairs are actually executed for each roster. Raw bytes cover U/check
-only: base-OT framing, application ciphertexts, authenticated envelopes and DSI
-requests/replies are absent. They cannot price a usable triple or an MPC fit.
+All ordered pairs execute. Native bytes cover U/check only, excluding base-OT
+framing, field correlations, federation envelopes and DSI requests/replies.
 
 | Speed lever | Evidence / status |
 | --- | --- |
-| Batch 1/64/1,024/16,384 | Native checked-label measurements above; three fresh sessions each |
-| Workers 1/2 | Paired native measurements, same correlation fixtures and parameters; four is outside the unchanged runtime cap |
-| Base-seed reuse | First/reused extension timings recorded separately in mpc-costs.json; domains differ within each fresh session |
-| Preprocess ahead | Unmeasured: MASCOT queues have no generator yet |
-| Silent OT/VOLE | Unmeasured: no specified approved backend |
-| CRT LowGear | Unimplemented pending reviewer specification |
-| Dropped-bit truncation | Unimplemented pending reviewer specification |
-| Warm reciprocal / damping | Unmeasured: reciprocal engine and fixed schedule absent |
-| Recorded time grouping | E=100/1,000/10,000 reduction counts retained; complete protected fits unavailable |
-| Free Cox first pass | Functional beta=0 reference uses zero reciprocals; no protected-fit speed claim |
+| Batch 1/64/1,024/16,384 | Full native grid; DSI completed/censored points above, without extrapolating censored trials |
+| CPUs 1/2 | Paired DSI product and native OT results; four remains outside the unchanged cap |
+| Base-seed reuse | First/reused native timings and MASCOT same-session COPE/ROT setup; never reused across sessions |
+| Preprocess ahead | In-session triple prefill measured as idle-to-ready; later fetch consumes each item once; total bytes remain charged |
+| Warm reciprocal / damping | Exact two/three-owner cold/warm functional bounds and zero-change DSI fixture; bands 1/4 still lack full DSI calibration |
+| Recorded time grouping | E=100/1,000/10,000 reductions and gate floors; complete protected-fit timing awaits entry |
+| Free Cox first pass | Eligible beta-zero reference has zero reciprocals; no protected-fit speed claim |
+| Silent OT/VOLE | No specified approved backend; unmeasured |
+| CRT LowGear | Unpublished variant awaits reviewer specification; unimplemented |
+| Dropped-bit truncation | Reviewer-specified variant unavailable; baseline authenticates the full mask |
 
-Missing usable-triple, bit, input-mask, width-specific edaBit, signed truncation,
-comparison, reciprocal step/completion and entry prices are explicit nulls in
-mpc-costs.json. Production entry is unavailable. Cold/reused fit estimates,
-serialized DSI bytes, dependency rounds and memory are unknown. No family is go.
+## Remaining completion dependencies
+
+Escudero edaBits need a selected authenticated binary backend and ConvertB2A/daBit
+contract. Production entry is explicitly unpublished. Field-to-integer-chain exit
+and group release contracts remain pending. The full exp/log range-reduction graph
+and whole-fit numerical certificates remain incomplete. Public exact fixed-point
+bounds, adaptive reciprocal planning, normalized-kernel proofs and a linear
+conditioning certificate do not close those gaps. M stays inside the engine.
+
+The installed cost helper prints after admission and before model uploads, including
+cached fits. options(dsvert.cost.only=TRUE) stops there. Full cold/reused estimates,
+owner memory preflight and full-fit actual-versus-estimated accounting remain unknown.
