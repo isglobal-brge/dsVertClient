@@ -1,3 +1,9 @@
+# dsVert 2 IPW sandwiches for binary outcomes (development)
+
+- `ds.vert.ipw(robust = TRUE)` covers a binary outcome: the HC0 sandwich of `glm(outcome, binomial, weights = w)` as `sandwich::sandwich` computes it, from the certified bread and one protected meat pass, with standard errors certified within 1e-8 (`robust.se.error`).
+- `ds.vert.ipw(stacked = TRUE)` adds standard errors that account for the propensity fit: the outcome block of the M-estimation sandwich of the stacked propensity and weighted outcome scores (binary outcome, unstabilized ATE weights), certified within 1e-8 (`stacked.se`, `stacked.se.error`, `vcov(fit, type = "stacked")`). The propensity and outcome fits are certified to 3e-13 and 1e-12 for it.
+- `tests/catalogue-row3-fit.R survival 200 ROOT private`: three-owner survival on a private cohort (missing values and a subset at both covariate owners) against glm on survSplit rows.
+
 # dsVertClient legacy clean-up (development)
 
 - Fixed: asynchronous fan-out (DSOpal) stopped with "could not find function" before any job, since the connector login key lost its lookup with the size probe; `ds.vert.desc` and the other aggregate-only functions use this path.
