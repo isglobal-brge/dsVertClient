@@ -1,3 +1,20 @@
+# dsVert 2 catalogue A, phases 2 to 4 and phase-1 options (development)
+
+- Add `ds.vert.table(x, y, z, data, subset)` and, on its released counts, `ds.vert.chisq.test`, `ds.vert.fisher.test`, `ds.vert.mantelhaen.test`, `ds.vert.epi2x2` and `ds.vert.standardize(event, stratum, data, standard, method)`, shaped like the R functions. Cells across owners come from the masked joint counts of admission (independent masks per count): one admitted run per combination of the level side, whose owner restricts its eligibility while the other owner's level combinations are counted. Both owners refuse any cell between zero and nfilter.tab and any cohort below nfilter.subset before the new `table` action releases the counts.
+- Add `anova()` for nested protected GLM fits (anova.glm's table with chi-squared or F tests), `ds.vert.confint` (confint.default), `ds.vert.wald` and `ds.vert.contrast` (z tests and a joint Wald test). They use only released coefficients, covariances, deviances and degrees of freedom.
+- Add `ds.vert.geeglm(formula, gaussian, data, id, corstr)`: Gaussian GEE with independence or exchangeable working correlation and geepack's robust standard errors, scale and correlation estimators, from the design Gram, cluster sums (groups() refuses clusters below the disclosure thresholds) and per-cluster scores at the final coefficients. Complete aligned cohort; the GEE iteration is not certified.
+- `ds.vert.lasso(family = binomial or poisson)` computes glmnet's default lambda path when `lambda` is omitted (`nlambda`, `lambda.min.ratio`, glmnet's stopping rules). Proximal steps compare penalty changes coordinate by coordinate, so decreases below the objective's rounding no longer stop a fit short of its certificate.
+- Add `ds.vert.cv.lasso(formula, data, family, foldid, nfolds, ...)`: K-fold cross-validation as `cv.glmnet(..., foldid)` with the deviance measure; each fold's own path is interpolated at the full-data lambdas as predict.glmnet does and the held-out deviance is a protected sum. Binomial deviances are unclipped (cv.glmnet clips probabilities beyond 1e-5 of 0 or 1; flagged when the bands cannot exclude it).
+- `ds.vert.ipw` gains `weights` (positive integer weights for both models: `glm(T ~ X, weights = w)` and `glm(outcome, weights = w * ipw)`) and `robust = TRUE` (HC0 sandwich of a Gaussian or Poisson outcome as `sandwich::sandwich`, the weights taken as given; `vcov(fit, type = "robust")`).
+
+| Previous function | Current function |
+| --- | --- |
+| `ds.vert.chisq`, `ds.vert.fisher`, `ds.vert.chisq_cross` | Forward to `ds.vert.chisq.test(x, y, data)` and `ds.vert.fisher.test(x, y, data)` on the released joint table |
+| `ds.vert.mantelhaen.test` and `ds.vert.epi2x2` as aliases of `ds.vertMantelHaenszel` and `ds.vertEpi2x2` | `ds.vert.mantelhaen.test(x, y, z, data)` and `ds.vert.epi2x2(...)` on the released joint table; a non-character `x` still reaches `ds.vertMantelHaenszel` |
+| `ds.vert.lr`, former `ds.vert.confint`, `ds.vert.wald`, `ds.vert.contrast` wrappers | `anova(reduced, full)` (`ds.vert.lr` forwards), and the same names on protected fits |
+| `ds.vert.gee(formula, data, precision, ...)` (refused: needed the new core) | `ds.vert.geeglm(formula, gaussian, data, id, corstr)`; `ds.vert.gee` forwards |
+| `ds.vertLASSOCV` (an information criterion, not cross-validation) | `ds.vert.cv.lasso(formula, data, family, foldid, nfolds)` |
+
 # dsVert 2 catalogue A (development; comparisons in progress)
 
 - Add `ds.vert.ipw(outcome, treatment, data, family, estimand, stabilize, subset, na.action, control, datasources)`: a protected propensity logistic fit, weights formed inside the servers from its public coefficients (ATE, ATT, ATC, stabilized ATE) and the weighted gaussian, binomial or Poisson outcome, shaped like `glm(outcome, weights = w)` on the pooled rows. Both models share one admitted cohort. The propensity certificate is propagated into the outcome bounds; when it limits them, the propensity is refitted with a tighter certificate. A binomial outcome returns no AIC, because R rounds non-integer binomial weights in its AIC. Outcome standard errors are glm's model-based ones.
