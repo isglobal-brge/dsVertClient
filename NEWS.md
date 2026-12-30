@@ -1,6 +1,6 @@
 # dsVert 2 multi-owner people matching (development)
 
-- `ds.vert.align()` with three or more servers matches people with PSImple (AsiaCCS 2022): every server learns the people that all servers hold and nothing about smaller overlaps, and the analyst only their number, where the previous collector saw overlaps between other hospitals. Two servers keep the previous matching. A changed or replayed packet ends the alignment as an incident that the server's administrator clears. Matching is the slow step and runs once per cohort, since saved alignments are reused as before: at n = 10,000 with three servers, MATCH10K through DSLite; about 17 GB relayed at n = 100,000 (`tests/multi-owner-matching.R`, `tests/multi-owner-incident.R`, `tests/alignment-reuse.R`).
+- `ds.vert.align()` with three or more servers matches people with PSImple (AsiaCCS 2022): every server learns the people that all servers hold and nothing about smaller overlaps, and the analyst only their number, where the previous collector saw overlaps between other hospitals. Two servers keep the previous matching. A changed or replayed packet ends the alignment as an incident that the server's administrator clears. Matching is the slow step and runs once per cohort, since saved alignments are reused as before: at n = 10,000 with three servers it took 385-439 s and 1.78 GB relayed through DSLite, about 17 GB at n = 100,000 (`tests/multi-owner-matching.R`, `tests/multi-owner-incident.R`, `tests/alignment-reuse.R`).
 
 # dsVert 2 alignment reuse (development)
 
