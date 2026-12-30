@@ -26,6 +26,18 @@ f$metrics$observe<-function(...) {
       file.path(root,'progress.csv'),row.names=FALSE)
   }
 }
+if(family=='binomial') {
+  original_pass<-getFromNamespace('.vert_score_pass','dsVertClient');passes<-list()
+  testthat::local_mocked_bindings(.vert_score_pass=function(...) {
+    args<-list(...);t0<-proc.time()[3];bytes<-f$metrics$bytes;calls<-f$metrics$calls
+    z<-original_pass(...);pr<-z$profiles[[length(z$profiles)]]
+    passes[[length(passes)+1L]]<<-data.frame(kind=if(is.null(args$kind))args[[3]] else args$kind,
+      seconds=proc.time()[3]-t0,bytes=f$metrics$bytes-bytes,calls=f$metrics$calls-calls,
+      preparation_seconds=if(is.null(z$preparation_seconds))NA_real_ else z$preparation_seconds,
+      ring=pr$n,lanes=length(pr$t),fraction=pr$fraction)
+    write.csv(do.call(rbind,passes),file.path(root,'passes.csv'),row.names=FALSE);z
+  },.package='dsVertClient',.env=globalenv())
+}
 exact_se<-function(g){x<-model.matrix(g);mu<-fitted(g);v<-switch(g$family$family,binomial=mu*(1-mu),poisson=mu,gaussian=NULL)
   if(is.null(v))return(sqrt(diag(vcov(g))));sqrt(diag(solve(crossprod(x*sqrt(g$prior.weights*v)))))}
 compare_glm<-function(fit,ref,tag) {
