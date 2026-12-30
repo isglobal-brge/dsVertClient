@@ -30,6 +30,7 @@ for path in sorted(root.glob("bench-*/resources.json")):
                   denominator_change=change,
                   mask_bits=64, check_bits=40, ot_bits=128,
                   workers=resource["workers"], affinity_cpus=len(resource["affinity"]),
+                  affinity=resource["affinity"],
                   process_tree_wall_seconds=resource["wall_seconds"],
                   process_tree_core_seconds=resource["core_seconds"],
                   process_tree_peak_rss_bytes=resource["peak_rss_bytes"],
