@@ -365,6 +365,7 @@
     requested<-vapply(columns,`[[`,character(1),"name")
     plan<-make_plan(f$session,f$keys)
   }
+  estimate<-.vert_mpc_preflight(plan,length(conns),fraction)
   planned<-.vert_model_call(conns,data,model,"plan",plan)
   # Three or more owners: weighted, offset, interaction and total products run
   # on the keyed chain, one local factor per owner and row.
@@ -447,6 +448,8 @@
   attr(moments,"traffic")<-Reduce(function(x,y)Map(`+`,x,y),lapply(runs,`[[`,"metrics"))
   if(joint)attr(moments,"traffic")<-Map(`+`,attr(moments,"traffic"),admission$traffic)
   attr(moments,"profiles")<-c(admission$profiles,lapply(runs,`[[`,"profile"))
+  attr(moments,"cost.estimate")<-estimate
+  attr(moments,"cost.actual")<-list(scope="initial moments and admission",traffic=attr(moments,"traffic"),complete_fit=FALSE)
   # Cauchy-Schwarz: ||u||_1 <= n for vectors normalized to RMS one.
   # R's normalization rounding is accounted for by the conservative factor 2.
   attr(moments,"quantization")<-plan$n*(2^(-fraction+1)+2^(-2*fraction-2))
@@ -469,7 +472,7 @@
   if(mode=="gram").vert_gram_cache[[signature]]<-moments
   retained<-isTRUE(retain)
   list(moments=moments,recipe=recipe,columns=columns,prepared=prepared,
-    model=model,plan=plan)
+    model=model,plan=plan,cost_estimate=estimate)
 }
 
 .vert_score_pass <- function(base,coefficients,kind,data,conns,fraction,approximation=NULL) {

@@ -68,18 +68,41 @@
   result
 }
 
-# These are public draft-1 reduction counts, not a completed operation graph.
+# Called after admission, before the final plan starts model uploads. The
+# unfinished engine is never selected here. Unknown prices remain unknown.
+.vert_mpc_preflight <- function(plan, owners, fraction) {
+  version <- as.character(utils::packageVersion("dsVertClient"))
+  ledger <- list(family=plan$family, owners=owners, n=plan$n, p=plan$parameters,
+    backend="existing-core", version=version, field_bits=256L, fraction=fraction,
+    flat=list(), complete=FALSE, certified=FALSE, memory_bytes=NA_real_,
+    reductions=list(), assumptions=list(mode=plan$mode, rows="aligned rows; private ineligible rows still travel"),
+    missing=c("current-version complete-fit unit prices", "complete operation graph and numerical certificate",
+      "owner preflight memory bound", "cold and reused session accounting"))
+  file <- system.file("extdata", "mpc-costs.json", package="dsVertClient")
+  prices <- if(nzchar(file))jsonlite::fromJSON(file,simplifyVector=FALSE) else list(records=list())
+  result <- .vert_mpc_cost(ledger, prices)
+  if(isTRUE(getOption("dsvert.cost.only",FALSE))) {
+    condition <- structure(list(message="Stopped after the public cost preflight, before model uploads",
+      call=NULL, estimate=result), class=c("dsvert_cost_only","error","condition"))
+    stop(condition)
+  }
+  result
+}
+
+# These are public draft-2 reduction counts, not a completed operation graph.
 # No private admission counts are queried, and no price is invented for entry.
 .vert_mpc_workloads <- function(n = 100000L, p = 20L, owners = 2L, passes = 20L,
                                  include_catalogue = FALSE) {
   stopifnot(n >= 1, p >= 1, owners %in% 2:10, passes >= 1)
   base <- function(name, reductions = list(), assumptions = list(), extra = character()) {
     list(family = name, n = n, p = p, owners = owners, backend = "MASCOT",
-      version = "draft1-unimplemented", field_bits = 256L, fraction = 40L,
+      version = "draft2-partial", field_bits = 256L, fraction = 40L,
       flat = list(), complete = FALSE, certified = FALSE, memory_bytes = NA_real_,
-      reductions = reductions, assumptions = c(list(pass_budget = passes), assumptions),
-      missing = c("production entry", "check/release/abort schedule", "MASCOT/sacrifice",
-        "authenticated bits/edaBits", "signed truncation/comparison/reciprocal",
+      reductions = c(reductions,list(guard_fourth_moment_entries=choose(p+3,4))),
+      assumptions = c(list(pass_budget = passes, shape_band="5% rounded up after admission",
+        guard_matrix="remains inside engine", guard_timing="before first outcome-dependent coefficients and final model; repeat if weight band requires"), assumptions),
+      missing = c("production entry", "Escudero edaBits binary backend",
+        "complete signed arithmetic and reciprocal prices",
         "complete numerical certificate", "alignment/admission/uploads/guard/release costs", extra))
   }
   h <- p*(p+1)/2
@@ -100,14 +123,14 @@
       out[[length(out)+1L]] <- base(paste0("gee-", correlation, "-size", size),
         if (specified) list(cluster_products = clusters*p*passes, sandwich_products = clusters*h) else list(),
         list(cluster_size = size, clusters = clusters),
-        c("full nonlinear estimating-equation graph", if (!specified) "correlation mathematics in next draft"))
+        c("full nonlinear estimating-equation graph", if (!specified) "public wave/pair shape or private Waksman graph"))
     }
     out[[length(out)+1L]] <- base(paste0("glmer-size", size),
       assumptions = list(group_size = size, groups = clusters, inner_steps = 20L, outer_steps = 20L),
       extra = c("group-release approval or secret-mode graph", "exp/log bounds"))
     out[[length(out)+1L]] <- base(paste0("glmmPQL-size", size),
       assumptions = list(group_size = size, groups = clusters, inner_steps = 20L, outer_steps = 20L),
-      extra = "PQL mathematics in next draft")
+      extra = "PQL group block/solve/log graph and sensitivity bounds")
   }
   for (classes in 3:4) out[[length(out)+1L]] <- base(paste0("multinom-", classes),
     assumptions = list(classes = classes), extra = if (classes == 3L) "certified two-dimensional basis" else "class graph")
