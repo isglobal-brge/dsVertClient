@@ -141,19 +141,18 @@
   # Addendum A3: risk totals only during score passes; E*p protected
   # first-moment products once at the final coefficients. All released outer
   # products are on the chain. Counts describe the unregistered candidate,
-  # not a complete fit or an approved degree-two release.
+  # not a complete fit. Piece C uses ordinary cross sums for either roster.
   out <- lapply(c(100L, 1000L, 10000L), function(e) base(paste0("cox-breslow-E", e),
-    if (e <= n && owners == 2L) list(score_entries = e*max(0, passes-1),
+    if (e <= n && owners %in% 2:3) list(score_entries = e*max(0, passes-1),
       score_aggregation_engine_products = 0, final_first_moment_entries = e*p,
       final_mean_engine_products = e*p, final_second_moment_entries = 0,
       reciprocals = e*max(0, passes-1), final_logs = e) else list(),
     list(events = e, free_first_pass = TRUE, feasible_shape = e <= n,
       first_pass_condition = "beta=0; weights and offsets at the time owner",
-      route = if(owners==2L) "unregistered two-owner chain candidate" else "mixed-key chain unspecified"),
-    c("degree-two release profile and check-lane composition", "field-to-integer chain exit",
-      if(owners!=2L) "three-owner mixed-key product route",
+      route = if(owners %in% 2:3) "unregistered piece-C lane shares and ordinary pair cross sums" else "owner-roster chain route unspecified"),
+    c("complete family-scale piece-C conversion and cross-sum prices", "piece-B exit prices",
       if (e > n) "requested event count exceeds rows; supply a feasible public shape")))
-  for(i in seq_along(out)) if(isTRUE(out[[i]]$assumptions$feasible_shape) && owners==2L) {
+  for(i in seq_along(out)) if(isTRUE(out[[i]]$assumptions$feasible_shape) && owners %in% 2:3) {
     out[[i]] <- floor_for(out[[i]],out[[i]]$assumptions$events*p,
       "final protected first moments times reciprocals only",
       "MASCOT CCS 2016 section 7.1; cost addendum A3")
@@ -167,13 +166,12 @@
     clusters <- ceiling(n/size)
     for (correlation in c("independence", "exchangeable", "ar1", "unstructured")) {
       out[[length(out)+1L]] <- base(paste0("gee-", correlation, "-size", size),
-        if (owners==2L) list(sandwich_engine_products = 0,
-          sandwich_ciphertext_products = ceiling(clusters/8192)*h) else list(),
+        if(owners %in% 2:3) list(sandwich_engine_products = 0, sandwich_share_values = clusters*p,
+          sandwich_pair_cross_sums = owners*(owners-1)*h, sandwich_local_sums = owners*h) else list(),
         list(cluster_size = size, clusters = clusters, structure = "public cluster/wave layout",
-          illustrative_slots = 8192L, actual_slots = "selected by the eventual degree-two profile",
-          route = if(owners==2L) "unregistered cluster chain candidate" else "mixed-key chain unspecified"),
-        c("full nonlinear estimating-equation graph", "degree-two release profile and check-lane composition",
-          if(owners!=2L) "three-owner mixed-key product route",
+          actual_slots = "selected by the piece-C conversion correctness profile",
+          route = if(owners %in% 2:3) "unregistered piece-C cluster shares and ordinary pair cross sums" else "owner-roster chain route unspecified"),
+        c("full nonlinear estimating-equation graph", "family-scale piece-C conversion, upload, mask and release prices",
           if(correlation %in% c("ar1","unstructured")) "private-structure alternative requires its separate Waksman graph"))
     }
     out[[length(out)+1L]] <- base(paste0("glmer-size", size),

@@ -5,22 +5,23 @@ The cold n=100,000, p=20 target is 3,600 seconds, 100 GB decimal DSI traffic and
 2 GB decimal process-tree RSS on one CPU. Statuses apply to this implementation
 and public workload; no catalogue family is removed. Unknown work is not zero.
 
-No family has a complete current certificate or cost, so none is go. Two-owner
-candidate routes now follow cost-addendum A1--A3: GEE's released sandwich uses
-cluster cross sums and degree-two chain products; Cox's score uses zero engine
-aggregation products, and its final first moments use E*p engine products.
-The only known candidate product floor below is E*p, not E*p*(p+1)/2.
-The range-sized MASCOT floor uses tau=4, minimum 128-bit field and checked OT.
-Both base64 relay legs are counted: owners*(owners-1)*(4*128*128+9*128^2)/8*8/3 bytes/product.
-Actual complete-graph field sizes, degree-two traffic, reciprocals, entry, exit,
-guard and certificates remain unknown. Unknown work is not zero. Three-owner
-mixed-key chain routes have no specified implementation and remain undecided.
+The n=100,000 gate has no complete current fitted-model price, so none is go.
+Piece C is implemented in tests for both owner rosters: GEE converts cluster
+scores to lane shares, then uses local terms and ordinary pair cross sums.
+Cox's score uses zero engine aggregation products; final means use E*p.
+Piece B provides checked field-to-integer exits. Piece A is unimplemented.
+A small two-owner test-dealer Breslow fit now has a numerical certificate
+and coxph parity; production entry, guard integration and full-scale prices
+remain unknown. The range-sized MASCOT floor uses tau=4, a minimum 128-bit
+field and checked OT. Both base64 relay legs are counted:
+owners*(owners-1)*(4*128*128+9*128^2)/8*8/3 bytes/product.
+Actual complete-graph field sizes and all remaining work stay unpriced.
 
 | Family / public workload | Two owners | Three owners | Traffic floor GB (2 / 3) |
 | --- | --- | --- | --- |
-| cox-breslow-E100 | undecided | undecided | 0.284 / unknown |
-| cox-breslow-E1000 | undecided | undecided | 2.840 / unknown |
-| cox-breslow-E10000 | undecided | undecided | 28.399 / unknown |
+| cox-breslow-E100 | undecided | undecided | 0.284 / 0.852 |
+| cox-breslow-E1000 | undecided | undecided | 2.840 / 8.520 |
+| cox-breslow-E10000 | undecided | undecided | 28.399 / 85.197 |
 | cox-efron-D30000 | undecided | undecided | unknown / unknown |
 | cox-exact | undecided | undecided | unknown / unknown |
 | gee-independence-size5 | undecided | undecided | unknown / unknown |
@@ -64,8 +65,8 @@ are declared budgets, not universal convergence bounds. Draft-2 family reduction
 are recorded; complete implemented operation graphs and production entry are absent.
 
 Historical engine-only sandwich and E*p*(p+1)/2 floors no longer apply to
-the two-owner chain candidate. Their removal is not a measured chain saving.
-No degree-two release is registered; its profile and composition are outside-review dependencies.
+the piece-C candidate. Their removal is not a measured full-fit saving.
+Piece A is deferred; the C/B composition remains tests-only pending outside review.
 
 ## Independent owner workers through strict DSLite
 
@@ -178,7 +179,7 @@ The real two-owner 1,024-item, 3-bit edaBit generation fixture passes natively.
 The cold two-owner truncation with real edaBits exceeded the DSLite time limit:
 its partial traffic is a censor, not a completed or amortized truncation price.
 
-## Step D: actual 1,024-item requests
+## Steps D/E: actual 1,024-item requests
 
 Each request pays for real MASCOT, Tinier and checked daBits at both mask widths.
 A censored batch has no per-unit price; its partial bytes are not divided by 1,024.
@@ -199,7 +200,7 @@ Native batches omit federation and DSI encoding; they cannot establish a DSI sav
 | truncpr, 2 owners, N=1024 | censored-time | unknown | unknown | unknown | unknown |
 
 CPU, peak RSS, hashes, affinities and host contention remain in the JSON observations.
-Independent step-D native and DSI trials ran on separate single CPUs. Their wall times
+Independent native and DSI trials ran on separate single CPUs on a shared host. Their wall times
 are not a controlled comparison with the earlier baseline. Arithmetic bits remain default.
 
 Instrumented reciprocal stages (nested within the inclusive results above):
@@ -321,7 +322,7 @@ framing, field correlations, federation envelopes and DSI requests/replies.
 | --- | --- |
 | Batch 1/64/1,024/16,384 | Full native grid; DSI completed/censored points above, without extrapolating censored trials |
 | Range-sized field | Complete public intermediate and mask bounds select the prime; measured product fixtures use 128 bits, truncation 152, comparison 128. No complete fit is assumed to fit 128 bits |
-| Tinier / edaBits | XOR shares and GF(2^128) MACs; literal minimum batch 1,024 at each required width. Full two-owner native generation passes. Cold two/three-owner integer measurements retain censors separately; no amortized price is inferred. Arithmetic bits remain the measured default |
+| Tinier / edaBits | Literal batch 1,024 at each width, with full checks. Completed native batches yield native amortized prices only. Strict DSI censors remain unpriced; arithmetic bits remain the measured default |
 | Working memory | Per-owner generation allowances remain separate from sampled whole-process RSS. The larger-budget experiment retains the same decimal 2 GB watchdog |
 | Numerical product levels | Independent carry-tree/reciprocal products share a preprocessing batch, with sacrifice unchanged. The two-owner comparison baseline used 3,005 rounds; batched fixtures use 345. Binary hashes keep their prices separate |
 | Opaque payload last | Relay profiles distinguish the merged strict-parser improvement from the original argument order; counts and checks are unchanged |
@@ -331,24 +332,23 @@ framing, field correlations, federation envelopes and DSI requests/replies.
 | Preprocess ahead | In-session triple prefill measured as idle-to-ready; later fetch consumes each item once; total bytes remain charged |
 | Warm reciprocal / damping | Exact two/three-owner functional bounds; DSI rows distinguish zero change from bands 1/4 and identify dealer versus MASCOT preprocessing |
 | Recorded time grouping | E=100/1,000/10,000 reductions and gate floors; complete protected-fit timing awaits entry |
-| Free Cox first pass | Eligible beta-zero reference has zero reciprocals; no protected-fit speed claim |
+| Free Cox first pass | The synthetic two-owner protected fit starts at beta zero with owner-supplied risk-count reciprocals; zero cold engine reciprocals. Test-dealer timings are not MASCOT fit prices |
 | Silent OT/VOLE | No specified approved backend; unmeasured |
 | CRT LowGear | Unpublished variant awaits reviewer specification; unimplemented |
 | Dropped-bit truncation | Reviewer-specified variant unavailable; baseline authenticates the full mask |
 
 ## Remaining completion dependencies
 
-Tinier, checked daBits and Escudero edaBits are implemented in the synthetic engine;
-complete cold/amortized unit prices remain unfinished. Production entry is explicitly unpublished. Field-to-integer-chain exit
-and group release contracts remain pending. Degree-two chain kernels and synthetic
-GEE/Cox identities exist, but no degree-two release profile or endpoint does. Secret exp/log graphs carry complete
-scalar operation bounds with adaptive precision, reciprocal schedules and public
-coefficient refinement. Input uncertainty and owner quantization are propagated.
-Conditional nonlinear root, inverse, SE and objective bounds complement the linear
-certificate. A Breslow whole-ball enclosure is now implemented; its actual protected
-evaluation errors, guard and end-to-end family composition remain absent. The remaining fit
-contributions are still absent. These scalar and conditional bounds do not certify
-an actual protected fit. M stays inside the engine.
+Tinier, checked daBits and Escudero edaBits are implemented. Completed native
+batches and all strict-DSLite observations are listed separately above.
+Piece C passes synthetic GEE sandwich and Cox moment comparisons for two
+and three owners; piece B exits satisfy the declared range condition.
+The two-owner test-dealer Cox fit composes protected entries, reciprocals,
+means/logs and chain releases, with an actual whole-fit numerical certificate.
+Its scope is small unit-weight, zero-offset synthetic fixtures with ties and
+strata. Production entry, influence-guard integration, general family
+composition, packed-scale cost and outside review remain completion dependencies.
+No phase-5 real-data endpoint is registered. M stays inside the engine.
 
 The installed cost helper is silent by default and retains the estimate attribute,
 including cached fits. options(dsvert.cost.show=TRUE) displays a short summary;
