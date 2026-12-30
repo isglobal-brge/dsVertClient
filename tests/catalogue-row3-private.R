@@ -49,10 +49,11 @@ if(family=='binomial') {
   Surv<-survival::Surv;pp<-survival::survSplit(Surv(time,y)~.,data=cc,cut=1,episode='period');pp$period<-factor(pp$period)
   ref<-if(link=='cloglog')catalogue_cloglog_reference(y~period+x1+x2,pp) else glm(y~period+x1+x2,binomial(link),pp,control=tight)
   errors<-c(person_periods=abs(fit$nobs-nrow(pp)))
-} else if(family=='ipw') {
-  fit<-ds.vert.ipw(y~t+x1,t~x1+x2,'D',subset=subset,datasources=f$conns)
+} else if(family%in%c('ipw','ipw-binomial')) {
+  outcome_family<-if(family=='ipw-binomial')binomial() else gaussian()
+  fit<-ds.vert.ipw(y~t+x1,t~x1+x2,'D',family=outcome_family,subset=subset,datasources=f$conns)
   ps<-glm(t~x1+x2,binomial,cc,control=tight);mu<-fitted(ps);cc$w<-ifelse(cc$t==1,1/mu,1/(1-mu))
-  ref<-glm(y~t+x1,gaussian,cc,weights=w,control=tight)
+  ref<-suppressWarnings(glm(y~t+x1,outcome_family,cc,weights=w,control=tight))
   errors<-c(propensity=max(abs(coef(fit$propensity)-coef(ps))));bounds<-c(propensity=fit$propensity$score.error);fit<-fit$outcome
 } else if(family=='lasso') {
   fit<-ds.vert.lasso(y~x1+x2,'D',family='binomial',lambda=.02,subset=subset,datasources=f$conns)
