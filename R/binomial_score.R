@@ -42,9 +42,17 @@
     row_bound<<-if(!is.null(ipw))sqrt(sum(norms^2)) else if(any(norms>0))max(norms)*2^ceiling(log2(sum(norms>0))/2) else 0
     radius<-vapply(bands,`[[`,numeric(1),"radius")
     budget<-if(kind=="information")information_tolerance else max(tolerance,score_budget)
-    args<-list(coefficients=as.list(beta),kind=kind,radius=as.list(radius),tolerance=budget)
+    site_order<-NULL
+    if(length(conns)==3L&&is.null(ipw)) {
+      # Keep the input owner fixed: moving it can enlarge the inner rank.
+      # Swapping the first two owners leaves the inner rectangle unchanged.
+      site_order<-names(radius)[if(radius[2L]<radius[1L])c(2L,1L,3L) else seq_len(3L)]
+      radius<-radius[site_order]
+    }
+    args<-list(coefficients=as.list(beta),kind=kind,radius=as.list(radius),tolerance=budget,site_order=as.list(site_order))
+    if(is.null(site_order))args$site_order<-NULL
     result<-.vert_model_call(conns[1],data,base$model,"series",args)[[1]]
-    list(radius=as.list(radius),tolerance=budget,series=result$series,
+    list(radius=as.list(radius),tolerance=budget,series=result$series,site_order=if(!is.null(site_order))as.list(site_order),
       predictor_error=if(precise)sum(vapply(bands,`[[`,numeric(1),"predictor_error")) else 0)
   }
   run<-function(beta,kind) {

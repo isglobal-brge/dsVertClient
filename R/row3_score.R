@@ -15,7 +15,16 @@
   if(nzchar(Sys.getenv("DSVERT_ROW_TRACE")))message(sprintf("row3 %.2f pass request %d",started,nchar(.vert_token(request))))
   prepared<-.vert_model_call(conns,data,base$model,"pass",request)
   preparation<-proc.time()[3]-started
-  sites<-names(conns);A<-sites[1];B<-sites[2];C<-sites[3]
+  sites<-names(conns)
+  order<-prepared[[1L]]$site_order
+  if(!is.null(order)) {
+    order<-as.character(unlist(order,use.names=FALSE))
+    if(length(order)!=3L||anyDuplicated(order)||!setequal(order,sites)||
+       !all(vapply(prepared,function(z)identical(z$site_order,prepared[[1L]]$site_order),logical(1))))
+      stop("Owners received different three-owner roles",call.=FALSE)
+    sites<-order
+  }
+  A<-sites[1];B<-sites[2];C<-sites[3]
   groups<-prepared[[A]]$groups;branches<-prepared[[A]]$branches;combos<-prepared[[A]]$combos
   for(s in sites)if(!identical(prepared[[s]]$groups,groups)||!identical(prepared[[s]]$branches,branches)||
       !identical(prepared[[s]]$combos,combos)||!identical(prepared[[s]]$duplicates,prepared[[A]]$duplicates)||
@@ -57,7 +66,7 @@
     }
   }
   metrics<-list(keys=0,inputs=0,replies=0,relay_legs=0);profiles<-list()
-  keys<-base$plan$keys;keysites<-setNames(sites,unlist(keys))
+  keys<-base$plan$keys[sites];keysites<-setNames(sites,unlist(keys))
   invoke<-function(site,action,request=list(),number=0L) {
     if(nzchar(Sys.getenv("DSVERT_ROW_TRACE")))message(sprintf("row3 %.2f %s %s",proc.time()[3],site,action))
     .vert_model_call(conns[site],data,model,paste0("row-",action),request,number)[[site]]
@@ -179,7 +188,8 @@
 }
 
 .vert_row3_information <- function(base,coefficients,data,conns,fraction,approximation) {
-  groups<-.vert_row3_information_groups(base,names(conns));count<-length(coefficients)*(length(coefficients)+1L)/2L
+  sites<-if(is.null(approximation$site_order))names(conns) else as.character(unlist(approximation$site_order))
+  groups<-.vert_row3_information_groups(base,sites);count<-length(coefficients)*(length(coefficients)+1L)/2L
   if(!identical(sort(unlist(groups,use.names=FALSE)),seq_len(count)))stop("Incomplete information plan",call.=FALSE)
   values<-errors<-rep(NA_real_,count);profiles<-list();metrics<-list(keys=0,inputs=0,replies=0,relay_legs=0)
   preparation<-0;fe<-fr<-NULL
