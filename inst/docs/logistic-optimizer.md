@@ -49,3 +49,20 @@ transport experiment was retained. The control also illustrates timing
 variation; the traffic difference is more stable. Raw replies were exercised
 only in DSLite, not in Opal or Armadillo. Cryptographic parameter reductions
 and combined checks were not evaluated or implemented.
+
+For three-owner benchmarks that exceed a command deadline,
+`tests/catalogue-row3-continue.R` runs the same ordinary-start synthetic fit
+in bounded segments. Its header gives the invocation. Each segment repeats
+admission and uses the saved alignment through the public reuse interface.
+Only completed, verified public passes or complete-cohort information batches
+are saved. Reuse requires the exact synthetic data, request, moments and
+implementation fingerprint. Series and band responses are likewise tied to
+their request. A changed implementation requires a new cache.
+
+This is a test runner, not an analyst-facing resume API. It does not cache
+ephemeral keys or unfinished protocol state, clear incidents, or authorize a
+fit without the ordinary final certificate and R comparison. Use an external
+deadline and resource monitor. Sum the actual `segment.json` metrics across
+invocations and retain any interrupted invocation's progress; the final
+invocation's `result.csv` alone is not a full-fit timing. Information-piece
+records distinguish reused batches from newly measured ones.
