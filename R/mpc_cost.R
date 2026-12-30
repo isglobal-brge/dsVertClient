@@ -72,13 +72,15 @@
   result
 }
 
-# MASCOT section 7.1, tau=4, k=256, lambda=128: the OT matrices and field
+# MASCOT section 7.1, tau=4, lambda=128: the OT matrices and field
 # correlations alone. Both relay legs carry base64 envelopes, so 8/3 times
 # these bytes is a conservative DSI lower bound. Headers, MAC checks, input
 # shares, additional encodings and every other part of the fit are omitted.
 # This is a derived bound on this implementation, not a measured fit price.
-.vert_mascot_triple_byte_floor <- function(owners) {
-  owners*(owners-1)*(4*128*256+(4+5)*256^2)/8*8/3
+.vert_mascot_triple_byte_floor <- function(owners, field_bits=128L) {
+  stopifnot(length(field_bits)==1L,is.finite(field_bits),field_bits>=128L,
+    field_bits==floor(field_bits))
+  owners*(owners-1)*(4*128*field_bits+(4+5)*field_bits^2)/8*8/3
 }
 
 # Called after admission, before the final plan starts model uploads. The
@@ -110,12 +112,12 @@
   stopifnot(n >= 1, p >= 1, owners %in% 2:10, passes >= 1)
   base <- function(name, reductions = list(), assumptions = list(), extra = character()) {
     list(family = name, n = n, p = p, owners = owners, backend = "MASCOT",
-      version = "draft2-partial", field_bits = 256L, fraction = 40L,
+      version = "range-sized-partial", field_bits = NA_integer_, fraction = 40L,
       flat = list(), complete = FALSE, certified = FALSE, memory_bytes = NA_real_,
       reductions = c(reductions,list(guard_fourth_moment_entries=choose(p+3,4))),
       assumptions = c(list(pass_budget = passes, shape_band="5% rounded up after admission",
         guard_matrix="remains inside engine", guard_timing="before first outcome-dependent coefficients and final model; repeat if weight band requires"), assumptions),
-      missing = c("production entry", "Escudero edaBits binary backend",
+      missing = c("production entry", "complete-graph field size and edaBit unit prices",
         "complete signed arithmetic and reciprocal prices",
         "complete numerical certificate", "alignment/admission/uploads/guard/release costs", extra))
   }
@@ -126,7 +128,8 @@
       products=products,bytes_per_product=.vert_mascot_triple_byte_floor(owners),
       workload="exact public synthetic shape; not inferred from a private rounded band",
       source=paste0("MASCOT CCS 2016 section 7.1; draft-2 step ",step),
-      profile="KOS, tau=4, field=256, OT=128, two base64 relay legs")
+      profile="padded KOS, tau=4, minimum field=128, OT=128, two base64 relay legs",
+      field_bits=128L,field_scope="lower bound only; actual complete-graph field is unknown")
     w
   }
   out <- lapply(c(100L, 1000L, 10000L), function(e) base(paste0("cox-breslow-E", e),

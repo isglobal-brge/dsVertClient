@@ -10,6 +10,8 @@ test_that("gate needs complete certified prices or a measured lower bound", {
 })
 test_that("native, inclusive, stale and censored prices cannot masquerade as fit prices", {
   ledger <- .vert_mpc_workloads()[[1]]
+  expect_true(is.na(ledger$field_bits))
+  ledger$field_bits <- 256L # an explicitly sized synthetic graph
   ledger$flat <- list(list(primitive = "triple", width = 256L, batch = 64L, count = 10L))
   price <- list(primitive = "triple", width = 256L, batch = 64L, backend = "MASCOT",
     version = ledger$version, owners = 2L, field_bits = 256L, fraction = 40L,
@@ -68,15 +70,16 @@ test_that("committed measurements retain trials and explicit missing engine pric
   expect_true(all(vapply(grid, function(x) x$status %in% c("undecided","no-go"), logical(1))))
 })
 
-test_that("GEE no-go uses the derived final-sandwich floor, never a pass budget", {
+test_that("GEE uses the minimum-field floor without assuming whole-graph eligibility", {
   for(owners in 2:3) {
     workloads <- .vert_mpc_workloads(owners=owners,passes=1)
     gee <- Filter(function(w)grepl("^gee-",w$family),workloads)
     expect_length(gee,8L)
     for(w in gee) {
       result <- .vert_mpc_cost(w,list(records=list()),print=FALSE)
-      expect_identical(result$status,"no-go")
-      expect_gt(result$derived_lower_bytes,100e9)
+      expect_true(is.na(w$field_bits))
+      expect_identical(result$status,if(w$assumptions$cluster_size==5L)"no-go" else "undecided")
+      if(w$assumptions$cluster_size==5L)expect_gt(result$derived_lower_bytes,100e9) else expect_lt(result$derived_lower_bytes,100e9)
       expect_equal(result$measured_lower_bytes,0)
       expect_true(is.na(result$cold_dsi_bytes))
     }
@@ -87,7 +90,9 @@ test_that("Breslow final-information floor survives a one-pass budget", {
   for(owners in 2:3) {
     w <- .vert_mpc_workloads(owners=owners,passes=1)
     expect_identical(.vert_mpc_cost(w[[1]],list(records=list()),print=FALSE)$status,"undecided")
-    for(i in 2:3) {
+    expect_identical(.vert_mpc_cost(w[[2]],list(records=list()),print=FALSE)$status,"undecided")
+    expect_gt(1000*210*.vert_mascot_triple_byte_floor(owners,256L),100e9)
+    for(i in 3L) {
       result <- .vert_mpc_cost(w[[i]],list(records=list()),print=FALSE)
       expect_identical(result$status,"no-go")
       expect_gt(result$derived_lower_bytes,100e9)
