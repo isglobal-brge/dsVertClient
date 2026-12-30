@@ -283,27 +283,5 @@ ds.vert.lasso_cv <- function(fit, lambda_grid = NULL, ...) {
 #' @rdname ds.vert.aliases
 #' @export
 ds.vert.lr <- function(reduced, full) {
-  .dsvert_set_frontdoor(ds.vertLR(reduced = reduced, full = full),
-                        "ds.vert.lr", "ds.vertLR")
-}
-
-#' @rdname ds.vert.aliases
-#' @export
-ds.vert.confint <- function(fit, parm = NULL, level = 0.95) {
-  .dsvert_set_frontdoor(ds.vertConfint(fit = fit, parm = parm, level = level),
-                        "ds.vert.confint", "ds.vertConfint")
-}
-
-#' @rdname ds.vert.aliases
-#' @export
-ds.vert.wald <- function(fit, parm, null = 0) {
-  .dsvert_set_frontdoor(ds.vertWald(fit = fit, parm = parm, null = null),
-                        "ds.vert.wald", "ds.vertWald")
-}
-
-#' @rdname ds.vert.aliases
-#' @export
-ds.vert.contrast <- function(fit, K, m = NULL) {
-  .dsvert_set_frontdoor(ds.vertContrast(fit = fit, K = K, m = m),
-                        "ds.vert.contrast", "ds.vertContrast")
+  anova.dsvert_glm(reduced, full, test = "Chisq")
 }

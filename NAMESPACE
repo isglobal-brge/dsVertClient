@@ -139,3 +139,8 @@ export(ds.vert.table)
 export(ds.vert.chisq.test)
 export(ds.vert.fisher.test)
 export(ds.vert.standardize)
+
+export(ds.vert.anova)
+S3method(anova,dsvert_glm)
+S3method(print,dsvert_contrast)
+importFrom(stats,anova)
