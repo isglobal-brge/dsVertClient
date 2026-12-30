@@ -1,6 +1,6 @@
 # Phase 5 engine measurements and workload gate
 
-Milestones 3b and 4 remain incomplete. No phase-5 real-data endpoint is registered.
+Milestones 3b, 4 and 5 remain incomplete. No phase-5 real-data endpoint is registered.
 The cold n=100,000, p=20 target is 3,600 seconds, 100 GB decimal DSI traffic and
 2 GB decimal process-tree RSS on one CPU. Statuses apply to this implementation
 and public workload; no catalogue family is removed. Unknown work is not zero.
@@ -178,6 +178,30 @@ The real two-owner 1,024-item, 3-bit edaBit generation fixture passes natively.
 The cold two-owner truncation with real edaBits exceeded the DSLite time limit:
 its partial traffic is a censor, not a completed or amortized truncation price.
 
+## Step D: actual 1,024-item requests
+
+Each request pays for real MASCOT, Tinier and checked daBits at both mask widths.
+A censored batch has no per-unit price; its partial bytes are not divided by 1,024.
+The matched step-C arithmetic baseline at two owners is 39.541 MB/truncation
+(152 bits, median 30.17 s, 94 rounds) and 38.428 MB/comparison (128 bits,
+median 29.04 s, 310 rounds). Those are completed single-request prices.
+
+| DSI batch | Status | Wall s/unit if complete | MB/unit if complete | Rounds/batch if complete |
+| --- | --- | --- | --- | --- |
+| compare, 2 owners, N=1024 | censored-time | unknown | unknown | unknown |
+| truncpr, 2 owners, N=1024 | censored-time | unknown | unknown | unknown |
+
+Native batches omit federation and DSI encoding; they cannot establish a DSI saving.
+
+| Native batch | Status | Field bits | Wall s/unit if complete | Peer MB/unit if complete | Rounds/batch if complete |
+| --- | --- | --- | --- | --- | --- |
+| compare, 2 owners, N=1024 | censored-time | unknown | unknown | unknown | unknown |
+| truncpr, 2 owners, N=1024 | censored-time | unknown | unknown | unknown | unknown |
+
+CPU, peak RSS, hashes, affinities and host contention remain in the JSON observations.
+Independent step-D native and DSI trials ran on separate single CPUs. Their wall times
+are not a controlled comparison with the earlier baseline. Arithmetic bits remain default.
+
 Instrumented reciprocal stages (nested within the inclusive results above):
 
 | Backend | Owners | Fixture | Stage | Working MiB/owner | Change | Trials | DSI MB | Owner CPU s | Max owner-observed wall s | Binary hash / relay |
@@ -236,6 +260,8 @@ not final totals or completed unit prices:
 | bench-c2-compare-edabits-2-1-1 | censored-time | 852.86 | 484.9 | 1765.445 |
 | bench-c2-compare-edabits-3-1-1 | censored-time | 853.59 | 663.8 | 1965.124 |
 | bench-c2-truncpr-edabits-3-1-1 | censored-time | 852.75 | 667.3 | 1772.249 |
+| bench-d-compare-edabits-2-1024-1 | censored-time | 852.22 | 470.6 | 1947.588 |
+| bench-d-truncpr-edabits-2-1024-1 | censored-time | 853.06 | 491.2 | 3188.106 |
 | bench-mascot-2-1024-1 | censored-memory | 43.65 | 2009.4 | unavailable |
 | bench-mascot-2-64-1 | harness-failure | 32.37 | 241.9 | unavailable |
 | bench-truncpr-dealer-2-1 | failed | 3.60 | 154.7 | unavailable |
@@ -314,11 +340,13 @@ framing, field correlations, federation envelopes and DSI requests/replies.
 
 Tinier, checked daBits and Escudero edaBits are implemented in the synthetic engine;
 complete cold/amortized unit prices remain unfinished. Production entry is explicitly unpublished. Field-to-integer-chain exit
-and group release contracts remain pending. Secret exp/log graphs now carry complete
+and group release contracts remain pending. Degree-two chain kernels and synthetic
+GEE/Cox identities exist, but no degree-two release profile or endpoint does. Secret exp/log graphs carry complete
 scalar operation bounds with adaptive precision, reciprocal schedules and public
 coefficient refinement. Input uncertainty and owner quantization are propagated.
 Conditional nonlinear root, inverse, SE and objective bounds complement the linear
-certificate. Complete family Jacobian/curvature enclosures and the remaining fit
+certificate. A Breslow whole-ball enclosure is now implemented; its actual protected
+evaluation errors, guard and end-to-end family composition remain absent. The remaining fit
 contributions are still absent. These scalar and conditional bounds do not certify
 an actual protected fit. M stays inside the engine.
 
