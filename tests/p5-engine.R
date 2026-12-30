@@ -95,6 +95,7 @@ local({
   conns <- DSI::datashield.login(builder$build(),assign=TRUE,symbol="D")
   on.exit(DSI::datashield.logout(conns),add=TRUE)
   records <- list(); phase <- setNames(rep("startup",owners),sites)
+  stage <- setNames(rep("setup-release",owners),sites)
   invoke <- function(site,action="poll",value="",number=0L) {
     expr <- .vert_call_text(as.call(c(list(as.name("p5OnlineDS"),action=action),
       if(nzchar(value))list(value=value),if(number>0L)list(number=as.integer(number)))))
@@ -112,9 +113,12 @@ local({
       phase[[site]] <<- if(grepl("/prep/triples/",result$Step,fixed=TRUE))"triples" else
         if(grepl("/prep/input/",result$Step,fixed=TRUE))"input-masks" else
         if(grepl("/prep/bits/",result$Step,fixed=TRUE))"arithmetic-bits" else "online"
+      if(primitive%in%c("cold","warm"))stage[[site]] <<-
+        if(primitive=="warm"&&grepl("cold",result$Step,fixed=TRUE))"cold" else
+        if(grepl("result",result$Step,fixed=TRUE))primitive else "setup-release"
     }
     elapsed <- proc.time()-before
-    records[[length(records)+1L]] <<- list(site=site,action=action,phase=phase[[site]],
+    records[[length(records)+1L]] <<- list(site=site,action=action,phase=phase[[site]],stage=stage[[site]],
       request_bytes=length(serialize(expr,NULL)),reply_bytes=length(serialize(result,NULL)),
       wall_seconds=unname(elapsed[3]),client_core_seconds=unname(sum(elapsed[1:2])))
     result
@@ -166,8 +170,8 @@ local({
       stopifnot(abs(signed/scale-expected)<1e-8)
     }
   }
-  sums <- function(part) {
-    r <- Filter(function(x)x$phase==part,records)
+  sums <- function(part,key="phase") {
+    r <- Filter(function(x)x[[key]]==part,records)
     fields <- c("request_bytes","reply_bytes","wall_seconds","client_core_seconds")
     c(list(calls=length(r)),setNames(lapply(fields,function(f)sum(vapply(r,`[[`,numeric(1),f))),fields))
   }
@@ -178,6 +182,7 @@ local({
     raw_payload_bytes=sum(vapply(replies,function(x)x$RawBytes,numeric(1))),
     envelope_text_bytes=sum(vapply(replies,function(x)x$EnvelopeBytes,numeric(1))),
     phases=setNames(lapply(c("triples","input-masks","arithmetic-bits","online","startup"),sums),c("triples","input-masks","arithmetic-bits","online","startup")),
+    stages=if(primitive%in%c("cold","warm"))setNames(lapply(c("cold","warm","setup-release"),sums,key="stage"),c("cold","warm","setup-release")) else NULL,
     owner_backend_costs=lapply(replies,function(x)x$BackendCosts),
     versions=list(R=as.character(getRversion()),DSI=as.character(utils::packageVersion("DSI")),
       DSLite=as.character(utils::packageVersion("DSLite")),processx=as.character(utils::packageVersion("processx")),

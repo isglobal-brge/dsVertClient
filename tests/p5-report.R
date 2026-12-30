@@ -49,7 +49,15 @@ lines <- c(lines,
 for(s in prices$engine_summaries)lines <- c(lines,sprintf("| %s | %s | %d | %d | %d | %d | %.5f | %.5f | %.3f | %d | %.1f | %s |",
   s$primitive,s$backend,s$owners,s$batch,s$workers,s$trials,s$seconds_per_unit,s$dsi_bytes_per_unit/1e6,
   s$online_wall_seconds,s$relay_rounds,s$process_tree_peak_rss_bytes/1e6,substr(s$version,1,10)))
-lines <- c(lines,"","Products use x=-13,y=7; cold reciprocals use d=13/8 and four Goldschmidt steps.",
+lines <- c(lines,"","Instrumented reciprocal stages (nested within the inclusive results above):","",
+  "| Backend | Owners | Fixture | Stage | Trials | DSI MB | Owner CPU s | Max owner-observed wall s | Binary hash |",
+  "| --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+for(s in prices$reciprocal_stage_summaries)lines <- c(lines,sprintf("| %s | %d | %s | %s | %d | %.4f | %.4f | %.4f | %s |",
+  s$backend,s$owners,s$fixture,s$stage,s$trials,s$dsi_bytes/1e6,s$owner_core_seconds,s$max_owner_wall_seconds,substr(s$version,1,10)))
+lines <- c(lines,"","Common input setup and the final echo/MAC/release remain separately recorded in",
+  "reciprocal_stage_records. Owner CPU omits client work. These nested stages must not",
+  "be added to their primitive totals or underlying preprocessing prices.","",
+  "Products use x=-13,y=7; cold reciprocals use d=13/8 and four Goldschmidt steps.",
   "Warm fixtures include that cold seed followed by one Newton step for zero denominator",
   "change. They are not nonzero-change pass timings. Signed truncation/comparison and",
   "both reciprocal schedules are checked against exact functional references before pricing.",

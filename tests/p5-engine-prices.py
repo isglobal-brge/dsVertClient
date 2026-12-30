@@ -53,6 +53,7 @@ for path in sorted(root.glob("bench-*/resources.json")):
         record["owner_backend_costs"] = result.get("owner_backend_costs")
         record["numerical_schedule"] = result.get("numerical_schedule")
         record["versions"] = result.get("versions")
+        record["reciprocal_stages"] = result.get("stages")
         if backend == "MASCOT" and primitive == "product":
             byte_floor = owners * (owners - 1) * (4*128*256 + 9*256**2) / 8 * 8/3
             if request + reply < batch * byte_floor:
@@ -125,6 +126,37 @@ prices["schema_version"] = 2
 prices["engine_records"] = records
 prices["engine_summaries"] = summaries
 prices["engine_components"] = components
+stage_records = []
+for r in records:
+    if r["status"] != "completed" or r["primitive"] not in ("cold", "warm") or not r.get("reciprocal_stages"):
+        continue
+    costs = r.get("owner_backend_costs")
+    if not costs or any("operation-cold" not in owner for owner in costs.values()):
+        continue
+    for name in ("cold", "warm"):
+        key = "operation-"+name
+        if any(key not in owner for owner in costs.values()):
+            continue
+        data = r["reciprocal_stages"][name]
+        detail = [owner[key] for owner in costs.values()]
+        stage_records.append(dict(source=r["id"], version=r["version"], owners=r["owners"],
+            backend=r["backend"], fixture=r["primitive"], stage=name, count=r["batch"],
+            dsi_bytes=data["request_bytes"]+data["reply_bytes"],
+            owner_core_seconds=sum(x["CoreSeconds"] for x in detail),
+            max_owner_wall_seconds=max(x["WallSeconds"] for x in detail),
+            client_method_core_seconds=data["client_core_seconds"],
+            common_setup_and_release=r["reciprocal_stages"]["setup-release"],
+            note="nested inclusive stage; do not add to primitive or preprocessing prices"))
+prices["reciprocal_stage_records"] = stage_records
+stage_summaries = []
+stage_keys = sorted({(s["backend"],s["owners"],s["fixture"],s["stage"],s["version"]) for s in stage_records})
+for backend,owners,fixture,stage,version in stage_keys:
+    trials = [s for s in stage_records if (s["backend"],s["owners"],s["fixture"],s["stage"],s["version"]) == (backend,owners,fixture,stage,version)]
+    result = dict(backend=backend,owners=owners,fixture=fixture,stage=stage,version=version,trials=len(trials))
+    for field in ("dsi_bytes","owner_core_seconds","max_owner_wall_seconds","client_method_core_seconds"):
+        result[field] = statistics.median(s[field] for s in trials)
+    stage_summaries.append(result)
+prices["reciprocal_stage_summaries"] = stage_summaries
 prices["milestone_3b_complete"] = False
 prices["milestone_4_complete"] = False
 for missing in prices["unavailable_prices"]:

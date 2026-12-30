@@ -69,7 +69,8 @@ on both relay legs. Primitive wall time excludes service/federation/dealer setup
 resource CPU/RSS includes harness startup. Medians use only completed trials with
 the same compiled-fixture hash. Trial counts below three are provisional observations.
 Each owner has one Go thread; CPUs=2 permits owner processes to overlap. New runs
-use nice=10, an immutable R harness and the unchanged half-container/two-CPU cap.
+use nice=10 and an immutable R harness. Whole-process CPU allocations stay within
+half the container allowance; the per-owner runtime worker cap is unchanged.
 
 | Primitive | Backend | Owners | Batch | CPUs | Trials | CPU s/unit | DSI MB/unit | Batch wall s | Rounds/batch | Peak MB | Binary hash |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -83,17 +84,29 @@ use nice=10, an immutable R harness and the unchanged half-container/two-CPU cap
 | product | MASCOT | 2 | 64 | 1 | 3 | 0.22857 | 0.60946 | 13.106 | 82 | 348.7 | b1a1160188 |
 | product | MASCOT | 2 | 64 | 1 | 3 | 0.17339 | 0.60923 | 10.093 | 82 | 350.0 | d9552afd68 |
 | product | MASCOT | 2 | 64 | 2 | 3 | 0.28954 | 0.60980 | 15.218 | 82 | 341.3 | b1a1160188 |
+| product | MASCOT | 2 | 1024 | 1 | 3 | 0.19846 | 0.60221 | 208.458 | 432 | 519.2 | a5fa1aa735 |
 | product | MASCOT | 3 | 1 | 1 | 1 | 6.49601 | 3.53822 | 4.785 | 93 | 213.6 | d9552afd68 |
 | product | MASCOT | 3 | 64 | 1 | 3 | 0.68858 | 1.82409 | 42.821 | 93 | 539.5 | b1a1160188 |
 | product | MASCOT | 3 | 64 | 1 | 3 | 0.41521 | 1.82248 | 25.765 | 93 | 543.9 | d9552afd68 |
 | product | MASCOT | 3 | 64 | 2 | 3 | 0.70875 | 1.82384 | 39.993 | 93 | 547.1 | b1a1160188 |
+| product | MASCOT | 3 | 1024 | 1 | 3 | 0.39313 | 1.80404 | 412.857 | 599 | 793.9 | a5fa1aa735 |
 | product | dealer | 2 | 1 | 1 | 1 | 2.61829 | 0.03697 | 0.719 | 9 | 153.8 | d9552afd68 |
 | product | dealer | 3 | 1 | 1 | 1 | 2.17808 | 0.08514 | 0.582 | 9 | 162.3 | d9552afd68 |
 | truncpr | MASCOT | 2 | 1 | 1 | 1 | 25.81721 | 96.35651 | 25.127 | 94 | 526.9 | b995d35efd |
+| truncpr | MASCOT | 2 | 1 | 1 | 3 | 25.22225 | 96.61284 | 24.766 | 129 | 458.6 | ce99acce1a |
 | truncpr | dealer | 2 | 1 | 1 | 3 | 1.74687 | 0.03246 | 0.464 | 8 | 155.1 | b995d35efd |
 | truncpr | dealer | 3 | 1 | 1 | 3 | 1.83410 | 0.07550 | 0.561 | 8 | 163.9 | b995d35efd |
 | warm | dealer | 2 | 1 | 1 | 3 | 2.29521 | 0.10893 | 0.915 | 25 | 163.7 | b995d35efd |
 | warm | dealer | 3 | 1 | 1 | 3 | 2.88724 | 0.26082 | 1.235 | 25 | 175.9 | b995d35efd |
+
+Instrumented reciprocal stages (nested within the inclusive results above):
+
+| Backend | Owners | Fixture | Stage | Trials | DSI MB | Owner CPU s | Max owner-observed wall s | Binary hash |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+
+Common input setup and the final echo/MAC/release remain separately recorded in
+reciprocal_stage_records. Owner CPU omits client work. These nested stages must not
+be added to their primitive totals or underlying preprocessing prices.
 
 Products use x=-13,y=7; cold reciprocals use d=13/8 and four Goldschmidt steps.
 Warm fixtures include that cold seed followed by one Newton step for zero denominator
@@ -153,7 +166,7 @@ framing, field correlations, federation envelopes and DSI requests/replies.
 | Speed lever | Evidence / status |
 | --- | --- |
 | Batch 1/64/1,024/16,384 | Full native grid; DSI completed/censored points above, without extrapolating censored trials |
-| CPUs 1/2 | Paired DSI product and native OT results; four remains outside the unchanged cap |
+| Process-tree CPUs 1/2/4 | DSI product observations above; each owner has one thread, so four CPUs permit client plus three owners to overlap. Native per-owner kernels remain capped at two |
 | Base-seed reuse | First/reused native timings and MASCOT same-session COPE/ROT setup; never reused across sessions |
 | Preprocess ahead | In-session triple prefill measured as idle-to-ready; later fetch consumes each item once; total bytes remain charged |
 | Warm reciprocal / damping | Exact two/three-owner cold/warm functional bounds and zero-change DSI fixture; bands 1/4 still lack full DSI calibration |
