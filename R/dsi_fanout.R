@@ -219,6 +219,28 @@
 .dsvert_dsi_job_state <- new.env(parent = emptyenv())
 .dsvert_dsi_job_state$poisoned <- new.env(hash = TRUE, parent = emptyenv())
 
+# The login a non-Armadillo connector holds: DSOpal's session id, the opal
+# request id, or a session field of its handle. NULL when none is exposed.
+.dsvert_dsi_connection_session <- function(connection) {
+  scalar <- function(value) {
+    if (is.character(value) && length(value) == 1L && !is.na(value) &&
+        nzchar(value)) return(value)
+    if (is.numeric(value) && length(value) == 1L && !is.na(value) &&
+        is.finite(value)) return(format(value, scientific = FALSE, trim = TRUE))
+    NULL
+  }
+  direct <- scalar(.dsvert_dsi_member(connection, "sid"))
+  if (!is.null(direct)) return(paste0("sid:", direct))
+  rid <- scalar(.dsvert_dsi_member(.dsvert_dsi_member(connection, "opal"), "rid"))
+  if (!is.null(rid)) return(paste0("rid:", rid))
+  handle <- .dsvert_dsi_member(connection, "handle")
+  for (field in c("session_id", "session", "sid", "rid", "id")) {
+    value <- scalar(.dsvert_dsi_member(handle, field))
+    if (!is.null(value)) return(paste0(field, ":", value))
+  }
+  NULL
+}
+
 .dsvert_dsi_job_session_key <- function(connection) {
   details <- tryCatch(
     .dsvert_dsi_inspect_connection(connection), error = function(e) NULL)

@@ -122,6 +122,21 @@ test_that("remote jobs have no automatic wall-clock cutoff by default", {
   }
 })
 
+test_that("asynchronous Opal-style logins have a stable session key", {
+  # Regression: the key lookup called a helper removed with the size probe,
+  # so every asynchronous non-Armadillo fan-out stopped before launching.
+  key <- .dsvert_dsi_job_session_key
+  by_sid <- key(list(sid = "opal-session-1"))
+  expect_true(is.character(by_sid) && length(by_sid) == 1L && nzchar(by_sid))
+  expect_identical(key(list(sid = "opal-session-1")), by_sid)
+  expect_false(identical(key(list(sid = "opal-session-2")), by_sid))
+  by_rid <- key(list(opal = list(rid = 42)))
+  expect_true(is.character(by_rid) && nzchar(by_rid))
+  expect_false(identical(by_rid, by_sid))
+  expect_true(nzchar(key(list(handle = list(session_id = "h1")))))
+  expect_null(key(list()))
+})
+
 test_that("an unresolved async job poisons only that authenticated session", {
   .dsvert_dsi_clear_poisoned_sessions()
   on.exit(.dsvert_dsi_clear_poisoned_sessions(), add = TRUE)
