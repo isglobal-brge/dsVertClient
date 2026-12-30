@@ -128,12 +128,12 @@
         "complete numerical certificate", "alignment/admission/uploads/guard/release costs", extra))
   }
   h <- p*(p+1)/2
-  floor_for <- function(w, products, component, step) {
+  floor_for <- function(w, products, component, source) {
     w$derived_lower_bytes <- products*.vert_mascot_triple_byte_floor(owners)
     w$lower_bound_basis <- list(status="derived",component=component,
       products=products,bytes_per_product=.vert_mascot_triple_byte_floor(owners),
       workload="exact public synthetic shape; not inferred from a private rounded band",
-      source=paste0("MASCOT CCS 2016 section 7.1; draft-2 step ",step),
+      source=source,
       profile="padded KOS, tau=4, minimum field=128, OT=128, two base64 relay legs",
       field_bits=128L,field_scope="lower bound only; actual complete-graph field is unknown")
     w
@@ -155,8 +155,8 @@
       if (e > n) "requested event count exceeds rows; supply a feasible public shape")))
   for(i in seq_along(out)) if(isTRUE(out[[i]]$assumptions$feasible_shape) && owners==2L) {
     out[[i]] <- floor_for(out[[i]],out[[i]]$assumptions$events*p,
-      "final protected first moments times reciprocals only", "cost addendum A3")
-    out[[i]]$lower_bound_basis$source <- "MASCOT CCS 2016 section 7.1; cost addendum A3"
+      "final protected first moments times reciprocals only",
+      "MASCOT CCS 2016 section 7.1; cost addendum A3")
   }
   out[[length(out)+1L]] <- base("cox-efron-D30000",
     if (n >= 30000L) list(reciprocals = 30000*passes) else list(),

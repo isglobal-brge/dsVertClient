@@ -73,6 +73,7 @@ for path in sorted(root.glob("bench-*/resources.json")):
                       relay_rounds=result["rounds"], messages=result["messages"],
                       phases=phases, excludes=result["excluded"],
                       seconds_per_unit=resource["core_seconds"] / batch,
+                      wall_seconds_per_unit=result["wall_seconds"] / batch,
                       dsi_bytes_per_unit=(request + reply) / batch,
                       amortized_rounds_per_unit=result["rounds"] / batch)
         record["owner_backend_costs"] = result.get("owner_backend_costs")
@@ -109,6 +110,10 @@ for path in sorted(root.glob("bench-*/resources.json")):
         record["cpu_accounting_note"] = "partial observation: stopped descendants may not have been reaped; not a completed CPU price"
     records.append(record)
 
+for record in records:
+    if record["status"] == "completed":
+        record.setdefault("wall_seconds_per_unit", record["online_wall_seconds"] / record["batch"])
+        record.setdefault("amortized_rounds_per_unit", record["relay_rounds"] / record["batch"])
 summaries = []
 keys = sorted({(r["primitive"], r["backend"], r["owners"], r["batch"], r["workers"],r["denominator_change"],r["relay_profile"],r["working_memory_bytes"],r["version"])
                for r in records if r["status"] == "completed"})
@@ -120,12 +125,12 @@ for primitive, backend, owners, batch, workers, change, relay_profile, working_m
                    workers=workers, trials=len(trials), mode="inclusive",
                    field_bits=trials[0]["field_bits"],bit_backend=trials[0].get("bit_backend","arithmetic"),ot_padding_rows=trials[0].get("ot_padding_rows",0),scope="strict-DSLite-test-workers",denominator_change=change,relay_profile=relay_profile,working_memory_bytes=working_memory_bytes,version=version)
     for field in ("seconds_per_unit", "dsi_bytes_per_unit", "online_wall_seconds",
-                  "relay_rounds", "process_tree_peak_rss_bytes"):
+                  "relay_rounds", "wall_seconds_per_unit", "amortized_rounds_per_unit", "process_tree_peak_rss_bytes"):
         summary[field] = statistics.median(r[field] for r in trials)
     summaries.append(summary)
 components = []
 for r in records:
-    if r["status"] == "completed" and r["primitive"] == "truncpr" and r["backend"] == "MASCOT" and r.get("owner_backend_costs"):
+    if r["status"] == "completed" and r["primitive"] == "truncpr" and r["backend"] == "MASCOT" and r.get("bit_backend", "arithmetic") == "arithmetic" and r.get("owner_backend_costs"):
         detail = [owner["arithmetic-bits"] for owner in r["owner_backend_costs"].values()]
         units = {cost["Units"] for cost in detail}
         if len(units) != 1:
@@ -228,6 +233,48 @@ for path in sorted(root.glob("native-c-binary-*/resources.json")):
             check_bits=40,mask_bits=64,ot_bits=128)
         native_binary.append(observation)
 prices["native_binary_records"] = native_binary
+# Complete native batches are useful protocol measurements, but never DSI
+# prices. Keep failed/censored batches without dividing their partial counters.
+native_integer = []
+for path in sorted(root.glob("native-d-*/resources.json")):
+    profile_path = path.parent / "profile.json"
+    if not profile_path.exists():
+        continue
+    profile = json.loads(profile_path.read_text())
+    if profile.get("measurement") != "integer-batch":
+        continue
+    resource = json.loads(path.read_text())
+    log = (path.parent / "run.log").read_text()
+    observations = [json.loads(line[len("P5_INTEGER_BATCH "):])
+                    for line in log.splitlines()
+                    if line.startswith("P5_INTEGER_BATCH ")]
+    record = dict(id=path.parent.name, primitive=profile["primitive"], owners=profile["owners"],
+                  batch=profile["batch"], bit_backend="edabits", scope="native-only",
+                  status=resource["status"], runner_status=resource["status"],
+                  exit_code=resource["exit_code"], mode="inclusive", field_bits=None,
+                  binary_sha256=hashlib.sha256(Path(resource["command"][0]).read_bytes()).hexdigest(),
+                  process_tree_wall_seconds=resource["wall_seconds"],
+                  process_tree_core_seconds=resource["core_seconds"],
+                  process_tree_peak_rss_bytes=resource["peak_rss_bytes"],
+                  affinity=resource["affinity"], contention=resource.get("contention"),
+                  watchdog_sha256=resource.get("watchdog_sha256"),
+                  mask_bits=64, check_bits=40, ot_bits=128, ot_padding_rows=192)
+    if resource["status"] == "completed":
+        if len(observations) != 1:
+            raise ValueError("completed native integer batch has no unique observation")
+        measured = observations[0]
+        if any(measured[key] != record[key] for key in ("primitive", "owners", "batch")):
+            raise ValueError("native integer measurement profile differs")
+        record.update(measured)
+        record["raw_bytes_per_unit"] = measured["raw_peer_bytes"] / record["batch"]
+        record["wall_seconds_per_unit"] = measured["wall_seconds"] / record["batch"]
+        record["core_seconds_per_unit"] = resource["core_seconds"] / record["batch"]
+        record["amortized_rounds_per_unit"] = measured["rounds"] / record["batch"]
+    if resource["status"] != "completed" and "MASCOT test stalled" in log:
+        record["status"] = "censored-time"
+        record["reason"] = "native fixture reached its explicit 870-second deadline"
+    native_integer.append(record)
+prices["native_integer_records"] = native_integer
 lines = []
 for key, value in prices.items():
     if isinstance(value, list) and value:

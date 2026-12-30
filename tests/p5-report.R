@@ -11,7 +11,7 @@ for (n in c(1000L, 10000L, 100000L, 1000000L)) for (owners in 2:3) {
 encoded <- vapply(grid,function(x)as.character(jsonlite::toJSON(x,auto_unbox=TRUE,na="null",null="null")),character(1))
 writeLines(c("[",paste(encoded,collapse=",\n"),"]"),args[1])
 lines <- c("# Phase 5 engine measurements and workload gate", "",
-  "Milestones 3b and 4 remain incomplete. No phase-5 real-data endpoint is registered.",
+  "Milestones 3b, 4 and 5 remain incomplete. No phase-5 real-data endpoint is registered.",
   "The cold n=100,000, p=20 target is 3,600 seconds, 100 GB decimal DSI traffic and",
   "2 GB decimal process-tree RSS on one CPU. Statuses apply to this implementation",
   "and public workload; no catalogue family is removed. Unknown work is not zero.", "",
@@ -65,6 +65,36 @@ lines <- c(lines,"","Each row includes fresh binary authentication/triple prepro
   "The real two-owner 1,024-item, 3-bit edaBit generation fixture passes natively.",
   "The cold two-owner truncation with real edaBits exceeded the DSLite time limit:",
   "its partial traffic is a censor, not a completed or amortized truncation price.")
+lines <- c(lines,"","## Step D: actual 1,024-item requests", "",
+  "Each request pays for real MASCOT, Tinier and checked daBits at both mask widths.",
+  "A censored batch has no per-unit price; its partial bytes are not divided by 1,024.",
+  "The matched step-C arithmetic baseline at two owners is 39.541 MB/truncation",
+  "(152 bits, median 30.17 s, 94 rounds) and 38.428 MB/comparison (128 bits,",
+  "median 29.04 s, 310 rounds). Those are completed single-request prices.","",
+  "| DSI batch | Status | Wall s/unit if complete | MB/unit if complete | Rounds/batch if complete |",
+  "| --- | --- | --- | --- | --- |")
+for(r in Filter(function(r)grepl("^bench-d-",r$id),prices$engine_records)) {
+  completed <- identical(r$status,"completed")
+  lines <- c(lines,sprintf("| %s, %d owners, N=%d | %s | %s | %s | %s |",
+    r$primitive,r$owners,r$batch,r$status,
+    if(completed)sprintf("%.4f",r$wall_seconds_per_unit) else "unknown",
+    if(completed)sprintf("%.4f",r$dsi_bytes_per_unit/1e6) else "unknown",
+    if(completed)as.character(r$relay_rounds) else "unknown"))
+}
+lines <- c(lines,"","Native batches omit federation and DSI encoding; they cannot establish a DSI saving.","",
+  "| Native batch | Status | Field bits | Wall s/unit if complete | Peer MB/unit if complete | Rounds/batch if complete |",
+  "| --- | --- | --- | --- | --- | --- |")
+for(r in prices$native_integer_records) {
+  completed <- identical(r$status,"completed")
+  lines <- c(lines,sprintf("| %s, %d owners, N=%d | %s | %s | %s | %s | %s |",
+    r$primitive,r$owners,r$batch,r$status,if(is.null(r$field_bits))"unknown" else as.character(r$field_bits),
+    if(completed)sprintf("%.4f",r$wall_seconds_per_unit) else "unknown",
+    if(completed)sprintf("%.4f",r$raw_bytes_per_unit/1e6) else "unknown",
+    if(completed)as.character(r$rounds) else "unknown"))
+}
+lines <- c(lines,"","CPU, peak RSS, hashes, affinities and host contention remain in the JSON observations.",
+  "Independent step-D native and DSI trials ran on separate single CPUs. Their wall times",
+  "are not a controlled comparison with the earlier baseline. Arithmetic bits remain default.")
 lines <- c(lines,"","Instrumented reciprocal stages (nested within the inclusive results above):","",
   "| Backend | Owners | Fixture | Stage | Working MiB/owner | Change | Trials | DSI MB | Owner CPU s | Max owner-observed wall s | Binary hash / relay |",
   "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
@@ -129,11 +159,13 @@ lines <- c(lines,"","All ordered pairs execute. Native bytes cover U/check only,
   "## Remaining completion dependencies", "",
   "Tinier, checked daBits and Escudero edaBits are implemented in the synthetic engine;",
   "complete cold/amortized unit prices remain unfinished. Production entry is explicitly unpublished. Field-to-integer-chain exit",
-  "and group release contracts remain pending. Secret exp/log graphs now carry complete",
+  "and group release contracts remain pending. Degree-two chain kernels and synthetic",
+  "GEE/Cox identities exist, but no degree-two release profile or endpoint does. Secret exp/log graphs carry complete",
   "scalar operation bounds with adaptive precision, reciprocal schedules and public",
   "coefficient refinement. Input uncertainty and owner quantization are propagated.",
   "Conditional nonlinear root, inverse, SE and objective bounds complement the linear",
-  "certificate. Complete family Jacobian/curvature enclosures and the remaining fit",
+  "certificate. A Breslow whole-ball enclosure is now implemented; its actual protected",
+  "evaluation errors, guard and end-to-end family composition remain absent. The remaining fit",
   "contributions are still absent. These scalar and conditional bounds do not certify",
   "an actual protected fit. M stays inside the engine.","",
   "The installed cost helper is silent by default and retains the estimate attribute,",
