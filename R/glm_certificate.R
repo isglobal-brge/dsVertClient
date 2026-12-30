@@ -49,9 +49,33 @@
   variances<-diag(inverse)
   se_error<-max(ifelse(variances>covariance_error,
     covariance_error/(sqrt(variances)+sqrt(pmax(0,variances-covariance_error))),sqrt(covariance_error)))
+  # First bound inversion at this beta, then propagate the coefficient ball
+  # in Loewner order. Multiplicative information changes multiply each exact
+  # variance; charging ||H|| ||H^-1||^2 for this step loses that structure.
+  same<-norm_inverse^2*information_error/(1-norm_inverse*information_error)+norm_inverse*residual
+  t<-row_bound*radius
+  if(is.finite(same)&&same>=0&&all(variances>same)&&is.finite(t)&&t>=0) {
+    up<-expm1(t)*variances+exp(t)*(same+weight_error*(variances+same))
+    down<- -expm1(-t)*variances+exp(-t)*(same+weight_error*(variances-same))
+    sharp<-max(up/(sqrt(variances+up)+sqrt(variances)),
+      down/(sqrt(variances)+sqrt(pmax(0,variances-down))))*(1+64*eps)
+    se_error<-min(se_error,sharp)
+  }
   valid<-is.finite(residual)&&residual<1&&lower>0&&is.finite(radius)&&radius*row_bound<=log(2)&&
     radius<=1e-8&&norm_inverse*change<1&&is.finite(se_error)&&se_error<=1e-8
   list(valid=isTRUE(valid),coef=radius,se=se_error,score=g,xy=xyerror,weights=2*shift/lower)
+}
+
+# Invert the same-point covariance/SE budget before buying information. The
+# BFGS metric is a proposal, never a certificate: reserve most of the budget
+# for its uncertainty, the coefficient ball, and local arithmetic. The actual
+# information and unchanged 1e-8 acceptance tests still authorize the fit.
+.vert_information_budget <- function(inverse,goal=1e-8) {
+  norm<-2*max(rowSums(abs(inverse)))
+  variance<-min(diag(inverse))/2
+  if(!is.finite(norm)||norm<=0||!is.finite(variance)||variance<=0)return(0)
+  delta<-min(variance/2,goal*sqrt(variance)/8)
+  delta/(norm^2+delta*norm)
 }
 
 # A uniform row-weight error perturbs information by X' diag(e) X. The
