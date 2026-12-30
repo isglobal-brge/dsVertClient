@@ -120,7 +120,9 @@
   certificate_goal<-if(is.null(control$certificate_goal))1e-8 else control$certificate_goal
   coefficient_goal<-min(2e-9,certificate_goal/16);best<-Inf;increases<-0L
   initial<-NULL
-  if(!length(offsets)&&is.null(attr(m,"raw.error"))) {
+  # The null-model score is the optimizer's first evaluation only at the null
+  # start; a supplied start (a warm restart) is evaluated afresh.
+  if(!length(offsets)&&is.null(attr(m,"raw.error"))&&is.null(model_options$start)) {
     mean<-if(intercept)m$center[response] else .5
     first<-m$mass*m$center[predictors]
     if(intercept)first<-c(m$mass,first)
@@ -138,6 +140,8 @@
     # unchanged information certificate below can authorize a returned fit.
     stop_test<-function(beta,evaluation,inverse) {
       g<-sqrt(sum(evaluation$gradient^2))
+      if(nzchar(Sys.getenv("DSVERT_STOP_TRACE")))message(sprintf("stop test: score %.3e error %.3e (threshold %.3e) accurate %s; coefficient bound %.3e goal %.3e",
+        g,sqrt(sum(evaluation$error[-1]^2)),2*sqrt(sum(evaluation$error[-1]^2)),isTRUE(evaluation$accurate),2*max(rowSums(abs(inverse)))*g,coefficient_goal))
       2*max(rowSums(abs(inverse)))*g<=coefficient_goal||
         (isTRUE(evaluation$accurate)&&g<=2*sqrt(sum(evaluation$error[-1]^2)))
     }
