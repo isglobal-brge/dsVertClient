@@ -1,0 +1,68 @@
+"""Bound one test/benchmark command; retain censored points without extrapolation.
+
+Usage: python3 tests/p5-run.py OUTPUT_DIRECTORY -- command arguments...
+The caller supplies installed-package paths through the environment.
+"""
+import json
+import os
+from pathlib import Path
+import resource
+import signal
+import subprocess
+import sys
+import time
+
+root = Path(sys.argv[1])
+root.mkdir(parents=True, exist_ok=False)
+command = sys.argv[3:]
+if sys.argv[2] != "--" or not command:
+    raise SystemExit("expected OUTPUT_DIRECTORY -- command")
+allowed = sorted(os.sched_getaffinity(0))
+cpu = allowed[0]
+env = os.environ.copy()
+for name in ("GOMAXPROCS", "OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+    env[name] = "1"
+limit_seconds, limit_rss = 895, 2_000_000_000
+before = resource.getrusage(resource.RUSAGE_CHILDREN)
+start = time.monotonic()
+peak = 0
+status = "completed"
+with (root / "run.log").open("w") as log:
+    process = subprocess.Popen(["taskset", "-c", str(cpu), *command], env=env,
+                               stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+    while process.poll() is None:
+        snapshots = {}
+        for path in Path("/proc").glob("[0-9]*/status"):
+            try:
+                fields = dict(line.split(":", 1) for line in path.read_text().splitlines() if ":" in line)
+                snapshots[int(path.parent.name)] = (
+                    int(fields["PPid"]), int(fields.get("VmRSS", "0 kB").split()[0]) * 1024)
+            except (OSError, KeyError, ValueError):
+                continue
+        children = {process.pid}
+        while True:
+            expanded = children | {pid for pid, (parent, _) in snapshots.items() if parent in children}
+            if expanded == children:
+                break
+            children = expanded
+        peak = max(peak, sum(snapshots.get(pid, (0, 0))[1] for pid in children))
+        if time.monotonic() - start >= limit_seconds:
+            status = "censored-time"
+        if peak > limit_rss:
+            status = "censored-memory"
+        if status != "completed":
+            os.killpg(process.pid, signal.SIGKILL)
+            process.wait()
+            break
+        time.sleep(.1)
+after = resource.getrusage(resource.RUSAGE_CHILDREN)
+if status == "completed" and process.returncode:
+    status = "failed"
+result = dict(status=status, exit_code=process.returncode, command=command, cpu=cpu,
+              wall_seconds=time.monotonic() - start,
+              core_seconds=after.ru_utime + after.ru_stime - before.ru_utime - before.ru_stime,
+              peak_rss_bytes=peak, rss_sampling_seconds=.1,
+              time_limit_seconds=limit_seconds, memory_limit_bytes=limit_rss)
+(root / "resources.json").write_text(json.dumps(result, indent=2) + "\n")
+print(json.dumps(result), flush=True)
+raise SystemExit(0 if status == "completed" else 1)
