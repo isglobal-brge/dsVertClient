@@ -202,20 +202,8 @@ ds.vert.ordinal <- function(formula, data = NULL, weights=NULL, subset=NULL,
 
 #' @rdname ds.vert.aliases
 #' @export
-ds.vert.gee <- function(formula, data = NULL,
-                        precision = c("auto", "high", "fast"),
-                        datasources = NULL, ...) {
-  stop("This family requires the new dsVert computation core; alignment and saved row orders are available now", call. = FALSE)
-  precision <- match.arg(precision)
-  datasources <- .dsvert_datasources(datasources)
-  args <- .dsvert_apply_binomial_precision(
-    c(list(formula = formula, data = data, datasources = datasources),
-      list(...)),
-    precision = precision)
-  out <- do.call(ds.vertGEE, args)
-  out <- .dsvert_set_frontdoor(out, "ds.vert.gee", "ds.vertGEE",
-                               length(datasources))
-  .dsvert_add_policy(out, precision = precision)
+ds.vert.gee <- function(formula, data = NULL, datasources = NULL, ...) {
+  ds.vert.geeglm(formula, data = data, datasources = datasources, ...)
 }
 
 #' @rdname ds.vert.aliases
