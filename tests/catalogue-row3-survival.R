@@ -1,6 +1,7 @@
 # Three-owner discrete-time survival: one pass of each kind at glm's solution on survSplit rows (no fit).
 # Constants, score and information totals against exact values, each inside its certified bound, then
-# the fit's certificate and the objective at that point. Rscript tests/catalogue-row3-survival.R 200 OUTPUT_DIRECTORY
+# the fit's certificate and the objective at that point.
+# Rscript tests/catalogue-row3-survival.R 200 OUTPUT_DIRECTORY [breaks, e.g. 1 or .7,1.5]
 args<-commandArgs(TRUE);n<-as.integer(args[1]);root<-args[2]
 dir.create(root,recursive=TRUE,showWarnings=FALSE);root<-normalizePath(root,mustWork=TRUE)
 source('tests/step1-fixture.R');ns<-asNamespace('dsVertClient')
@@ -8,7 +9,7 @@ set.seed(20261500+n)
 d<-data.frame(id=seq_len(n),x1=rnorm(n),x2=rnorm(n),x3=rnorm(n),o=rnorm(n,sd=.1),w=sample(1:2,n,replace=TRUE))
 failure<-rexp(n,exp(-.6+.3*d$x1-.25*d$x2+.2*d$x3+d$o));censor<-runif(n,.5,4)
 d$time<-round(pmin(failure,censor),3);d$event<-as.numeric(failure<=censor);d$time[d$time<=0]<-.001
-breaks<-c(.7,1.5)
+breaks<-if(length(args)>2L)as.numeric(strsplit(args[3],',',fixed=TRUE)[[1]]) else 1
 f<-step1_fixture(list(A=d[sample.int(n),c('id','time','event','x1')],B=d[sample.int(n),c('id','x2','w')],C=d[sample.int(n),c('id','x3','o')]),root)
 invisible(ds.vert.align('D',id='id',datasources=f$conns))
 Surv<-survival::Surv
@@ -41,22 +42,22 @@ run<-function(b,kind) {
 # Exact person-period quantities.
 X<-cbind(1,d$x1,d$x2,d$x3);eta<-drop(X[,-1]%*%slopes)+d$o;period<-1L+findInterval(d$time,breaks,left.open=TRUE)
 risk<-function(j)as.numeric(period>=j)*d$w;mu<-function(j)plogis(eta+alpha[j])
-t0<-proc.time()[3];checks<-list()
+t0<-proc.time()[3];checks<-list();lap<-function(label)cat(sprintf('%s done at %.1f s\n',label,proc.time()[3]-t0))
 check<-function(name,value,exact,bound){checks[[name]]<<-c(max_error=max(abs(value-exact)),within=all(abs(value-exact)<=bound),max_bound=max(bound))}
 z<-run(b,'constants');events<-vapply(1:k,function(j)sum(d$w*(period==j&d$event==1)),numeric(1))
 exact<-c(events,vapply(1:k,function(j)sum(risk(j)),numeric(1)),sum(period),drop(crossprod(X,d$w*d$event)),
   sum(d$w*d$event*0),sum(d$w*d$event*0),sum(d$w*d$event*d$o))
-check('constants',z$value,exact,z$error);constants<-z
+check('constants',z$value,exact,z$error);constants<-z;lap('constants')
 linear<-z$value[2L*k+1L+seq_len(size)];linear_error<-z$error[2L*k+1L+seq_len(size)];mass_bound<-sum(z$value[k+seq_len(k)])+sum(z$error[k+seq_len(k)])
 g<-run(b,'gradient');exact<-unlist(lapply(1:k,function(j)drop(crossprod(X,risk(j)*mu(j)))))
 bound<-g$error+unlist(lapply(1:k,function(j)g$function_error[paste0('mean',j)]*colSums(abs(X)*risk(j))))
-check('score',g$value,exact,bound)
+check('score',g$value,exact,bound);lap('score')
 info<-run(b,'information');I<-function(j)risk(j)*mu(j)*(1-mu(j))
 pairs<-unlist(lapply(2:size,function(i)lapply(2:i,function(j)c(i,j))),recursive=FALSE)
 exact<-c(vapply(pairs,function(ij)sum(Reduce(`+`,lapply(1:k,I))*X[,ij[1]]*X[,ij[2]]),numeric(1)),unlist(lapply(1:k,function(j)drop(crossprod(X,I(j))))))
 bound<-info$error+c(vapply(pairs,function(ij)sum(vapply(1:k,function(j)info$function_error[paste0('information',j)]*sum(abs(X[,ij[1]]*X[,ij[2]])*risk(j)),numeric(1))),numeric(1)),
   unlist(lapply(1:k,function(j)info$function_error[paste0('information',j)]*colSums(abs(X)*risk(j)))))
-check('information',info$value,exact,bound)
+check('information',info$value,exact,bound);lap('information')
 # The fit's certificate at glm's coefficients, assembled as ds.vert.survglm does.
 m<-base$moments;predictors<-c('x1','x2','x3')
 gram<-m$scatter[predictors,predictors]+m$mass*outer(m$center[predictors],m$center[predictors]);gram_bound<-diag(gram)
@@ -73,7 +74,7 @@ he[seq_len(p),p+seq_len(k)]<-ce;he[p+seq_len(k),seq_len(p)]<-t(ce);h[p+seq_len(k
 covariance<-ns$.vert_inverse(h)
 certificate<-ns$.vert_ordinal_certificate(h,covariance,gradient,gradient_error,he,sqrt(row_bound^2+1),Inf)
 reported<-ns$.vert_survival_reported(b,covariance,certificate,p,k,TRUE)
-o<-run(b,'objective');yoffset<-sum(tail(constants$value,3L))
+o<-run(b,'objective');yoffset<-sum(tail(constants$value,3L));lap('objective')
 objective<-unname(sum(o$value)-sum(alpha*events)-sum(slopes*linear[-1])-yoffset)
 objective_error<-sum(o$error)+mass_bound*max(o$function_error)+sum(abs(alpha)*constants$error[seq_len(k)])+sum(abs(slopes)*linear_error[-1])+sum(tail(constants$error,3L))+certificate$score*certificate$coef
 mu_ref<-fitted(ref);se_ref<-sqrt(diag(solve(crossprod(model.matrix(ref)*sqrt(ref$prior.weights*mu_ref*(1-mu_ref))))))
