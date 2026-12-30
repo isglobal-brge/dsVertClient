@@ -20,6 +20,24 @@ command = sys.argv[3:]
 watchdog_sha256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 if sys.argv[2] != "--" or not command:
     raise SystemExit("expected OUTPUT_DIRECTORY -- command")
+revision = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True)
+client_source_revision = revision.stdout.strip() if revision.returncode == 0 else None
+client_source_dirty = None if client_source_revision is None else subprocess.run(
+    ["git", "diff", "--quiet", "HEAD", "--"], capture_output=True).returncode != 0
+native_toolchain = None
+if len(command) > 5 and command[1] == "tests/p5-engine.R":
+    # Test binaries do not carry a VCS revision. Keep their immutable SHA in
+    # the price importer and record only the build information actually present.
+    info = subprocess.run(["go", "version", "-m", command[5]], capture_output=True, text=True)
+    if info.returncode == 0:
+        lines = info.stdout.splitlines()
+        native_toolchain = {"go": lines[0].rsplit(": ", 1)[-1]}
+        for line in lines[1:]:
+            fields = line.strip().split("\t")
+            if len(fields) == 2 and fields[0] == "build" and "=" in fields[1]:
+                key, value = fields[1].split("=", 1)
+                if key in ("GOARCH", "GOOS", "GOAMD64", "CGO_ENABLED"):
+                    native_toolchain[key] = value
 actual_command = command.copy()
 script_sha256 = None
 if len(command) > 1 and Path(command[0]).name == "Rscript" and Path(command[1]).is_file():
@@ -101,6 +119,8 @@ result = dict(status=status, exit_code=process.returncode, command=command, affi
               observer=dict(affinity=affinity, excluded_from_application_cpu_and_rss=True,
                   core_seconds=observer_after.ru_utime+observer_after.ru_stime-observer_before.ru_utime-observer_before.ru_stime),
               watchdog_sha256=watchdog_sha256,
+              client_source_revision=client_source_revision,client_source_dirty=client_source_dirty,
+              native_toolchain=native_toolchain,
               machine=platform.machine(),kernel=platform.release(),available_cpus=len(allowed),
               contention=dict(load_average_before=load_before, load_average_after=os.getloadavg(),
                   busy_fraction=busy_fraction, note="shared host; counters include this job and do not isolate competing work"),

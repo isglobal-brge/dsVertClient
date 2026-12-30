@@ -39,7 +39,8 @@ for path in sorted(root.glob("bench-*/resources.json")):
                   rss_sampling_seconds=resource["rss_sampling_seconds"])
     record["nice"] = resource.get("nice")
     record["script_sha256"] = resource.get("script_sha256")
-    for field in ("cpu_scope", "machine", "kernel", "available_cpus", "contention", "observer", "watchdog_sha256"):
+    for field in ("cpu_scope", "machine", "kernel", "available_cpus", "contention", "observer", "watchdog_sha256",
+                  "client_source_revision", "client_source_dirty", "native_toolchain"):
         record[field] = resource.get(field)
     record["version"] = record["binary_sha256"]
     checkpoint = path.parent / "fixture" / "progress.json"
