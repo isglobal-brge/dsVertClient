@@ -227,13 +227,16 @@
                                     auxiliary=NULL,ipw=NULL,precise=FALSE,survival=NULL) {
   conns<-.dsvert_datasources(datasources)
   if(length(conns)<2L)stop("Use at least two owners",call.=FALSE)
-  # Draft-3 step 17 is the conservative default until multi-owner private
-  # admission has a specified lane for every key holder.
-  if(length(conns)>2L) {
+  # Three or more owners: Gaussian and Poisson models admit a private cohort
+  # (subsets, missing values, zero weights) jointly on the keyed chain. Other
+  # families keep the complete aligned cohort (draft-3 step 17) until their
+  # producers apply every owner's eligibility.
+  multi<-length(conns)>2L
+  if(multi) {
     chainable<-mode=="gram"||(mode%in%c("score-base","score-gram")&&family=="poisson")||(mode%in%c("totals","score-base")&&family=="gaussian")||
       (length(conns)==3L&&mode=="score-gram"&&family=="binomial")
     if(!chainable)stop("This iterative model needs the multi-owner separable-link producer",call.=FALSE)
-    joint<-FALSE
+    joint<-joint&&family%in%c("gaussian","poisson")&&na.action%in%c("na.omit","na.exclude")&&is.null(ipw)&&is.null(auxiliary)&&is.null(survival)
   }
   if(!is.character(data)||length(data)!=1L)stop("Supply the aligned table name with data=",call.=FALSE)
   model<-paste0("model-",paste(format(openssl::rand_bytes(16)),collapse=""))
@@ -283,6 +286,15 @@
         subset=if(joint)subsets[[s]] else subset,family=family,na.action=na.action),
         if(!is.null(survival))list(breaks=as.list(survival$breaks)))))),names(conns))
   prepared<-.vert_request(conns,preparation)
+  if(multi&&joint&&all(vapply(prepared,function(z)isTRUE(z$complete),logical(1)))) {
+    # Every owner states that its eligibility covers every aligned row: the
+    # joint cohort is the aligned cohort, so no admission is needed (step 17).
+    try(.vert_model_call(conns,data,model,"close"),silent=TRUE)
+    model<-paste0("model-",paste(format(openssl::rand_bytes(16)),collapse=""));joint<-FALSE;subsets<-NULL
+    prepared<-.vert_request(conns,setNames(lapply(names(conns),function(s)call("vertModelDS",data=data,model=model,
+      action="prepare",value=.vert_token(list(expressions=unname(Filter(function(x)x$site==s,recipe$expressions)),
+        subset=NULL,family=family,na.action=na.action)))),names(conns)))
+  }
   columns<-.vert_expand_columns(recipe,prepared)
   p<-length(columns)-attr(recipe$terms,"response")+attr(recipe$terms,"intercept")
   if(family=="ordinal")p<-p+length(prepared[[recipe$expressions[[1]]$site]]$expressions$e1$levels)-2L
@@ -458,7 +470,8 @@
     sum(vapply(locals,function(x)if(is.null(x$log_weights))0 else x$log_weights,numeric(1)))
   attr(moments,"weight_min")<-min(vapply(locals,function(x)if(is.null(x$weight_min))1 else x$weight_min,numeric(1)))
   attr(moments,"cohort")<-cohort;attr(moments,"columns")<-columns;attr(moments,"prepared")<-prepared
-  attr(moments,"stage")<-if(joint)"joint admission (draft 3, steps 12-16)" else "complete aligned cohort (draft 3, step 17)"
+  attr(moments,"stage")<-if(joint&&multi)"multi-owner joint admission (draft 1, steps 1-8)" else
+    if(joint)"joint admission (draft 3, steps 12-16)" else "complete aligned cohort (draft 3, step 17)"
   if(!is.null(ipw)) {
     attr(moments,"ipw.design.radius")<-sqrt(sum(vapply(locals,`[[`,numeric(1),"ipw_design_radius")^2))
     attr(moments,"ipw.error")<-sum(vapply(locals,`[[`,numeric(1),"ipw_error"))
@@ -517,6 +530,7 @@
 }
 
 .vert_joint_admission <- function(conns,data,model,plan,prepared) {
+  if(length(conns)>2L)return(.vert_chain_admission(conns,data,model,plan,prepared))
   plan$counts<-lapply(prepared,`[[`,"counts")
   .vert_model_call(conns,data,model,"admission-plan",plan)
   runs<-lapply(seq_along(.vert_pairs(plan$keys)),function(direction).vert_cross_run(conns,data,model,plan,direction,0L,admission=TRUE))
