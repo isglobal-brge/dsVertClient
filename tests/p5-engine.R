@@ -24,12 +24,16 @@ for(name in c("model_relay","align")) {
 rm(name,path,code,stream)
 dir.create(root, recursive=TRUE, mode="0700")
 sites <- LETTERS[seq_len(owners)]
-socket <- file.path(root,"dealer.sock")
+# Keep the local setup socket independent of the descriptive artifact path:
+# Unix socket names include that full path in the platform's short limit.
+# R gives each harness process a separate temporary directory.
+socket <- file.path(tempdir(),"dealer.sock")
 workers <- setNames(vector("list",owners),sites)
 dealer <- NULL
 cleanup <- function() {
   for (p in workers) if (!is.null(p)) try(p$kill(),silent=TRUE)
   if (!is.null(dealer)) try(dealer$kill(),silent=TRUE)
+  unlink(socket)
 }
 local({
   on.exit(cleanup())

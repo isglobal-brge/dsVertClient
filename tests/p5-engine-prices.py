@@ -74,6 +74,12 @@ for path in sorted(root.glob("bench-*/resources.json")):
     if path.parent.name == "bench-mascot-2-64-1":
         record["status"] = "harness-failure"
         record["reason"] = "local test-control pipe partial write; fixed before subsequent sessions"
+    if path.parent.name in {
+        f"bench-v11-product-dealer-{owners}-{batch}-w1-c0-rsingle-literal-1"
+        for owners in (2, 3) for batch in (1024, 16384)
+    }:
+        record["status"] = "harness-failure"
+        record["reason"] = "local dealer socket pathname exceeded the platform limit before online execution; later fixtures use the process temporary directory"
     if path.parent.name == "bench-v5-cold-mascot-3-1":
         record["status"] = "harness-failure-after-completed-engine"
         record["reason"] = "validated result saved, then R read a changed script tail; subsequent runs snapshot the harness"
