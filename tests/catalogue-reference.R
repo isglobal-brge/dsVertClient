@@ -2,6 +2,21 @@
 catalogue_nb_reference <- function(formula,data,weights=NULL,...) {
   fit<-do.call(MASS::glm.nb,c(list(formula=formula,data=data,weights=weights,
     control=glm.control(epsilon=1e-13,maxit=100)),list(...)))
+  # Continue MASS's alternating fits beyond its deviance-change stop. That
+  # stop can leave theta farther away than the protected fit's narrow radius.
+  X<-model.matrix(fit);theta<-fit$theta;beta<-coef(fit)
+  for(iteration in 1:30) {
+    fixed<-glm.fit(X,fit$y,weights=fit$prior.weights,offset=fit$offset,
+      family=MASS::negative.binomial(theta),start=beta,
+      control=glm.control(epsilon=1e-15,maxit=100))
+    next_theta<-unname(MASS::theta.ml(fit$y,fitted(fixed),weights=fit$prior.weights,limit=1000,eps=1e-14))
+    change<-max(abs(next_theta-theta),abs(coef(fixed)-beta))
+    theta<-next_theta;beta<-coef(fixed)
+    if(change<1e-13)break
+  }
+  for(field in c('coefficients','linear.predictors','fitted.values','qr','weights','residuals'))fit[[field]]<-fixed[[field]]
+  fit$theta<-theta;fit$family<-MASS::negative.binomial(theta)
+  fit$deviance<-sum(fit$family$dev.resids(fit$y,fitted(fit),fit$prior.weights))
   fit$SE.theta<-unname(attr(MASS::theta.ml(fit$y,fitted(fit),weights=fit$prior.weights,
     limit=100,eps=1e-12),"SE"))
   fit
