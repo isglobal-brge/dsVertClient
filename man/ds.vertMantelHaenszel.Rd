@@ -2,7 +2,6 @@
 % Please edit documentation in R/ds.vertMantelHaenszel.R
 \name{ds.vertMantelHaenszel}
 \alias{ds.vertMantelHaenszel}
-\alias{ds.vert.mantelhaen.test}
 \title{Common Mantel-Haenszel odds ratio from authorised stratified tables}
 \usage{
 ds.vertMantelHaenszel(

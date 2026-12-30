@@ -37,5 +37,5 @@ sparsity constraint.
 Useful for quick variable-selection sketches and for comparing with
 the current product LASSO solvers. For an estimator that optimises the
 L1 objective rather than only thresholding an already-fitted GLM, use
-\code{\link{ds.vertLASSOProximal}} or \code{\link{ds.vertLASSOIter}}.
+\code{\link{ds.vertLASSOProximal}} or the protected \code{\link{ds.vert.lasso}}.
 }

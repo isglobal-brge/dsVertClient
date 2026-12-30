@@ -52,27 +52,17 @@
   link$relay<-function(reply,from,to,action,category) {
     key<-plan$keys[[to]];frame<-reply$messages[[key]]
     if(is.null(frame))stop("Missing planned chain message",call.=FALSE)
-    number<-0L;tail<-""
-    send<-function(value,last) {
-      link$metrics[[category]]<-link$metrics[[category]]+nchar(value,type="bytes")
-      link$metrics$relay_legs<-link$metrics$relay_legs+2*nchar(value,type="bytes")
-      width<-if(inherits(conns[[to]],"DSLiteConnection"))786432L else 131072L
-      final_width<-if(raw_final)width else 131072L
-      size<-nchar(value);at<-1L
-      while(size-at+1L>if(last)final_width else 0L) {
-        take<-min(width,size-at+1L-if(last)final_width else 0L)
-        number<<-number+1L
-        .vert_model_call(conns[to],data,model,paste0(prefix,"put-raw"),number=number,value=substr(value,at,at+take-1L))
-        at<-at+take
-      }
-      if(last)tail<<-substr(value,at,size)
-    }
-    if(!is.null(frame$blocks))for(b in seq_len(frame$blocks))
-      send(link$invoke(from,"get",list(peer=key),b)$value,b==frame$blocks)
-    else send(frame$message,TRUE)
-    if(raw_final).vert_model_call(conns[to],data,model,paste0(prefix,action,"-last"),
-      number=match(from,names(conns)),value=tail)[[to]] else
-      link$invoke(to,action,list(peer=plan$keys[[from]],message=tail))
+    width<-if(inherits(conns[[to]],"DSLiteConnection"))786432L else 131072L
+    run<-.vert_relay_frame(frame,
+      get=function(b)link$invoke(from,"get",list(peer=key),b)$value,
+      put=function(number,value).vert_model_call(conns[to],data,model,paste0(prefix,"put-raw"),number=number,value=value),
+      consume=function(tail)if(raw_final).vert_model_call(conns[to],data,model,paste0(prefix,action,"-last"),
+        number=match(from,names(conns)),value=tail)[[to]] else
+        link$invoke(to,action,list(peer=plan$keys[[from]],message=tail)),
+      width=width,tail_size=if(raw_final)width else 131072L)
+    link$metrics[[category]]<-link$metrics[[category]]+run$envelope_text_bytes
+    link$metrics$relay_legs<-link$metrics$relay_legs+run$relay_leg_bytes
+    run$reply
   }
   link$distribute<-function(replies,action,category) {
     out<-list()

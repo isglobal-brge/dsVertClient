@@ -19,20 +19,17 @@
 \alias{ds.vert.lasso_1step}
 \alias{ds.vert.lasso_cv}
 \alias{ds.vert.lr}
-\alias{ds.vert.confint}
-\alias{ds.vert.wald}
-\alias{ds.vert.contrast}
 \title{Public ds.vert.* API aliases}
 \usage{
 ds.vert.is_aligned(newobj = "D", datasources = NULL, ...)
 
 ds.vert.desc(data_name, datasources = NULL, ...)
 
-ds.vert.chisq(data_name, var1, var2, datasources = NULL, ...)
+ds.vert.chisq(data_name, var1, var2, correct = TRUE, datasources = NULL, ...)
 
 ds.vert.fisher(data_name, var1, var2, datasources = NULL, ...)
 
-ds.vert.chisq_cross(data, var1, var2, datasources = NULL, ...)
+ds.vert.chisq_cross(data, var1, var2, correct = TRUE, datasources = NULL, ...)
 
 ds.vert.cox(
   formula,
@@ -50,15 +47,10 @@ ds.vert.nb(formula, data = NULL, weights = NULL, subset = NULL,
 
 ds.vert.multinom(formula, data = NULL, datasources = NULL, ...)
 
-ds.vert.ordinal(formula, data = NULL, datasources = NULL, ...)
+ds.vert.ordinal(formula, data = NULL, weights = NULL, subset = NULL,
+  na.action = NULL, offset = NULL, control = list(), datasources = NULL, ...)
 
-ds.vert.gee(
-  formula,
-  data = NULL,
-  precision = c("auto", "high", "fast"),
-  datasources = NULL,
-  ...
-)
+ds.vert.gee(formula, data = NULL, datasources = NULL, ...)
 
 ds.vert.glmm(
   formula,
@@ -83,12 +75,6 @@ ds.vert.lasso_1step(fit, lambda, ...)
 ds.vert.lasso_cv(fit, lambda_grid = NULL, ...)
 
 ds.vert.lr(reduced, full)
-
-ds.vert.confint(fit, parm = NULL, level = 0.95)
-
-ds.vert.wald(fit, parm, null = 0)
-
-ds.vert.contrast(fit, K, m = NULL)
 }
 \arguments{
 \item{init.theta}{Optional positive initial negative-binomial dispersion.}
@@ -103,15 +89,16 @@ missing-value action, offset and optimizer control.}
 
 \item{var1, var2}{Column selections for bivariate routes.}
 
-\item{precision, method}{Precision preset and estimator selector.}
+\item{correct}{Continuity correction, as in \code{chisq.test}.}
+
+\item{method}{Estimator selector.}
 
 \item{cluster_col}{Grouping column for the mixed-model routes.}
 
 
-\item{m}{Null values for a contrast.}
 
-\item{fit, reduced, full, parm, level, null, K}{Inference-helper inputs (fitted
-object, nested models, parameter, confidence level, null value, class count).}
+\item{fit, reduced, full}{Fitted object for the LASSO routes, and the nested
+fits of the likelihood-ratio test.}
 
 \item{lambda, lambda_grid}{Penalty or penalty grid for the LASSO routes.}
 }

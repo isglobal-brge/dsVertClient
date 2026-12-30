@@ -228,12 +228,16 @@
     family=stats::binomial(),formula=stats::as.formula(formula),terms=terms,call=match.call(),converged=TRUE,
     iter=iterations_total,trials=trials_total,information.passes=information_passes,score.evaluations=evaluations,traffic=traffic,profiles=profiles,aic=deviance+2*length(design),df.null=m$n-as.integer(intercept),
     score.error=certificate$coef,se.error=certificate$se,deviance.error=deviance_error,
+    covariance.error=certificate$covariance,covariance.same=certificate$same,row.bound=row_bound,
     error.scope="Analytic link approximation, protected quantization and optimizer residual; local moment arithmetic is not fully certified",
     stage=attr(m,"stage"))
   if(precise){fit$revisions<-lapply(base$prepared,`[[`,"revision");fit$fraction<-fraction;fit$tolerance<-tolerance}
   if(precise)fit$response.share<-.vert_response_share(m,response)
   if(!is.null(ipw)) {
     fit$revisions<-lapply(base$prepared,`[[`,"revision");fit$weight.error<-weight_error
+    # Parts of the weight error: the propensity design's row bound and the
+    # owners' local predictor error, for bounds that follow the coefficients.
+    fit$ipw.design.radius<-attr(m,"ipw.design.radius");fit$ipw.local<-attr(m,"ipw.error")
     fit$aic<-NA_real_
     fit$aic.reason<-"R rounds non-integer binomial weights in its AIC; that rounding of protected weights is not computed"
   }

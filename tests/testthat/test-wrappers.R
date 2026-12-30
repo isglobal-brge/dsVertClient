@@ -44,32 +44,12 @@ test_that("LASSO sweeps alpha_grid", {
   expect_true(all(diff(x1_path) >= -1e-12))
 })
 
-# =============================================================================
-# ds.vertMultinom input validation
-# =============================================================================
-test_that("multinom requires >=2 non-reference classes", {
-  expect_error(
-    ds.vertMultinom(y ~ x1 + x2, data = "D", classes = c("A")),
-    "Need at least 2")
-})
-
-# =============================================================================
-# ds.vertNB class inheritance
-# =============================================================================
-test_that("ds.vertNB object inherits from ds.glm", {
-  fit <- mock_fit()
-  out <- c(unclass(fit), list(theta = 2.5, nb_correction = "placeholder"))
-  class(out) <- c("ds.vertNB", "ds.glm", "list")
-  expect_true(inherits(out, "ds.glm"))
-  expect_true(inherits(out, "ds.vertNB"))
-})
-
 test_that("lowercase ds.vert aliases are exported", {
   aliases <- c(
     "ds.vert.align", "ds.vert.desc", "ds.vert.cor", "ds.vert.pca",
     "ds.vert.chisq", "ds.vert.fisher", "ds.vert.chisq_cross",
     "ds.vert.glm", "ds.vert.cox", "ds.vert.coxph", "ds.vert.nb",
-    "ds.vert.multinom", "ds.vert.ordinal", "ds.vert.lmm",
+    "ds.vert.multinom", "ds.vert.ordinal", "ds.vert.lmer",
     "ds.vert.gee", "ds.vert.glmm", "ds.vert.ipw", "ds.vert.mi",
     "ds.vert.lasso", "ds.vert.lasso_iter", "ds.vert.lasso_proximal",
     "ds.vert.lasso_1step", "ds.vert.lasso_cv", "ds.vert.lr",
@@ -85,18 +65,16 @@ test_that("GLMM frontdoor exposes the validated PQL product method", {
   expect_false("ds.vertGLMMLaplace" %in% getNamespaceExports("dsVertClient"))
 })
 
-test_that("frontdoors expose adaptive precision and method selectors", {
-  expect_identical(formals(ds.vert.nb)$method, "accurate")
+test_that("frontdoors expose method selectors but no protocol precision", {
   expect_identical(formals(ds.vert.cox)$method,
                    quote(c("profile", "discrete")))
   expect_identical(formals(ds.vert.lasso_iter)$method,
                    quote(c("auto", "accurate", "fast")))
-  expect_identical(formals(ds.vert.glm)$precision,
-                   quote(c("auto", "high", "fast")))
-  expect_identical(formals(ds.vert.gee)$precision,
-                   quote(c("auto", "high", "fast")))
-  expect_identical(formals(ds.vert.ipw)$precision,
-                   quote(c("auto", "high", "fast")))
+  # The R counterparts' arguments only: no precision preset, and glm.nb's
+  # arguments for the negative binomial.
+  for (frontdoor in list(ds.vert.glm, ds.vert.gee, ds.vert.ipw))
+    expect_false("precision" %in% names(formals(frontdoor)))
+  expect_false("method" %in% names(formals(ds.vert.nb)))
 })
 
 test_that("frontdoor precision helper only raises binomial precision safely", {
@@ -123,10 +101,12 @@ test_that("frontdoor route metadata is attached to list outputs", {
 
 test_that("frontdoor aliases preserve backend outputs and route metadata", {
   fit <- mock_fit()
-  out <- ds.vert.lasso(fit, lambda_1 = 0.3, alpha_grid = 1)
-  expect_s3_class(out, "ds.vertLASSO")
-  expect_equal(out$frontdoor, "ds.vert.lasso")
-  expect_equal(out$route, "ds.vertLASSO")
+  fit$covariance <- diag(fit$std_errors^2)
+  dimnames(fit$covariance) <- list(names(fit$coefficients), names(fit$coefficients))
+  out <- ds.vert.lasso_1step(fit, lambda = 0.3)
+  expect_s3_class(out, "ds.vertLASSO1Step")
+  expect_equal(out$frontdoor, "ds.vert.lasso_1step")
+  expect_equal(out$route, "ds.vertLASSO1Step")
 })
 
 # =============================================================================

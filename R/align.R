@@ -106,6 +106,64 @@
   out
 }
 
+# One relay call for the multi-owner matching: this site's packets go in as one
+# base64url stream in put blocks, its next packets come back the same way.
+.vert_relay_call <- function(conn, session, action, tokens, budget) {
+  site<-names(conn);stream<-paste0(tokens,collapse="")
+  # DSLite passes calls in-process (its lexer takes expressions below 1e6
+  # characters); remote connectors keep the conservative 128 KiB framing.
+  width<-if(inherits(conn[[1]],"DSLiteConnection"))786432L else 131072L
+  if(nzchar(stream)) {
+    starts<-seq.int(1,nchar(stream),by=width)
+    for(i in seq_along(starts)) {
+      header<-.vert_token(list(session=session,number=as.integer(i)))
+      .vert_request(conn,call("vertAlignDS",paste0(sprintf("%08d",nchar(header)),header,
+        substr(stream,starts[i],starts[i]+width-1L))))
+    }
+  }
+  request<-list(Action=action,Lengths=as.list(nchar(tokens)),Budget=budget)
+  result<-.vert_request(conn,call("vertAlignDS",session=session,value=.vert_token(request)))[[site]]
+  header<-.vert_untoken(result$value)
+  stream<-if(result$blocks>0) paste0(vapply(seq_len(result$blocks),function(i).vert_request(conn,
+    call("vertAlignDS",session=session,mode="get",number=as.integer(i)))[[site]]$value,character(1)),collapse="") else ""
+  lengths<-as.integer(unlist(header$lengths));ends<-cumsum(lengths)
+  packets<-if(length(lengths)) substring(stream,ends-lengths+1L,ends) else character()
+  list(to=as.character(unlist(header$to)),packets=packets,status=header$status)
+}
+
+# Three or more owners: PSImple, every owner leading one run. The client only
+# moves sealed packets, in order, to the server each one names, until every
+# server holds the common people; it sees packet sizes and, at the end, the
+# number in common.
+.vert_match_multi <- function(f, conns, budget=4194304L) {
+  sites<-names(conns);bykey<-setNames(sites,unname(f$keys[sites]))
+  queue<-setNames(rep(list(character()),length(sites)),sites)
+  status<-setNames(rep("running",length(sites)),sites)
+  route<-function(out)for(i in seq_along(out$packets)) {
+    to<-bykey[[out$to[[i]]]];queue[[to]]<<-c(queue[[to]],out$packets[[i]])
+  }
+  for(s in sites) {out<-.vert_relay_call(conns[s],f$session,"multi",character(),budget);route(out);status[[s]]<-out$status}
+  moved_bytes<-0;shown<-proc.time()[[3]]
+  repeat {
+    if(proc.time()[[3]]-shown>60) {
+      message(sprintf("Matching people: %.0f MB relayed so far.",moved_bytes/1e6));shown<-proc.time()[[3]]
+    }
+    moved<-FALSE
+    for(s in sites) {
+      if(identical(status[[s]],"done")&&!length(queue[[s]]))next
+      take<-max(1L,sum(cumsum(nchar(queue[[s]]))<=budget));take<-min(take,length(queue[[s]]))
+      tokens<-queue[[s]][seq_len(take)];queue[[s]]<-queue[[s]][-seq_len(take)]
+      out<-.vert_relay_call(conns[s],f$session,"relay",tokens,budget)
+      moved_bytes<-moved_bytes+sum(nchar(tokens))+sum(nchar(out$packets))
+      route(out);status[[s]]<-out$status
+      moved<-moved||take>0L||length(out$packets)>0L
+    }
+    if(all(status=="done")&&all(lengths(queue)==0L))break
+    if(!moved)stop("People matching stalled; start a fresh alignment",call.=FALSE)
+  }
+  invisible(TRUE)
+}
+
 .vert_confirm_alignment <- function(f,conns,receipts,step) {
   sites<-names(conns)
   requests<-setNames(lapply(sites,function(to) {
@@ -170,6 +228,7 @@ ds.vert.align <- function(data, id=NULL, newobj=NULL, datasources=NULL) {
       if(!is.null(saved))message("The saved alignment no longer matches these servers or identifier columns; matching people again.")
     message("Matching people; the number in common is visible.")
     order_sites<-names(f$keys)[order(f$keys,method="radix")];k<-length(order_sites)
+    if(k>2L) .vert_match_multi(f,datasources) else {
     packets<-exchange(all_requests("mask"))
     for(hop in seq_len(k-1L)) {
       requests<-setNames(vector("list",k),order_sites)
@@ -186,6 +245,7 @@ ds.vert.align <- function(data, id=NULL, newobj=NULL, datasources=NULL) {
     collected<-exchange(setNames(list(list(Action="collect",Messages=setNames(lapply(others,function(s)finished[[s]]$message),f$keys[others]))),collector),datasources[collector])[[collector]]
     requests<-setNames(lapply(others,function(s)list(Action="select",Message=collected$messages[[f$keys[[s]]]])),others)
     exchange(requests,datasources[others])
+    }
     receipts<-exchange(all_requests("receipt"))
     .vert_confirm_alignment(f,datasources,receipts,"aligned")
   } else message("Reusing the saved row order with fresh session keys.")

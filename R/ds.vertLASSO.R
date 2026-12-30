@@ -10,7 +10,7 @@
 #'   Useful for quick variable-selection sketches and for comparing with
 #'   the current product LASSO solvers. For an estimator that optimises the
 #'   L1 objective rather than only thresholding an already-fitted GLM, use
-#'   \code{\link{ds.vertLASSOProximal}} or \code{\link{ds.vertLASSOIter}}.
+#'   \code{\link{ds.vertLASSOProximal}} or the protected \code{\link{ds.vert.lasso}}.
 #'
 #' @param fit          A \code{ds.glm} object from \code{ds.vertGLM}.
 #' @param lambda_1     L1 penalty magnitude.
@@ -53,7 +53,7 @@ ds.vertLASSO <- function(fit, lambda_1,
     notes = paste0(
       "Naive post-hoc soft-thresholding: zero coefficients below ",
       "|beta| < alpha*lambda_1 without iterative re-optimisation. ",
-      "Use ds.vertLASSOProximal or ds.vertLASSOIter for the current ",
+      "Use ds.vertLASSOProximal or ds.vert.lasso for the current ",
       "product L1 objective."))
   class(out) <- c("ds.vertLASSO", "list")
   out

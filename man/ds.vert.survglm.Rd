@@ -3,7 +3,8 @@
 \title{Discrete-time survival regression}
 \usage{
 ds.vert.survglm(formula, data = NULL, breaks, weights = NULL, subset = NULL,
-  na.action = NULL, offset = NULL, control = list(), datasources = NULL)
+  na.action = NULL, offset = NULL, control = list(), datasources = NULL,
+  link = c("logit", "cloglog"))
 }
 \arguments{
 \item{formula}{\code{Surv(time, event) ~ terms}, as a formula or string. Without an
@@ -16,7 +17,9 @@ period is open.}
 \item{subset}{A server expression or named list of local subset expressions.}
 \item{na.action}{Missing-value action, currently na.omit or na.exclude.}
 \item{control}{Optimizer controls, including maxit.}
-\item{datasources}{DataSHIELD connections (two owners).}
+\item{datasources}{DataSHIELD connections (two or three owners).}
+\item{link}{\code{"logit"} (default) or \code{"cloglog"}, the complementary
+log-log link of \code{binomial(link = "cloglog")} (two owners).}
 }
 \description{Fits the logistic model that
 \code{glm(event ~ factor(period) + terms, family = binomial)} fits on the rows of

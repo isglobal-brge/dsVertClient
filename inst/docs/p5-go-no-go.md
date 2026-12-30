@@ -1,0 +1,356 @@
+# Phase 5 engine measurements and workload gate
+
+Milestones 3b, 4 and 5 remain incomplete. No phase-5 real-data endpoint is registered.
+The cold n=100,000, p=20 target is 3,600 seconds, 100 GB decimal DSI traffic and
+2 GB decimal process-tree RSS on one CPU. Statuses apply to this implementation
+and public workload; no catalogue family is removed. Unknown work is not zero.
+
+No family has a complete current certificate or cost, so none is go. Two-owner
+candidate routes now follow cost-addendum A1--A3: GEE's released sandwich uses
+cluster cross sums and degree-two chain products; Cox's score uses zero engine
+aggregation products, and its final first moments use E*p engine products.
+The only known candidate product floor below is E*p, not E*p*(p+1)/2.
+The range-sized MASCOT floor uses tau=4, minimum 128-bit field and checked OT.
+Both base64 relay legs are counted: owners*(owners-1)*(4*128*128+9*128^2)/8*8/3 bytes/product.
+Actual complete-graph field sizes, degree-two traffic, reciprocals, entry, exit,
+guard and certificates remain unknown. Unknown work is not zero. Three-owner
+mixed-key chain routes have no specified implementation and remain undecided.
+
+| Family / public workload | Two owners | Three owners | Traffic floor GB (2 / 3) |
+| --- | --- | --- | --- |
+| cox-breslow-E100 | undecided | undecided | 0.284 / unknown |
+| cox-breslow-E1000 | undecided | undecided | 2.840 / unknown |
+| cox-breslow-E10000 | undecided | undecided | 28.399 / unknown |
+| cox-efron-D30000 | undecided | undecided | unknown / unknown |
+| cox-exact | undecided | undecided | unknown / unknown |
+| gee-independence-size5 | undecided | undecided | unknown / unknown |
+| gee-exchangeable-size5 | undecided | undecided | unknown / unknown |
+| gee-ar1-size5 | undecided | undecided | unknown / unknown |
+| gee-unstructured-size5 | undecided | undecided | unknown / unknown |
+| glmer-size5 | undecided | undecided | unknown / unknown |
+| glmmPQL-size5 | undecided | undecided | unknown / unknown |
+| gee-independence-size100 | undecided | undecided | unknown / unknown |
+| gee-exchangeable-size100 | undecided | undecided | unknown / unknown |
+| gee-ar1-size100 | undecided | undecided | unknown / unknown |
+| gee-unstructured-size100 | undecided | undecided | unknown / unknown |
+| glmer-size100 | undecided | undecided | unknown / unknown |
+| glmmPQL-size100 | undecided | undecided | unknown / unknown |
+| multinom-3 | undecided | undecided | unknown / unknown |
+| multinom-4 | undecided | undecided | unknown / unknown |
+| gaussian | undecided | undecided | unknown / unknown |
+| poisson | undecided | undecided | unknown / unknown |
+| binomial | undecided | undecided | unknown / unknown |
+| negative-binomial | undecided | undecided | unknown / unknown |
+| ordinal | undecided | undecided | unknown / unknown |
+| ipw | undecided | undecided | unknown / unknown |
+| gaussian-lasso | undecided | undecided | unknown / unknown |
+| binomial-lasso | undecided | undecided | unknown / unknown |
+| poisson-lasso | undecided | undecided | unknown / unknown |
+| lasso-cv | undecided | undecided | unknown / unknown |
+| discrete-time-survival | undecided | undecided | unknown / unknown |
+| lmer | undecided | undecided | unknown / unknown |
+| gaussian-gee-independence | undecided | undecided | unknown / unknown |
+| gaussian-gee-exchangeable | undecided | undecided | unknown / unknown |
+| chisq | undecided | undecided | unknown / unknown |
+| fisher | undecided | undecided | unknown / unknown |
+| mantel-haenszel | undecided | undecided | unknown / unknown |
+| epi2x2 | undecided | undecided | unknown / unknown |
+| standardisation | undecided | undecided | unknown / unknown |
+| inference | undecided | undecided | unknown / unknown |
+| predict | undecided | undecided | unknown / unknown |
+
+The JSON ledger retains the four row sizes and both owner rosters. Pass counts
+are declared budgets, not universal convergence bounds. Draft-2 family reductions
+are recorded; complete implemented operation graphs and production entry are absent.
+
+Historical engine-only sandwich and E*p*(p+1)/2 floors no longer apply to
+the two-owner chain candidate. Their removal is not a measured chain saving.
+No degree-two release is registered; its profile and composition are outside-review dependencies.
+
+## Independent owner workers through strict DSLite
+
+All numbers below are inclusive synthetic primitive measurements, not fitted-model
+prices. CPU covers the process tree; DSI bytes cover serialized requests and replies
+on both relay legs. Primitive wall time excludes service/federation/dealer setup;
+resource CPU/RSS includes harness startup. Medians use only completed trials with
+the same compiled-fixture hash and relay profile. Trial counts below three are provisional observations.
+Each owner has one Go thread; CPUs=2 permits owner processes to overlap. New runs
+use nice=10 and an immutable R harness. Whole-process CPU allocations stay within
+half the container allowance; the per-owner runtime worker cap is unchanged.
+
+| Primitive | Backend | Owners | Batch | CPUs | Working MiB/owner | Change | Field bits / bit backend | Trials | CPU s/unit | DSI MB/unit | Batch wall s | Rounds/batch | Peak MB | Binary hash / relay |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| cold | MASCOT | 2 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 265.22917 | 1065.17955 | 273.663 | 1222 | 551.6 | 4c9c191eba / original |
+| cold | MASCOT | 2 | 1 | 1 | 256 | 0 | 256 / arithmetic | 1 | 231.47853 | 1105.12933 | 246.699 | 907 | 870.7 | feddbfc43e / original |
+| cold | MASCOT | 2 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 362.93409 | 1065.68625 | 406.470 | 1222 | 526.4 | 4c9c191eba / payload-last |
+| cold | MASCOT | 2 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 245.15297 | 1065.22024 | 262.465 | 1222 | 546.1 | 4c9c191eba / single-literal |
+| cold | MASCOT | 2 | 1 | 1 | 256 | 0 | 224 / arithmetic | 1 | 287.42301 | 843.00865 | 323.767 | 1047 | 530.3 | b3ad9dfe5b / single-literal |
+| cold | MASCOT | 3 | 1 | 1 | 256 | 0 | 224 / arithmetic | 1 | 688.32499 | 2528.09817 | 763.609 | 1607 | 812.5 | b3ad9dfe5b / single-literal |
+| cold | dealer | 2 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 1.94759 | 0.09155 | 0.708 | 21 | 162.0 | b995d35efd / original |
+| cold | dealer | 2 | 1 | 1 | 256 | 0 | 256 / arithmetic | 1 | 2.09473 | 0.09155 | 0.817 | 21 | 161.9 | feddbfc43e / original |
+| cold | dealer | 2 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 3.81399 | 0.10340 | 1.621 | 21 | 158.1 | 4c9c191eba / single-literal |
+| cold | dealer | 3 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 2.39243 | 0.21896 | 1.046 | 21 | 173.6 | b995d35efd / original |
+| cold | dealer | 3 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 3.23800 | 0.24100 | 1.307 | 21 | 175.4 | 4c9c191eba / single-literal |
+| compare | MASCOT | 2 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 55.72889 | 121.20599 | 75.428 | 345 | 465.3 | 4c9c191eba / original |
+| compare | MASCOT | 2 | 1 | 1 | 256 | 0 | 256 / arithmetic | 1 | 143.72484 | 136.08691 | 538.749 | 3005 | 488.0 | ce99acce1a / original |
+| compare | MASCOT | 2 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 49.41261 | 121.14826 | 50.854 | 345 | 481.0 | 4c9c191eba / payload-last |
+| compare | MASCOT | 2 | 1 | 1 | 256 | 0 | 128 / arithmetic | 3 | 27.44201 | 38.42801 | 29.040 | 310 | 291.5 | 724f0f54f8 / single-literal |
+| compare | MASCOT | 2 | 1 | 1 | 256 | 0 | 128 / arithmetic | 1 | 17.26420 | 38.40212 | 16.962 | 310 | 290.8 | b3ad9dfe5b / single-literal |
+| compare | MASCOT | 3 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 91.60898 | 362.81202 | 93.267 | 444 | 713.8 | 4c9c191eba / original |
+| compare | MASCOT | 3 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 110.14122 | 362.85621 | 114.912 | 444 | 709.6 | 4c9c191eba / payload-last |
+| compare | MASCOT | 3 | 1 | 1 | 256 | 0 | 128 / arithmetic | 3 | 49.84538 | 114.94473 | 52.684 | 398 | 428.5 | 724f0f54f8 / single-literal |
+| compare | MASCOT | 3 | 1 | 1 | 256 | 0 | 128 / arithmetic | 1 | 33.08517 | 114.89401 | 33.774 | 398 | 422.9 | b3ad9dfe5b / single-literal |
+| compare | dealer | 2 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 1.89835 | 0.12035 | 0.611 | 14 | 158.1 | b995d35efd / original |
+| compare | dealer | 3 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 2.02632 | 0.32369 | 0.760 | 14 | 171.5 | b995d35efd / original |
+| product | MASCOT | 2 | 1 | 1 | 256 | 0 | 256 / arithmetic | 1 | 3.60868 | 1.25087 | 2.373 | 82 | 171.0 | d9552afd68 / original |
+| product | MASCOT | 2 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 4.85780 | 1.29418 | 3.313 | 82 | 162.5 | 4c9c191eba / single-literal |
+| product | MASCOT | 2 | 64 | 1 | 256 | 0 | 256 / arithmetic | 3 | 0.24231 | 0.61054 | 14.788 | 82 | 358.8 | 4c9c191eba / original |
+| product | MASCOT | 2 | 64 | 1 | 256 | 0 | 256 / arithmetic | 3 | 0.22857 | 0.60946 | 13.106 | 82 | 348.7 | b1a1160188 / original |
+| product | MASCOT | 2 | 64 | 1 | 256 | 0 | 256 / arithmetic | 3 | 0.17339 | 0.60923 | 10.093 | 82 | 350.0 | d9552afd68 / original |
+| product | MASCOT | 2 | 64 | 1 | 256 | 0 | 256 / arithmetic | 3 | 0.19589 | 0.61049 | 11.755 | 82 | 357.7 | 4c9c191eba / payload-last |
+| product | MASCOT | 2 | 64 | 1 | 256 | 0 | 256 / arithmetic | 3 | 0.19873 | 0.61041 | 11.788 | 82 | 361.8 | 4c9c191eba / single-literal |
+| product | MASCOT | 2 | 64 | 1 | 256 | 0 | 256 / arithmetic | 3 | 0.18419 | 0.61164 | 11.293 | 82 | 363.0 | b3ad9dfe5b / single-literal |
+| product | MASCOT | 2 | 64 | 1 | 256 | 0 | 128 / arithmetic | 3 | 0.09515 | 0.19523 | 5.120 | 82 | 264.2 | b3ad9dfe5b / single-literal |
+| product | MASCOT | 2 | 64 | 2 | 256 | 0 | 256 / arithmetic | 3 | 0.28954 | 0.60980 | 15.218 | 82 | 341.3 | b1a1160188 / original |
+| product | MASCOT | 2 | 64 | 2 | 256 | 0 | 256 / arithmetic | 3 | 0.24090 | 0.61048 | 12.267 | 82 | 372.6 | 4c9c191eba / payload-last |
+| product | MASCOT | 2 | 64 | 4 | 256 | 0 | 256 / arithmetic | 3 | 0.27005 | 0.61107 | 14.442 | 82 | 369.0 | 4c9c191eba / payload-last |
+| product | MASCOT | 2 | 1024 | 1 | 256 | 0 | 256 / arithmetic | 3 | 0.19846 | 0.60221 | 208.458 | 432 | 519.2 | a5fa1aa735 / original |
+| product | MASCOT | 2 | 1024 | 1 | 256 | 0 | 256 / arithmetic | 3 | 0.15240 | 0.60256 | 168.628 | 432 | 540.5 | 4c9c191eba / single-literal |
+| product | MASCOT | 2 | 1024 | 1 | 256 | 0 | 128 / arithmetic | 1 | 0.05329 | 0.18715 | 58.346 | 257 | 414.4 | b3ad9dfe5b / single-literal |
+| product | MASCOT | 3 | 1 | 1 | 256 | 0 | 256 / arithmetic | 1 | 6.49601 | 3.53822 | 4.785 | 93 | 213.6 | d9552afd68 / original |
+| product | MASCOT | 3 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 6.01524 | 3.62606 | 4.596 | 93 | 202.6 | 4c9c191eba / single-literal |
+| product | MASCOT | 3 | 64 | 1 | 256 | 0 | 256 / arithmetic | 3 | 0.61045 | 1.82535 | 41.017 | 93 | 570.2 | 4c9c191eba / original |
+| product | MASCOT | 3 | 64 | 1 | 256 | 0 | 256 / arithmetic | 3 | 0.68858 | 1.82409 | 42.821 | 93 | 539.5 | b1a1160188 / original |
+| product | MASCOT | 3 | 64 | 1 | 256 | 0 | 256 / arithmetic | 3 | 0.41521 | 1.82248 | 25.765 | 93 | 543.9 | d9552afd68 / original |
+| product | MASCOT | 3 | 64 | 1 | 256 | 0 | 256 / arithmetic | 3 | 0.52257 | 1.82512 | 34.092 | 93 | 550.6 | 4c9c191eba / payload-last |
+| product | MASCOT | 3 | 64 | 1 | 256 | 0 | 256 / arithmetic | 3 | 0.37974 | 1.82548 | 24.199 | 93 | 573.9 | 4c9c191eba / single-literal |
+| product | MASCOT | 3 | 64 | 1 | 256 | 0 | 256 / arithmetic | 3 | 0.36649 | 1.82814 | 23.583 | 93 | 573.3 | b3ad9dfe5b / single-literal |
+| product | MASCOT | 3 | 64 | 1 | 256 | 0 | 128 / arithmetic | 3 | 0.18045 | 0.58162 | 10.849 | 93 | 340.3 | b3ad9dfe5b / single-literal |
+| product | MASCOT | 3 | 64 | 2 | 256 | 0 | 256 / arithmetic | 3 | 0.70875 | 1.82384 | 39.993 | 93 | 547.1 | b1a1160188 / original |
+| product | MASCOT | 3 | 64 | 2 | 256 | 0 | 256 / arithmetic | 3 | 0.55419 | 1.82533 | 29.397 | 93 | 551.4 | 4c9c191eba / payload-last |
+| product | MASCOT | 3 | 64 | 4 | 256 | 0 | 256 / arithmetic | 3 | 0.60927 | 1.82609 | 32.247 | 93 | 552.4 | 4c9c191eba / payload-last |
+| product | MASCOT | 3 | 1024 | 1 | 256 | 0 | 256 / arithmetic | 3 | 0.39313 | 1.80404 | 412.857 | 599 | 793.9 | a5fa1aa735 / original |
+| product | MASCOT | 3 | 1024 | 1 | 256 | 0 | 256 / arithmetic | 3 | 0.36960 | 1.80566 | 409.837 | 599 | 813.5 | 4c9c191eba / single-literal |
+| product | MASCOT | 3 | 1024 | 1 | 256 | 0 | 128 / arithmetic | 1 | 0.21587 | 0.56089 | 251.603 | 323 | 635.7 | b3ad9dfe5b / single-literal |
+| product | dealer | 2 | 1 | 1 | 256 | 0 | 256 / arithmetic | 1 | 2.61829 | 0.03697 | 0.719 | 9 | 153.8 | d9552afd68 / original |
+| product | dealer | 2 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 2.05202 | 0.04275 | 0.581 | 9 | 147.1 | 4c9c191eba / single-literal |
+| product | dealer | 2 | 64 | 1 | 256 | 0 | 256 / arithmetic | 3 | 0.03734 | 0.00157 | 0.690 | 9 | 149.7 | 4c9c191eba / single-literal |
+| product | dealer | 2 | 1024 | 1 | 256 | 0 | 256 / arithmetic | 3 | 0.00219 | 0.00096 | 0.822 | 9 | 175.7 | 4c9c191eba / single-literal |
+| product | dealer | 2 | 16384 | 1 | 256 | 0 | 256 / arithmetic | 3 | 0.00054 | 0.00092 | 6.642 | 9 | 462.1 | 4c9c191eba / single-literal |
+| product | dealer | 3 | 1 | 1 | 256 | 0 | 256 / arithmetic | 1 | 2.17808 | 0.08514 | 0.582 | 9 | 162.3 | d9552afd68 / original |
+| product | dealer | 3 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 2.26221 | 0.09466 | 0.648 | 9 | 165.1 | 4c9c191eba / single-literal |
+| product | dealer | 3 | 64 | 1 | 256 | 0 | 256 / arithmetic | 3 | 0.03880 | 0.00403 | 0.771 | 9 | 169.5 | 4c9c191eba / single-literal |
+| product | dealer | 3 | 1024 | 1 | 256 | 0 | 256 / arithmetic | 3 | 0.00247 | 0.00266 | 1.102 | 9 | 224.4 | 4c9c191eba / single-literal |
+| product | dealer | 3 | 16384 | 1 | 256 | 0 | 256 / arithmetic | 3 | 0.00082 | 0.00258 | 11.178 | 9 | 641.4 | 4c9c191eba / single-literal |
+| truncpr | MASCOT | 2 | 1 | 1 | 256 | 0 | 256 / arithmetic | 1 | 25.81721 | 96.35651 | 25.127 | 94 | 526.9 | b995d35efd / original |
+| truncpr | MASCOT | 2 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 25.22225 | 96.61284 | 24.766 | 129 | 458.6 | ce99acce1a / original |
+| truncpr | MASCOT | 2 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 30.28151 | 96.72585 | 31.337 | 129 | 491.4 | 4c9c191eba / payload-last |
+| truncpr | MASCOT | 2 | 1 | 1 | 256 | 0 | 152 / arithmetic | 3 | 21.37195 | 39.54082 | 30.174 | 94 | 368.2 | 724f0f54f8 / single-literal |
+| truncpr | MASCOT | 2 | 1 | 1 | 256 | 0 | 152 / arithmetic | 1 | 11.33990 | 39.53253 | 10.791 | 94 | 364.7 | b3ad9dfe5b / single-literal |
+| truncpr | MASCOT | 3 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 75.88564 | 289.59875 | 131.850 | 162 | 691.7 | ce99acce1a / original |
+| truncpr | MASCOT | 3 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 89.57777 | 289.79544 | 95.021 | 162 | 686.9 | 4c9c191eba / payload-last |
+| truncpr | MASCOT | 3 | 1 | 1 | 256 | 0 | 152 / arithmetic | 3 | 49.21089 | 118.43182 | 57.786 | 116 | 581.3 | 724f0f54f8 / single-literal |
+| truncpr | MASCOT | 3 | 1 | 1 | 256 | 0 | 152 / arithmetic | 1 | 30.35891 | 118.31509 | 30.549 | 116 | 574.3 | b3ad9dfe5b / single-literal |
+| truncpr | dealer | 2 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 1.74687 | 0.03246 | 0.464 | 8 | 155.1 | b995d35efd / original |
+| truncpr | dealer | 3 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 1.83410 | 0.07550 | 0.561 | 8 | 163.9 | b995d35efd / original |
+| warm | MASCOT | 2 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 399.21319 | 1260.29265 | 458.220 | 1496 | 547.0 | 4c9c191eba / single-literal |
+| warm | dealer | 2 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 2.29521 | 0.10893 | 0.915 | 25 | 163.7 | b995d35efd / original |
+| warm | dealer | 2 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 2.84795 | 0.12283 | 1.395 | 25 | 159.8 | 4c9c191eba / single-literal |
+| warm | dealer | 2 | 1 | 1 | 256 | 1 | 521 / arithmetic | 3 | 5.74361 | 0.34622 | 3.390 | 67 | 206.0 | 4c9c191eba / single-literal |
+| warm | dealer | 2 | 1 | 1 | 256 | 4 | 521 / arithmetic | 3 | 7.15337 | 0.51160 | 4.466 | 99 | 215.2 | 4c9c191eba / single-literal |
+| warm | dealer | 3 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 2.88724 | 0.26082 | 1.235 | 25 | 175.9 | b995d35efd / original |
+| warm | dealer | 3 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 3.17035 | 0.28678 | 1.378 | 25 | 178.0 | 4c9c191eba / single-literal |
+| warm | dealer | 3 | 1 | 1 | 256 | 1 | 521 / arithmetic | 3 | 6.77301 | 0.82761 | 4.013 | 67 | 231.9 | 4c9c191eba / single-literal |
+| warm | dealer | 3 | 1 | 1 | 256 | 4 | 521 / arithmetic | 3 | 5.96600 | 1.22719 | 3.865 | 99 | 258.0 | 4c9c191eba / single-literal |
+
+Current step-C native binary measurements are separate from DSI prices:
+
+| Owners | AND batch | Native peer MB | Rounds | Whole-process CPU s | Wall s | Peak MB |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2 | 1024 | 4.592 | 59 | 0.628 | 0.736 | 32.2 |
+| 3 | 1024 | 13.776 | 59 | 2.342 | 2.566 | 53.0 |
+
+Each row includes fresh binary authentication/triple preprocessing and checked ANDs.
+CPU covers native arithmetic-session setup too; peer bytes exclude that setup and all
+federation/R/DSI encoding. These single observations cannot price a fitted model.
+
+The real two-owner 1,024-item, 3-bit edaBit generation fixture passes natively.
+The cold two-owner truncation with real edaBits exceeded the DSLite time limit:
+its partial traffic is a censor, not a completed or amortized truncation price.
+
+## Step D: actual 1,024-item requests
+
+Each request pays for real MASCOT, Tinier and checked daBits at both mask widths.
+A censored batch has no per-unit price; its partial bytes are not divided by 1,024.
+The matched step-C arithmetic baseline at two owners is 39.541 MB/truncation
+(152 bits, median 30.17 s, 94 rounds) and 38.428 MB/comparison (128 bits,
+median 29.04 s, 310 rounds). Those are completed single-request prices.
+
+| DSI batch | Status | Wall s/unit if complete | MB/unit if complete | Rounds/batch if complete |
+| --- | --- | --- | --- | --- |
+| compare, 2 owners, N=1024 | censored-time | unknown | unknown | unknown |
+| truncpr, 2 owners, N=1024 | censored-time | unknown | unknown | unknown |
+
+Native batches omit federation and DSI encoding; they cannot establish a DSI saving.
+
+| Native batch | Status | Field bits | Wall s/unit if complete | Peer MB/unit if complete | Rounds/batch if complete |
+| --- | --- | --- | --- | --- | --- |
+| compare, 2 owners, N=1024 | censored-time | unknown | unknown | unknown | unknown |
+| truncpr, 2 owners, N=1024 | censored-time | unknown | unknown | unknown | unknown |
+
+CPU, peak RSS, hashes, affinities and host contention remain in the JSON observations.
+Independent step-D native and DSI trials ran on separate single CPUs. Their wall times
+are not a controlled comparison with the earlier baseline. Arithmetic bits remain default.
+
+Instrumented reciprocal stages (nested within the inclusive results above):
+
+| Backend | Owners | Fixture | Stage | Working MiB/owner | Change | Trials | DSI MB | Owner CPU s | Max owner-observed wall s | Binary hash / relay |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| MASCOT | 2 | cold | cold | 256 | 0 | 3 | 1064.8150 | 64.7007 | 272.5586 | 4c9c191eba / original |
+| MASCOT | 2 | cold | cold | 256 | 0 | 3 | 1065.3225 | 88.3762 | 405.3479 | 4c9c191eba / payload-last |
+| MASCOT | 2 | cold | cold | 256 | 0 | 3 | 1064.8574 | 65.6891 | 261.3028 | 4c9c191eba / single-literal |
+| MASCOT | 2 | cold | cold | 256 | 0 | 1 | 842.6355 | 83.0737 | 321.8947 | b3ad9dfe5b / single-literal |
+| MASCOT | 2 | warm | cold | 256 | 0 | 3 | 1065.3651 | 91.0898 | 379.8688 | 4c9c191eba / single-literal |
+| MASCOT | 2 | warm | warm | 256 | 0 | 3 | 194.5294 | 18.5983 | 76.9815 | 4c9c191eba / single-literal |
+| MASCOT | 3 | cold | cold | 256 | 0 | 1 | 2527.1255 | 216.4614 | 761.5135 | b3ad9dfe5b / single-literal |
+| dealer | 2 | cold | cold | 256 | 0 | 3 | 0.0644 | 0.0459 | 0.6860 | 4c9c191eba / single-literal |
+| dealer | 2 | warm | cold | 256 | 0 | 3 | 0.0641 | 0.0313 | 0.5004 | 4c9c191eba / single-literal |
+| dealer | 2 | warm | cold | 256 | 1 | 3 | 0.0699 | 0.0714 | 0.6072 | 4c9c191eba / single-literal |
+| dealer | 2 | warm | cold | 256 | 4 | 3 | 0.0699 | 0.0730 | 0.5657 | 4c9c191eba / single-literal |
+| dealer | 2 | warm | warm | 256 | 0 | 3 | 0.0182 | 0.0116 | 0.1543 | 4c9c191eba / single-literal |
+| dealer | 2 | warm | warm | 256 | 1 | 3 | 0.2186 | 0.1768 | 1.8728 | 4c9c191eba / single-literal |
+| dealer | 2 | warm | warm | 256 | 4 | 3 | 0.3744 | 0.2578 | 3.0003 | 4c9c191eba / single-literal |
+| dealer | 3 | cold | cold | 256 | 0 | 3 | 0.1505 | 0.0546 | 0.5499 | 4c9c191eba / single-literal |
+| dealer | 3 | warm | cold | 256 | 0 | 3 | 0.1499 | 0.0585 | 0.5433 | 4c9c191eba / single-literal |
+| dealer | 3 | warm | cold | 256 | 1 | 3 | 0.1658 | 0.1029 | 0.7036 | 4c9c191eba / single-literal |
+| dealer | 3 | warm | cold | 256 | 4 | 3 | 0.1658 | 0.0794 | 0.5023 | 4c9c191eba / single-literal |
+| dealer | 3 | warm | warm | 256 | 0 | 3 | 0.0424 | 0.0112 | 0.1404 | 4c9c191eba / single-literal |
+| dealer | 3 | warm | warm | 256 | 1 | 3 | 0.5188 | 0.2739 | 2.3032 | 4c9c191eba / single-literal |
+| dealer | 3 | warm | warm | 256 | 4 | 3 | 0.8887 | 0.3429 | 2.6762 | 4c9c191eba / single-literal |
+
+Common input setup and the final echo/MAC/release remain separately recorded in
+reciprocal_stage_records. Owner CPU omits client work. These nested stages must not
+be added to their primitive totals or underlying preprocessing prices.
+
+Products use x=-13,y=7; cold reciprocals use d=13/8 and four Goldschmidt steps.
+Warm fixtures include that cold seed and the scheduled Newton steps. Change is the
+log2 ratio of new/old denominators. Zero uses one step at f=40/field=256; nonzero
+bands 1/4 use 11/19 steps at f=64/field=521. Signed truncation/comparison and
+both reciprocal schedules are checked against exact functional references before pricing.
+The current baseline uses arithmetic PRandBit/PRandM, not Escudero edaBits.
+
+The payload-last relay profile follows the merged model-call encoder: the opaque
+literal ends the named-argument list, reducing strict parsing work. The original
+profile and its prices remain separate. The single-literal profile mirrors the
+later model envelope: an eight-digit header length, routing header and opaque
+payload in one literal. Protocol messages and checks are identical in all profiles.
+
+Component observations in engine_components retain usable-triple and input-mask
+DSI bytes, owner CPU and idle-to-ready intervals where instrumented. Component CPU
+does not include every R encoding operation, so no complete flattened CPU price is
+inferred. Inclusive arithmetic-bit/reciprocal work is never billed again as triples.
+
+Failures/censors are retained separately. Checkpoint bytes are partial observations,
+not final totals or completed unit prices:
+
+| Trial | Status | Wall s | Peak MB | Last checkpoint DSI MB |
+| --- | --- | --- | --- | --- |
+| bench-c-product-literal-2-64-1 | harness-failure | 14.60 | 390.0 | 39.130 |
+| bench-c-truncpr-edabits-2-1-1 | censored-time | 854.79 | 537.4 | 2951.702 |
+| bench-c2-compare-edabits-2-1-1 | censored-time | 852.86 | 484.9 | 1765.445 |
+| bench-c2-compare-edabits-3-1-1 | censored-time | 853.59 | 663.8 | 1965.124 |
+| bench-c2-truncpr-edabits-3-1-1 | censored-time | 852.75 | 667.3 | 1772.249 |
+| bench-d-compare-edabits-2-1024-1 | censored-time | 852.22 | 470.6 | 1947.588 |
+| bench-d-truncpr-edabits-2-1024-1 | censored-time | 853.06 | 491.2 | 3188.106 |
+| bench-mascot-2-1024-1 | censored-memory | 43.65 | 2009.4 | unavailable |
+| bench-mascot-2-64-1 | harness-failure | 32.37 | 241.9 | unavailable |
+| bench-truncpr-dealer-2-1 | failed | 3.60 | 154.7 | unavailable |
+| bench-truncpr-dealer-2-2 | failed | 3.09 | 154.3 | unavailable |
+| bench-truncpr-dealer-2-3 | failed | 3.49 | 154.4 | unavailable |
+| bench-truncpr-dealer-3-1 | failed | 3.50 | 162.8 | unavailable |
+| bench-truncpr-dealer-3-2 | failed | 3.60 | 162.3 | unavailable |
+| bench-v11-cold-mascot-3-1-w1-c0-rpayload-last-1 | censored-time | 855.32 | 850.4 | 2711.929 |
+| bench-v11-cold-mascot-3-1-w1-c0-rsingle-literal-1 | censored-time | 851.91 | 821.3 | 3152.343 |
+| bench-v11-product-dealer-2-1024-w1-c0-rsingle-literal-1 | harness-failure | 0.97 | 80.1 | unavailable |
+| bench-v11-product-dealer-2-16384-w1-c0-rsingle-literal-1 | harness-failure | 0.87 | 79.9 | unavailable |
+| bench-v11-product-dealer-3-1024-w1-c0-rsingle-literal-1 | harness-failure | 0.87 | 79.7 | unavailable |
+| bench-v11-product-dealer-3-16384-w1-c0-rsingle-literal-1 | harness-failure | 0.86 | 79.9 | unavailable |
+| bench-v11-product-mascot-2-16384-w1-c0-rsingle-literal-1 | censored-time | 853.99 | 766.8 | 4139.472 |
+| bench-v11-product-mascot-3-16384-w1-c0-rsingle-literal-1 | censored-time | 854.60 | 1054.3 | 4084.028 |
+| bench-v11-warm-mascot-2-1-w1-c1-rsingle-literal-1 | censored-time | 852.85 | 891.7 | 3243.037 |
+| bench-v11-warm-mascot-3-1-w1-c0-rsingle-literal-1 | censored-time | 853.00 | 832.7 | 2040.287 |
+| bench-v11-warm-mascot-3-1-w1-c1-rsingle-literal-1 | censored-time | 854.87 | 1269.0 | 3329.088 |
+| bench-v12-cold-mascot-3-1-w1-c0-rsingle-literal-m512-1 | censored-time | 854.07 | 1399.0 | 2848.971 |
+| bench-v5-cold-mascot-3-1 | harness-failure-after-completed-engine | 691.69 | 1617.8 | unavailable |
+
+The first 1,024-item MASCOT batch exceeded the memory watchdog. Later binaries
+tile generation before filling a one-use queue; the working reservation is not a
+whole-runtime memory proof. The 256/512 MiB per-owner profiles use the same 2 GB
+process-tree watchdog. The first three-owner cold reciprocal saved a validated
+result before an R script-tail editing error; it is excluded from completed medians.
+Four large dealer fixtures failed before online execution because their socket
+paths exceeded the platform limit. Fresh fixtures use short process-local sockets.
+
+## Native checked-OT measurements
+
+These step-B medians predate the 192-row padding repair. They cannot price the current extension or a usable MPC primitive.
+
+| Owners | Labels/pair | CPUs | Core us/label | Extension ms | Base OT ms | Raw bytes/label |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2 | 1 | 1 | 580.500 | 1.160 | 54.425 | 160.0000 |
+| 2 | 1 | 2 | 488.500 | 0.562 | 19.480 | 160.0000 |
+| 2 | 64 | 1 | 8.117 | 1.039 | 34.585 | 16.5000 |
+| 2 | 64 | 2 | 9.367 | 0.611 | 18.274 | 16.5000 |
+| 2 | 1024 | 1 | 1.920 | 3.933 | 34.896 | 16.0312 |
+| 2 | 1024 | 2 | 2.082 | 2.224 | 18.340 | 16.0312 |
+| 2 | 16384 | 1 | 1.645 | 53.891 | 34.649 | 16.0020 |
+| 2 | 16384 | 2 | 1.865 | 33.499 | 25.087 | 16.0020 |
+| 3 | 1 | 1 | 608.667 | 3.650 | 183.637 | 160.0000 |
+| 3 | 1 | 2 | 390.833 | 1.259 | 57.891 | 160.0000 |
+| 3 | 64 | 1 | 6.891 | 2.645 | 137.048 | 16.5000 |
+| 3 | 64 | 2 | 8.742 | 1.920 | 68.201 | 16.5000 |
+| 3 | 1024 | 1 | 1.911 | 11.744 | 103.164 | 16.0312 |
+| 3 | 1024 | 2 | 2.500 | 8.516 | 70.471 | 16.0312 |
+| 3 | 16384 | 1 | 1.650 | 162.216 | 102.295 | 16.0020 |
+| 3 | 16384 | 2 | 2.057 | 105.342 | 69.663 | 16.0020 |
+
+All ordered pairs execute. Native bytes cover U/check only, excluding base-OT
+framing, field correlations, federation envelopes and DSI requests/replies.
+
+| Speed lever | Evidence / status |
+| --- | --- |
+| Batch 1/64/1,024/16,384 | Full native grid; DSI completed/censored points above, without extrapolating censored trials |
+| Range-sized field | Complete public intermediate and mask bounds select the prime; measured product fixtures use 128 bits, truncation 152, comparison 128. No complete fit is assumed to fit 128 bits |
+| Tinier / edaBits | XOR shares and GF(2^128) MACs; literal minimum batch 1,024 at each required width. Full two-owner native generation passes. Cold two/three-owner integer measurements retain censors separately; no amortized price is inferred. Arithmetic bits remain the measured default |
+| Working memory | Per-owner generation allowances remain separate from sampled whole-process RSS. The larger-budget experiment retains the same decimal 2 GB watchdog |
+| Numerical product levels | Independent carry-tree/reciprocal products share a preprocessing batch, with sacrifice unchanged. The two-owner comparison baseline used 3,005 rounds; batched fixtures use 345. Binary hashes keep their prices separate |
+| Opaque payload last | Relay profiles distinguish the merged strict-parser improvement from the original argument order; counts and checks are unchanged |
+| Single-literal relay envelope | Separate profile for the later merged operation envelope; measured independently, without changing native messages |
+| Process-tree CPUs 1/2/4 | DSI product observations above; each owner has one thread, so four CPUs permit client plus three owners to overlap. Native per-owner kernels remain capped at two |
+| Base-seed reuse | First/reused native timings and MASCOT same-session COPE/ROT setup; never reused across sessions |
+| Preprocess ahead | In-session triple prefill measured as idle-to-ready; later fetch consumes each item once; total bytes remain charged |
+| Warm reciprocal / damping | Exact two/three-owner functional bounds; DSI rows distinguish zero change from bands 1/4 and identify dealer versus MASCOT preprocessing |
+| Recorded time grouping | E=100/1,000/10,000 reductions and gate floors; complete protected-fit timing awaits entry |
+| Free Cox first pass | Eligible beta-zero reference has zero reciprocals; no protected-fit speed claim |
+| Silent OT/VOLE | No specified approved backend; unmeasured |
+| CRT LowGear | Unpublished variant awaits reviewer specification; unimplemented |
+| Dropped-bit truncation | Reviewer-specified variant unavailable; baseline authenticates the full mask |
+
+## Remaining completion dependencies
+
+Tinier, checked daBits and Escudero edaBits are implemented in the synthetic engine;
+complete cold/amortized unit prices remain unfinished. Production entry is explicitly unpublished. Field-to-integer-chain exit
+and group release contracts remain pending. Degree-two chain kernels and synthetic
+GEE/Cox identities exist, but no degree-two release profile or endpoint does. Secret exp/log graphs carry complete
+scalar operation bounds with adaptive precision, reciprocal schedules and public
+coefficient refinement. Input uncertainty and owner quantization are propagated.
+Conditional nonlinear root, inverse, SE and objective bounds complement the linear
+certificate. A Breslow whole-ball enclosure is now implemented; its actual protected
+evaluation errors, guard and end-to-end family composition remain absent. The remaining fit
+contributions are still absent. These scalar and conditional bounds do not certify
+an actual protected fit. M stays inside the engine.
+
+The installed cost helper is silent by default and retains the estimate attribute,
+including cached fits. options(dsvert.cost.show=TRUE) displays a short summary;
+options(dsvert.cost.only=TRUE) displays it and stops before model uploads. Full cold/reused estimates,
+owner memory preflight and full-fit actual-versus-estimated accounting remain unknown.

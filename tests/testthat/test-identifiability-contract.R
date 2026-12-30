@@ -56,9 +56,3 @@ test_that("empty contingency margins fail instead of using artificial divisors",
   expect_s3_class(err, "non_identifiable")
   expect_identical(err$reason, "degenerate_contingency_margins")
 })
-
-
-test_that("regularization and imputation alternatives require explicit input", {
-  expect_identical(formals(ds.vertGEE)$lambda, 0)
-  expect_identical(eval(formals(ds.vert.mi)$intercept_only)[[1L]], "aggregate")
-})

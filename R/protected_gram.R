@@ -241,9 +241,11 @@
   multi<-length(conns)>2L
   if(multi) {
     chainable<-mode=="gram"||(mode%in%c("score-base","score-gram")&&family=="poisson")||(mode%in%c("totals","score-base")&&family=="gaussian")||
-      (length(conns)==3L&&mode=="score-gram"&&family%in%c("binomial","negative.binomial","ordinal"))
+      (length(conns)==3L&&mode=="score-gram"&&family%in%c("binomial","negative.binomial","ordinal","survival"))
     if(!chainable)stop("This iterative model needs the multi-owner separable-link producer",call.=FALSE)
-    joint<-joint&&family%in%c("gaussian","poisson")&&na.action%in%c("na.omit","na.exclude")&&is.null(ipw)&&is.null(auxiliary)&&is.null(survival)
+    # Survival always admits its period counts jointly, whatever the cohort.
+    joint<-if(identical(family,"survival"))TRUE else
+      joint&&family%in%c("gaussian","poisson")&&na.action%in%c("na.omit","na.exclude")&&is.null(ipw)&&is.null(auxiliary)&&is.null(survival)
   }
   if(!is.character(data)||length(data)!=1L)stop("Supply the aligned table name with data=",call.=FALSE)
   model<-paste0("model-",paste(format(openssl::rand_bytes(16)),collapse=""))
@@ -293,7 +295,7 @@
         subset=if(joint)subsets[[s]] else subset,family=family,na.action=na.action),
         if(!is.null(survival))list(breaks=as.list(survival$breaks)))))),names(conns))
   prepared<-.vert_request(conns,preparation)
-  if(multi&&joint&&all(vapply(prepared,function(z)isTRUE(z$complete),logical(1)))) {
+  if(multi&&joint&&!identical(family,"survival")&&all(vapply(prepared,function(z)isTRUE(z$complete),logical(1)))) {
     # Every owner states that its eligibility covers every aligned row: the
     # joint cohort is the aligned cohort, so no admission is needed (step 17).
     try(.vert_model_call(conns,data,model,"close"),silent=TRUE)
@@ -330,7 +332,7 @@
     p1$offsets<-lapply(Filter(function(e)identical(e$role,"offset"),recipe$expressions),function(e)e[c("id","site")])
     if(family=="ordinal")p1$levels<-prepared[[recipe$expressions[[1]]$site]]$expressions$e1$levels
     p1$family<-family;p1$precise<-isTRUE(precise);p1$revisions<-lapply(prepared,`[[`,"revision")
-    if(family=="survival"){p1$breaks<-as.list(survival$breaks);p1$periods<-periods}
+    if(family=="survival"){p1$breaks<-as.list(survival$breaks);p1$periods<-periods;if(!is.null(survival$link))p1$link<-survival$link}
     if(joint) {
       p1$metadata<-do.call(c,unname(lapply(prepared,`[[`,"expressions")))
       p1$expressions<-unname(recipe$expressions);p1$subsets<-subsets;p1$na.action<-na.action
@@ -361,11 +363,13 @@
   cohort<-digest::digest(list(expressions=recipe$expressions,subset=subset,na.action=na.action),algo="sha256")
   cached<-.vert_gram_cache[[signature]]
   if(joint&&mode=="gram"&&!is.null(cached)&&identical(attr(cached,"cohort"),cohort)&&attr(cached,"fraction")>=fraction) {
+    attr(cached,"cost.estimate")<-.vert_mpc_preflight(list(family=family,n=prepared[[1]]$n,parameters=p,mode=mode),length(conns),fraction,cached=TRUE)
     attr(cached,"traffic")<-list(cached=TRUE,keys=0,inputs=0,replies=0,relay_legs=0)
     return(list(moments=cached,recipe=recipe,columns=attr(cached,"columns"),prepared=attr(cached,"prepared")))
   }
   if(mode=="gram"&&!is.null(cached)&&cached$n==prepared[[1]]$n&&all(requested%in%names(cached$center))&&attr(cached,"fraction")>=fraction&&
       identical(attr(cached,"definitions")[requested],definitions)) {
+    attr(cached,"cost.estimate")<-.vert_mpc_preflight(list(family=family,n=prepared[[1]]$n,parameters=p,mode=mode),length(conns),fraction,cached=TRUE)
     if(!joint).vert_model_call(conns,data,model,"plan",make_plan("",ds.vert.key(conns)))
     attr(cached,"traffic")<-list(cached=TRUE,keys=0,inputs=0,replies=0,relay_legs=0)
     return(list(moments=cached,recipe=recipe,columns=columns,prepared=prepared))
@@ -387,6 +391,7 @@
     requested<-vapply(columns,`[[`,character(1),"name")
     plan<-make_plan(f$session,f$keys)
   }
+  estimate<-.vert_mpc_preflight(plan,length(conns),fraction)
   planned<-.vert_model_call(conns,data,model,"plan",plan)
   # Three or more owners: weighted, offset, interaction and total products run
   # on the keyed chain, one local factor per owner and row.
@@ -469,6 +474,8 @@
   attr(moments,"traffic")<-Reduce(function(x,y)Map(`+`,x,y),lapply(runs,`[[`,"metrics"))
   if(joint)attr(moments,"traffic")<-Map(`+`,attr(moments,"traffic"),admission$traffic)
   attr(moments,"profiles")<-c(admission$profiles,lapply(runs,`[[`,"profile"))
+  attr(moments,"cost.estimate")<-estimate
+  attr(moments,"cost.actual")<-list(scope="initial moments and admission",traffic=attr(moments,"traffic"),complete_fit=FALSE)
   # Cauchy-Schwarz: ||u||_1 <= n for vectors normalized to RMS one.
   # R's normalization rounding is accounted for by the conservative factor 2.
   attr(moments,"quantization")<-plan$n*(2^(-fraction+1)+2^(-2*fraction-2))
@@ -492,7 +499,7 @@
   if(mode=="gram").vert_gram_cache[[signature]]<-moments
   retained<-isTRUE(retain)
   list(moments=moments,recipe=recipe,columns=columns,prepared=prepared,
-    model=model,plan=plan)
+    model=model,plan=plan,cost_estimate=estimate)
 }
 
 .vert_score_pass <- function(base,coefficients,kind,data,conns,fraction,approximation=NULL) {
@@ -501,7 +508,7 @@
     return(.vert_row3_information(base,coefficients,data,conns,fraction,approximation))
   # Amortize cold packing keys over at least one minimum-size row block and
   # a sufficiently wide information matrix. Small passes retain their producer.
-  row_information<-base$plan$family%in%c("binomial","negative.binomial","ordinal","survival")&&is.null(base$plan$ipw)&&length(conns)==2L&&identical(kind,"information")&&base$plan$n>=8192L&&
+  row_information<-base$plan$family%in%c("binomial","negative.binomial","ordinal","survival")&&is.null(base$plan$ipw)&&length(conns)==2L&&isTRUE(kind%in%c("information","observed"))&&base$plan$n>=8192L&&
     length(coefficients)*(length(coefficients)+1)/2>=128L
   if(row_information&&!is.null(approximation))return(.vert_row_score_pass(base,coefficients,kind,data,conns,fraction,approximation))
   if(length(conns)==3L&&!identical(base$plan$family,"poisson")&&(!identical(kind,"constants")||identical(base$plan$family,"ordinal")))
