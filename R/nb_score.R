@@ -52,7 +52,6 @@
     if(three&&!z$accurate&&sqrt(sum(c(gradient,gt)^2))<=max(1e-5,4*sqrt(sum(c(egrad,et)^2)))) {
       score_budget<<-tolerance;return(evaluate(b))
     }
-    if(three&&max(abs(c(gradient,gt))/pmax(scale,1))<1e-3)score_budget<<-tolerance
     list(value=value,gradient=c(gradient,gt),error=c(ev,egrad,et),radius=z$radius,accurate=z$accurate,
       score_intercept=v[k+1L]-ysum,intercept_error=e[k+1L]+(ysum+theta*mass)*z$function_error["mean"]+y_error,
       saturated=v[k+6L],saturated_error=e[k+6L])

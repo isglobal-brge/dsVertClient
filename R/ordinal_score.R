@@ -85,7 +85,6 @@
     if(three&&!z$accurate&&sqrt(sum(gradient^2))<=max(1e-5,4*sqrt(sum(error^2)))) {
       score_budget<<-tolerance;return(evaluate(b))
     }
-    if(three&&max(abs(gradient)/pmax(c(diag(gram),rep(mass,k)),1))<1e-3)score_budget<<-tolerance
     list(value=NA_real_,gradient=gradient,error=c(0,error),accurate=z$accurate)
   }
   pairs<-unlist(lapply(seq_len(p),function(i)lapply(seq_len(i),function(j)c(i,j))),recursive=FALSE);np<-length(pairs)
