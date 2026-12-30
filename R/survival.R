@@ -43,7 +43,7 @@
   gram_bound<-diag(gram)
   if(!is.null(attr(m,"raw.error")))gram_bound<-gram_bound+diag(attr(m,"raw.error")$second[predictors,predictors,drop=FALSE])
   traffic<-attr(m,"traffic");profiles<-list(attr(m,"profiles"));tolerance<-if(three)1e-11 else 1e-14
-  evaluations<-iterations<-information_passes<-0L;row_bound<-0;coefficient_goal<-1e-11;last_inverse<-NULL;predictor_band<-0
+  evaluations<-iterations<-information_passes<-0L;row_bound<-0;coefficient_goal<-1e-11;last_inverse<-NULL
   # Lipschitz constants of each link function in t, for the local predictor error.
   lipschitz<-if(cloglog)c(cmean=.5,cinformation=1,csoftplus=1) else c(mean=.25,information=.25,softplus=1)
   maxit<-if(is.null(control$maxit))100L else control$maxit
@@ -53,7 +53,6 @@
       args<-list(coefficients=as.list(unname(coefficients)),periods=as.list(unname(alpha)))
       bands<-.vert_model_call(conns,data,base$model,"bands",args)
       row_bound<<-sqrt(sum(vapply(bands,function(x)x$design_radius^2,numeric(1))))
-      predictor_band<<-max(Reduce(`+`,lapply(bands,function(x)unlist(x$radius))))
       # One rectangle for every period lets the other owner keep one vector per
       # factor in score passes; it covers each period's shifted predictor.
       common<-lapply(bands,function(x)max(unlist(x$radius)))
@@ -112,6 +111,14 @@
     list(value=NA_real_,gradient=gradient,error=c(0,error))
   }
   pairs<-unlist(lapply(seq_len(p),function(i)lapply(seq_len(i),function(j)c(i,j))),recursive=FALSE);np<-length(pairs)
+  # Bounds on sum over person-periods of w*|x_a*x_b| for every information
+  # entry: the function error and the cloglog curvature drift scale by them.
+  mass_matrix<-function() {
+    m<-matrix(0,dimension,dimension)
+    if(p)m[seq_len(p),seq_len(p)]<-k*sqrt(outer(gram_bound,gram_bound))
+    if(p){cross<-sqrt(outer(gram_bound,risk+risk_error));m[seq_len(p),p+seq_len(k)]<-cross;m[p+seq_len(k),seq_len(p)]<-t(cross)}
+    m[p+seq_len(k),p+seq_len(k)]<-diag(risk+risk_error,k);m
+  }
   assemble<-function(info) {
     h<-e<-matrix(0,dimension,dimension,dimnames=list(labels,labels));bound<-max(info$function_error)
     for(j in seq_along(pairs)) {
@@ -148,9 +155,9 @@
     # A period predictor moves by at most sqrt(||x||^2+1) times the coefficient
     # change; the logistic information changes by at most exp(|dt|), the
     # cloglog one by exp(max(1, q(e^T)-2)|dt|) with q(u)=u/(1-exp(-u)), |t|<=T.
-    curvature<-if(cloglog){u<-exp(predictor_band+1e-6);(1+1e-12)*max(1,u/(-expm1(-u))-2)} else 1
-    certificate<-.vert_ordinal_certificate(h,covariance,opt$evaluation$gradient,opt$evaluation$error[-1],e,
-      sqrt(row_bound^2+1)*curvature,Inf)
+    certificate<-if(cloglog).vert_cloglog_certificate(h,covariance,opt$evaluation$gradient,opt$evaluation$error[-1],e,
+      sqrt(row_bound^2+1)*max(rowSums(mass_matrix()))) else
+      .vert_ordinal_certificate(h,covariance,opt$evaluation$gradient,opt$evaluation$error[-1],e,sqrt(row_bound^2+1),Inf)
     # Bounds for the reported (contrast) coefficients: |t'd| <= ||t||_1 ||d||_2 and
     # |t'(C-C*)t| <= ||t||_1^2 ||C-C*||_inf.
     reported<-.vert_survival_reported(b,covariance,certificate,p,k,parsed$intercept)
@@ -190,6 +197,24 @@
     error.scope="Analytic link approximation, protected quantization and optimizer residual; local floating point is not fully certified",
     stage=attr(m,"stage"))
   class(fit)<-c("dsvert_survglm","dsvert_glm","glm","lm");fit
+}
+
+# The complementary log-log information u^2/expm1(u), u=exp(t), changes by at
+# most 0.63|dt| per person-period (its slope; 1 is used), so the information
+# matrix drifts by at most drift*||db|| with drift = sqrt(R^2+1) times the
+# largest row sum of sum w|x_a x_b|. A relative bound would grow like exp(T).
+# On the ball where that drift stays below half the certified curvature, the
+# score bounds the distance to the minimizer as in the ordinal certificate.
+.vert_cloglog_certificate <- function(h,inverse,gradient,gradient_error,information_error,drift) {
+  n<-nrow(h);eps<-.Machine$double.eps
+  residual<-max(rowSums(abs(diag(1,n)-h%*%inverse)))+n*eps/(1-n*eps)*max(rowSums(abs(h)%*%abs(inverse)))
+  norm<-if(residual<1)max(rowSums(abs(inverse)))/(1-residual) else Inf
+  error<-max(rowSums(information_error));lower<-1/norm-error
+  score<-sqrt(sum((abs(gradient)+gradient_error)^2));radius<-if(lower>0)2*score/lower else Inf
+  change<-drift*radius+error
+  ce<-if(is.finite(change)&&norm*change<1)norm^2*change/(1-norm*change)+norm*residual else Inf
+  se<-if(is.finite(ce))max(ce/(sqrt(diag(inverse))+sqrt(pmax(0,diag(inverse)-ce)))) else Inf
+  list(valid=isTRUE(radius<=1e-8&&drift*radius<=lower/2&&se<=1e-8),coef=radius,se=se,score=score,covariance=ce)
 }
 
 # glm's null deviance: the intercept (or nothing) plus any offset. Without an
