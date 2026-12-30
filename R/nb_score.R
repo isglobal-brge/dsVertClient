@@ -17,7 +17,7 @@
   three<-length(conns)==3L
   fraction<-if(three)56L else 52L;tolerance<-1e-14
   score_budget<-if(three)1e-6 else tolerance
-  row_bound<-0;evaluations<-0L;iterations<-0L;coefficient_goal<-if(three)2.5e-9 else 1e-11;last_inverse<-NULL
+  row_bound<-0;evaluations<-0L;iterations<-0L;coefficient_goal<-if(three)1e-8 else 1e-11;last_inverse<-NULL
   previous_error<-Inf;stagnant<-0L
   maxit<-if(is.null(control$maxit))100L else control$maxit
   start<-setNames(rep(0,p+1L),c(design,"log(theta)"))
@@ -96,10 +96,12 @@
     # For integer y, polygamma differences telescope; t^j |difference| is
     # bounded by (j-1)! y. Link derivatives are bounded by one.
     lipschitz<-32*(ysum+theta*exp(max(0,radius))*mass*(score0$radius+max(1,row_bound)*max(0,radius)+2))*max(1,row_bound)^3
-    valid<-is.finite(radius)&&radius>=0&&radius*max(1,theta)<=1e-8&&lipschitz*radius<lower/2
+    valid<-is.finite(radius)&&radius>=0&&lipschitz*radius<lower/2
     parameter_error<-.vert_nb_parameter_error(h,inverse,score0$gradient,score0$error[-1],information_error,lipschitz,radius)
     beta_radius<-min(radius,sqrt(sum(parameter_error[seq_len(p)]^2)))
     theta_radius<-min(radius,parameter_error[p+1L])
+    theta_error<-theta*expm1(theta_radius)
+    valid<-valid&&is.finite(beta_radius)&&beta_radius<=1e-8&&is.finite(theta_error)&&theta_error<=1e-8
     covariance<-.vert_inverse(expected);theta_info<-(htheta-score0$gradient[p+1])/theta^2
     se_theta<-1/sqrt(theta_info)
     # Bound covariance drift from the certified root ball and factor error.
@@ -121,7 +123,7 @@
     if(valid&&is.finite(se_error)&&se_error<=1e-8&&is.finite(theta_se_error)&&theta_se_error<=1e-8&&
        score0$error[1]+g*radius<=1e-8*max(1,abs(score0$value))&&
        deviance_error<=1e-8*max(1,abs(2*(score0$value-score0$saturated))))break
-    error_ratio<-max(radius*max(1,theta),se_error,theta_se_error)/1e-8
+    error_ratio<-max(beta_radius,theta_error,se_error,theta_se_error)/1e-8
     stagnant<-if(is.finite(previous_error)&&error_ratio>=.9*previous_error)stagnant+1L else 0L
     previous_error<-error_ratio
     if(stagnant>=2L)stop("The negative-binomial numerical certificate needs tighter local arithmetic",call.=FALSE)
@@ -160,7 +162,7 @@
     rank=p,df.residual=m$n-p,df.null=m$n-as.integer(intercept),nobs=m$n,dispersion=1,
     family=MASS::negative.binomial(theta),formula=stats::as.formula(formula),terms=terms,
     converged=TRUE,iter=iterations,score.evaluations=evaluations,traffic=traffic,profiles=profiles,
-    score.error=radius,se.error=se_error,theta.error=theta*expm1(theta_radius),theta.se.error=theta_se_error,
+    score.error=beta_radius,se.error=se_error,theta.error=theta_error,theta.se.error=theta_se_error,
     logLik.error=score0$error[1]+g*radius,deviance.error=deviance_error,
     error.scope="Analytic link approximation, protected quantization and optimizer residual; local floating point is not fully certified")
   fit<-lapply(fit,function(value)if(is.numeric(value)&&length(value)==1L&&!is.matrix(value))unname(value) else value)

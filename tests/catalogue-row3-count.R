@@ -28,7 +28,9 @@ if(mode=='fit') {
   original_pass<-ns$.vert_score_pass;pass_log<-list()
   testthat::local_mocked_bindings(.vert_score_pass=function(base,coefficients,kind,data,conns,fraction,approximation=NULL) {
     phase<<-kind;started<-proc.time()[3];bytes<-f$metrics$bytes;calls<-f$metrics$calls
-    saveRDS(list(coefficients=coefficients,kind=kind,theta=approximation$theta,cutpoints=approximation$cutpoints),file.path(root,'last-parameters.rds'))
+    point<-list(coefficients=coefficients,kind=kind,theta=approximation$theta,cutpoints=approximation$cutpoints)
+    saveRDS(point,file.path(root,'last-parameters.rds'))
+    saveRDS(point,file.path(root,sprintf('point-%03d.rds',length(pass_log)+1L)))
     z<-original_pass(base,coefficients,kind,data,conns,fraction,approximation)
     saveRDS(list(coefficients=coefficients,approximation=approximation,pass=z),file.path(root,paste0('last-',kind,'.rds')))
     pass_log[[length(pass_log)+1L]]<<-data.frame(kind=kind,seconds=proc.time()[3]-started,
@@ -60,7 +62,7 @@ if(mode=='fit') {
   X<-cbind(1,x);eta<-drop(X%*%beta);y<-as.numeric(d$y);P<-ncol(X)
   pack<-function(h)unlist(lapply(seq_len(nrow(h)),function(i)h[i,seq_len(i)]))
   result<-list();passes<-list()
-  for(kind in if(family=='nb')c('score','information') else c('constants','gradient','objective','information')) {
+  for(kind in if(mode=='gradient-sum')'gradient-sum' else if(family=='nb')c('score','information') else c('constants','gradient','objective','information')) {
     phase<-kind;start<-proc.time()[3];bytes<-f$metrics$bytes;calls<-f$metrics$calls
     args<-list(coefficients=as.list(beta));approx<-NULL
     if(kind!='constants') {
@@ -90,9 +92,10 @@ if(mode=='fit') {
       exact<-switch(kind,
         constants=c(tabulate(y,k+1L),drop(crossprod(X,as.numeric(y<=k))),rep(0,3)),
         gradient=unlist(lapply(seq_len(k),function(j)drop(crossprod(X,active[,j]*q[,j])))),
+        `gradient-sum`=c(drop(crossprod(x,rowSums(active*q))),colSums(active*q)),
         objective=colSums(active*(pmax(v,0)+log1p(exp(-abs(v))))),
         information=c(pack(crossprod(x,x*rowSums(active*q*(1-q)))),unlist(lapply(seq_len(k),function(j)drop(crossprod(X,active[,j]*q[,j]*(1-q[,j])))))))
-      mass<-switch(kind,constants=0,gradient=rep(colSums(abs(X)),k),objective=rep(n,k),
+      mass<-switch(kind,constants=0,gradient=rep(colSums(abs(X)),k),`gradient-sum`=c(2*colSums(abs(x)),rep(n,k)),objective=rep(n,k),
         information=c(2*pack(crossprod(abs(x))),rep(colSums(abs(X)),k)))
       bound<-z$error+mass*if(length(z$function_error))max(z$function_error) else 0
     }
