@@ -74,14 +74,6 @@ NULL
   args
 }
 
-.dsvert_add_policy <- function(x, method = NULL, precision = NULL) {
-  if (is.list(x)) {
-    if (!is.null(method)) x$method_frontdoor <- method
-    if (!is.null(precision)) x$precision_frontdoor <- precision
-  }
-  x
-}
-
 #' @rdname ds.vert.aliases
 #' @export
 #' @rdname ds.vert.aliases
@@ -144,21 +136,6 @@ ds.vert.cox <- function(formula, data = NULL,
   if (identical(match.arg(method), "discrete"))
     stop("Discrete-time survival is ds.vert.survglm(Surv(time, event) ~ terms, data, breaks = ...)", call. = FALSE)
   stop("This family requires the new dsVert computation core; alignment and saved row orders are available now", call. = FALSE)
-  method <- match.arg(method)
-  datasources <- .dsvert_datasources(datasources)
-  if (identical(method, "profile")) {
-    out <- ds.vertCox(formula = formula, data = data,
-                      datasources = datasources, ...)
-    route <- "ds.vertCoxProfileNonDisclosive"
-  } else {
-    out <- ds.vertCoxDiscreteNonDisclosive(
-      formula = formula, data = data, target = "discrete_logit",
-      datasources = datasources, ...)
-    route <- "ds.vertCoxDiscreteNonDisclosive"
-  }
-  out <- .dsvert_set_frontdoor(out, "ds.vert.cox", route,
-                               length(datasources))
-  .dsvert_add_policy(out, method = method)
 }
 
 #' @rdname ds.vert.aliases
@@ -185,11 +162,6 @@ ds.vert.nb <- function(formula, data = NULL, weights=NULL, subset=NULL,
 ds.vert.multinom <- function(formula, data = NULL,
                              datasources = NULL, ...) {
   stop("This family requires the new dsVert computation core; alignment and saved row orders are available now", call. = FALSE)
-  datasources <- .dsvert_datasources(datasources)
-  out <- ds.vertMultinom(formula = formula, data = data,
-                         datasources = datasources, ...)
-  .dsvert_set_frontdoor(out, "ds.vert.multinom",
-                        "ds.vertMultinomJointNewton", length(datasources))
 }
 
 #' @rdname ds.vert.aliases
@@ -212,14 +184,6 @@ ds.vert.glmm <- function(formula, data = NULL, cluster_col,
                          method = "pql",
                          datasources = NULL, ...) {
   stop("This family requires the new dsVert computation core; alignment and saved row orders are available now", call. = FALSE)
-  method <- match.arg(method, "pql")
-  datasources <- .dsvert_datasources(datasources)
-  out <- ds.vertGLMM(formula = formula, data = data,
-                     cluster_col = cluster_col,
-                     datasources = datasources, ...)
-  out <- .dsvert_set_frontdoor(out, "ds.vert.glmm", "ds.vertGLMM",
-                               length(datasources))
-  .dsvert_add_policy(out, method = method)
 }
 
 #' @rdname ds.vert.aliases
@@ -231,19 +195,6 @@ ds.vert.lasso_iter <- function(formula, data = NULL,
                                method = c("auto", "accurate", "fast"),
                                ...) {
   stop("This family requires the new dsVert computation core; alignment and saved row orders are available now", call. = FALSE)
-  method <- match.arg(method)
-  args <- c(list(formula = formula, data = data), list(...))
-  if (is.null(args$exact_non_gaussian)) {
-    args$exact_non_gaussian <- !identical(method, "fast")
-  }
-  route <- if (isTRUE(args$exact_non_gaussian)) {
-    "ds.vertLASSOIter(aggregate-score)"
-  } else {
-    "ds.vertLASSOIter(one-step-surrogate)"
-  }
-  out <- .dsvert_route_result(do.call(ds.vertLASSOIter, args),
-                              "ds.vert.lasso_iter", route)
-  .dsvert_add_policy(out, method = method)
 }
 
 #' @rdname ds.vert.aliases

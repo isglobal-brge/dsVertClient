@@ -44,26 +44,6 @@ test_that("LASSO sweeps alpha_grid", {
   expect_true(all(diff(x1_path) >= -1e-12))
 })
 
-# =============================================================================
-# ds.vertMultinom input validation
-# =============================================================================
-test_that("multinom requires >=2 non-reference classes", {
-  expect_error(
-    ds.vertMultinom(y ~ x1 + x2, data = "D", classes = c("A")),
-    "Need at least 2")
-})
-
-# =============================================================================
-# ds.vertNB class inheritance
-# =============================================================================
-test_that("ds.vertNB object inherits from ds.glm", {
-  fit <- mock_fit()
-  out <- c(unclass(fit), list(theta = 2.5, nb_correction = "placeholder"))
-  class(out) <- c("ds.vertNB", "ds.glm", "list")
-  expect_true(inherits(out, "ds.glm"))
-  expect_true(inherits(out, "ds.vertNB"))
-})
-
 test_that("lowercase ds.vert aliases are exported", {
   aliases <- c(
     "ds.vert.align", "ds.vert.desc", "ds.vert.cor", "ds.vert.pca",

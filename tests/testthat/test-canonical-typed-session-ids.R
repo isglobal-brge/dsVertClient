@@ -3,23 +3,6 @@
         collapse = "\n")
 }
 
-test_that("active typed model families use unprefixed canonical UUID sessions", {
-  files <- c(
-    multinomial = "ds.vertMultinomJointNewton.R",
-    ordinal = "ds.vertOrdinalJointNewton.R",
-    cox = "ds.vertCoxDiscreteNonDisclosive.R")
-  for (family in names(files)) {
-    source <- .canonical_session_source(files[[family]])
-    expect_match(
-      source, "session_id\\s*<-\\s*\\.dsvert_uuid4\\(\\)",
-      info = family)
-    expect_false(
-      grepl("session_id\\s*<-\\s*(?:paste0|sprintf)\\([^\\n]*uuid4",
-            source, perl = TRUE),
-      info = family)
-  }
-})
-
 test_that("all package-generated MPC sessions satisfy the relay grammar", {
   session_re <- paste0(
     "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-",

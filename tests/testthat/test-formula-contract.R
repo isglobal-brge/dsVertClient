@@ -30,10 +30,3 @@ test_that("unsupported formula designs fail before any server call", {
   expect_error(dsVertClient:::.dsvert_plain_formula(y ~ x | z),
                "Only additive")
 })
-
-test_that("ds.vertGLM rejects a misleading transformed formula eagerly", {
-  expect_error(
-    ds.vertGLM(y ~ log(x), data = "D", datasources = list()),
-    "Only additive pre-existing numeric columns"
-  )
-})

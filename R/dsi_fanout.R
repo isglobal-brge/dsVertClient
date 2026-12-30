@@ -32,7 +32,6 @@
     class = c("dsvert_phase_not_ready", "error", "condition"))
 }
 
-
 .dsvert_client_has_other_bracketed_typed_token <- function(message, token) {
   if (!is.character(message) || length(message) != 1L || is.na(message)) {
     return(FALSE)
@@ -68,16 +67,6 @@
       "[dsvert_resource_oversize:v1] A pinned server rejected a payload ",
       "that cannot fit its fixed public resource policy."),
     scope = "pinned server transport")
-}
-
-.dsvert_client_remote_contract_failure <- function(operation) {
-  structure(list(
-    message = paste0(
-      "A pinned server returned a terminal negative outcome during '",
-      operation, "'; no transport retry was attempted."),
-    call = NULL, code = "remote_contract_failure", retryable = FALSE,
-    operation = operation),
-    class = c("dsvert_remote_contract_failure", "error", "condition"))
 }
 
 #' Portable upper bound for one deparsed DSI expression (internal)
