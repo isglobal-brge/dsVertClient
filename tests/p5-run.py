@@ -18,17 +18,21 @@ command = sys.argv[3:]
 if sys.argv[2] != "--" or not command:
     raise SystemExit("expected OUTPUT_DIRECTORY -- command")
 allowed = sorted(os.sched_getaffinity(0))
-cpu = allowed[0]
+workers = int(os.environ.get("DSVERT_P5_WORKERS", "1"))
+if workers not in (1, 2) or workers > max(1, len(allowed) // 2):
+    raise SystemExit("workers exceed the existing half-container/two-worker cap")
+affinity = allowed[:workers]
 env = os.environ.copy()
 for name in ("GOMAXPROCS", "OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
     env[name] = "1"
+env["GOMAXPROCS"] = str(workers)
 limit_seconds, limit_rss = 895, 2_000_000_000
 before = resource.getrusage(resource.RUSAGE_CHILDREN)
 start = time.monotonic()
 peak = 0
 status = "completed"
 with (root / "run.log").open("w") as log:
-    process = subprocess.Popen(["taskset", "-c", str(cpu), *command], env=env,
+    process = subprocess.Popen(["taskset", "-c", ",".join(map(str, affinity)), *command], env=env,
                                stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
     while process.poll() is None:
         snapshots = {}
@@ -58,7 +62,7 @@ with (root / "run.log").open("w") as log:
 after = resource.getrusage(resource.RUSAGE_CHILDREN)
 if status == "completed" and process.returncode:
     status = "failed"
-result = dict(status=status, exit_code=process.returncode, command=command, cpu=cpu,
+result = dict(status=status, exit_code=process.returncode, command=command, affinity=affinity, workers=workers,
               wall_seconds=time.monotonic() - start,
               core_seconds=after.ru_utime + after.ru_stime - before.ru_utime - before.ru_stime,
               peak_rss_bytes=peak, rss_sampling_seconds=.1,
