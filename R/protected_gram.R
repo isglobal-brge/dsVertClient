@@ -234,18 +234,16 @@
                                     auxiliary=NULL,ipw=NULL,precise=FALSE,survival=NULL) {
   conns<-.dsvert_datasources(datasources)
   if(length(conns)<2L)stop("Use at least two owners",call.=FALSE)
-  # Three or more owners: Gaussian and Poisson models admit a private cohort
-  # (subsets, missing values, zero weights) jointly on the keyed chain. Other
-  # families keep the complete aligned cohort (draft-3 step 17) until their
-  # producers apply every owner's eligibility.
+  # Joint admission supplies every owner's eligibility to the chain and the
+  # three-owner separable-link graph, including both IPW model designs.
   multi<-length(conns)>2L
   if(multi) {
-    chainable<-mode=="gram"||(mode%in%c("score-base","score-gram")&&family=="poisson")||(mode%in%c("totals","score-base")&&family=="gaussian")||
+    chainable<-mode=="gram"||(mode%in%c("score-base","score-gram")&&family=="poisson")||(mode%in%c("totals","score-base","score-gram")&&family=="gaussian")||
       (length(conns)==3L&&mode=="score-gram"&&family%in%c("binomial","negative.binomial","ordinal","survival"))
     if(!chainable)stop("This iterative model needs the multi-owner separable-link producer",call.=FALSE)
     # Survival always admits its period counts jointly, whatever the cohort.
     joint<-if(identical(family,"survival"))TRUE else
-      joint&&family%in%c("gaussian","poisson")&&na.action%in%c("na.omit","na.exclude")&&is.null(ipw)&&is.null(auxiliary)&&is.null(survival)
+      joint&&na.action%in%c("na.omit","na.exclude")
   }
   if(!is.character(data)||length(data)!=1L)stop("Supply the aligned table name with data=",call.=FALSE)
   model<-paste0("model-",paste(format(openssl::rand_bytes(16)),collapse=""))
@@ -511,7 +509,7 @@
   row_information<-base$plan$family%in%c("binomial","negative.binomial","ordinal","survival")&&is.null(base$plan$ipw)&&length(conns)==2L&&isTRUE(kind%in%c("information","observed"))&&base$plan$n>=8192L&&
     length(coefficients)*(length(coefficients)+1)/2>=128L
   if(row_information&&!is.null(approximation))return(.vert_row_score_pass(base,coefficients,kind,data,conns,fraction,approximation))
-  if(length(conns)==3L&&!identical(base$plan$family,"poisson")&&(!identical(kind,"constants")||identical(base$plan$family,"ordinal")))
+  if(length(conns)==3L&&!identical(base$plan$family,"poisson")&&(!identical(kind,"constants")||identical(base$plan$family,"ordinal")||!is.null(base$plan$ipw)))
     return(.vert_row3_score_pass(base,coefficients,kind,data,conns,fraction,approximation))
   if(length(conns)>2L)return(.vert_chain_score_pass(base,coefficients,kind,data,conns,fraction))
   model<-paste0("pass-",paste(format(openssl::rand_bytes(16)),collapse=""))
