@@ -48,7 +48,11 @@ if(mode=='fit') {
   saveRDS(list(fit=fit,reference=ref),file.path(root,'fit.rds'));print(result)
   write.csv(result,file.path(root,'result.csv'),row.names=FALSE)
   stopifnot(all(errors<=1e-8),fit$score.error<=1e-8,fit$se.error<=1e-8)
-  if(family=='nb')stopifnot(fit$theta.error<=1e-8,fit$theta.se.error<=1e-8)
+  stopifnot(errors['coef']<=fit$score.error,errors['se']<=fit$se.error,
+    abs(fit$deviance-ref$deviance)<=fit$deviance.error)
+  if(family=='nb')stopifnot(fit$theta.error<=1e-8,fit$theta.se.error<=1e-8,
+    errors['theta']<=fit$theta.error,errors['theta_se']<=fit$theta.se.error)
+  else stopifnot(errors['cutpoints']<=fit$score.error)
 } else {
   base<-ns$.vert_protected_moments(formula,'D',f$conns,NULL,fraction=52L,
     family=if(family=='nb')'negative.binomial' else 'ordinal',mode='score-gram',retain=TRUE,na.action='na.omit')

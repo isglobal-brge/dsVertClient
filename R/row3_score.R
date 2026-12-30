@@ -18,7 +18,8 @@
   sites<-names(conns);A<-sites[1];B<-sites[2];C<-sites[3]
   groups<-prepared[[A]]$groups;branches<-prepared[[A]]$branches;combos<-prepared[[A]]$combos
   for(s in sites)if(!identical(prepared[[s]]$groups,groups)||!identical(prepared[[s]]$branches,branches)||
-      !identical(prepared[[s]]$combos,combos)||prepared[[s]]$inputs!=prepared[[A]]$inputs)
+      !identical(prepared[[s]]$combos,combos)||!identical(prepared[[s]]$duplicates,prepared[[A]]$duplicates)||
+      prepared[[s]]$inputs!=prepared[[A]]$inputs)
     stop("Owners received different protected-row graphs",call.=FALSE)
   known<-if(identical(kind,"score")) .vert_row3_nb_constant(base,coefficients,approximation,prepared) else NULL
   if(!is.null(known)) {
@@ -132,6 +133,12 @@
     value<-check(g$owner);indices<-unlist(g$outputs);q<-quantization(g,fraction)
     values[as.character(indices)]<-value*q$scale
     errors[as.character(indices)]<-q$error+32*.Machine$double.eps*abs(value*q$scale)
+  }
+  duplicates<-prepared[[A]]$duplicates
+  for(k in names(duplicates)) {
+    from<-as.character(duplicates[[k]])
+    if(!from%in%names(values)||k%in%names(values))stop("Invalid repeated protected total",call.=FALSE)
+    values[k]<-values[from];errors[k]<-errors[from]
   }
   fe<-.vert_row3_function_error(prepared,sites,names(approximation$series))
   profiles[[1]]$producer<-"protected-row-three"
