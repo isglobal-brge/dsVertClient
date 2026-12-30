@@ -12,6 +12,15 @@ eta<-.2+drop(x%*%c(.5,-.4,.3,0,.2,rep(0,p-5L)));d$bin<-rbinom(n,1,plogis(eta-.2)
 owners<-setNames(lapply(1:3,function(j)c('id',if(j==1L)'bin',paste0('x',seq.int(j,p,by=3L)))),c('A','B','C'))
 f<-step1_fixture(lapply(owners,function(v)d[sample.int(n),v]),root)
 started<-proc.time()[3]
+phase<-'setup';checkpoint<- -Inf
+f$metrics$observe<-function(...) {
+  now<-proc.time()[3]
+  if(now-checkpoint>=10) {
+    checkpoint<<-now
+    write.csv(data.frame(n=n,p=p,kind=kind,phase=phase,seconds=now-started,
+      bytes=f$metrics$bytes,calls=f$metrics$calls),file.path(root,'progress.csv'),row.names=FALSE)
+  }
+}
 invisible(ds.vert.align('D',id='id',datasources=f$conns))
 form<-reformulate(paste0('x',seq_len(p)),'bin');ref<-glm(form,binomial,d);beta<-coef(ref)
 ns<-asNamespace('dsVertClient')
@@ -21,7 +30,7 @@ radius<-vapply(bands,`[[`,numeric(1),'radius');print(radius)
 series<-ns$.vert_model_call(f$conns[1],'D',base$model,'series',list(coefficients=as.list(unname(beta)),kind=kind,radius=as.list(radius),tolerance=budget))[[1]]$series
 approx<-list(radius=as.list(radius),tolerance=budget,series=series)
 for(name in c('bytes','calls','request_bytes','reply_bytes'))f$metrics[[name]]<-0
-t0<-proc.time()[3]
+t0<-proc.time()[3];phase<-'pass';checkpoint<- -Inf
 z<-ns$.vert_row3_score_pass(base,unname(beta),kind,'D',f$conns,fraction,approx)
 elapsed<-proc.time()[3]-t0
 X<-model.matrix(ref);e<-drop(X%*%beta);mu<-plogis(e)
