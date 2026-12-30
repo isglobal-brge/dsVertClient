@@ -84,10 +84,14 @@
   }
   h <- p*(p+1)/2
   out <- lapply(c(100L, 1000L, 10000L), function(e) base(paste0("cox-breslow-E", e),
-    list(score_entries = e*(p+1)*passes, final_second_moment_entries = e*h,
-         reciprocals = e*passes, final_logs = e), list(events = e, free_first_pass = FALSE)))
+    if (e <= n) list(score_entries = e*(p+1)*passes, final_second_moment_entries = e*h,
+         reciprocals = e*passes, final_logs = e) else list(),
+    list(events = e, free_first_pass = FALSE, feasible_shape = e <= n),
+    if (e > n) "requested event count exceeds rows; supply a feasible public shape" else character()))
   out[[length(out)+1L]] <- base("cox-efron-D30000",
-    list(reciprocals = 30000*passes), list(deaths = 30000L), "event/tie shape and final death moments")
+    if (n >= 30000L) list(reciprocals = 30000*passes) else list(),
+    list(deaths = 30000L, feasible_shape = n >= 30000L),
+    c("event/tie shape and final death moments", if (n < 30000L) "requested death count exceeds rows; supply a feasible public shape"))
   out[[length(out)+1L]] <- base("cox-exact", extra = "actual risk-set/tie recurrence sizes and derivatives")
   for (size in c(5L, 100L)) {
     clusters <- ceiling(n/size)
