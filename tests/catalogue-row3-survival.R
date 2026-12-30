@@ -20,7 +20,7 @@ b<-c(slopes,alpha);p<-3L;size<-p+1L
 base<-ns$.vert_protected_moments(event~x1+x2+x3+offset(o),'D',f$conns,NULL,fraction=48L,family='survival',weights='w',
   mode='score-gram',retain=TRUE,na.action='na.omit',survival=list(time='time',breaks=breaks))
 stopifnot(identical(as.integer(base$plan$periods),k))
-row_bound<-0;tolerance<-1e-11;fraction<-48L
+row_bound<-0;tolerance<-1e-11/k;fraction<-48L
 run<-function(b,kind) {
   coefficients<-c(0,b[seq_len(p)]);alpha<-b[p+seq_len(k)];approximation<-NULL
   if(kind!='constants') {
@@ -28,7 +28,7 @@ run<-function(b,kind) {
     bands<-ns$.vert_model_call(f$conns,'D',base$model,'bands',args)
     row_bound<<-sqrt(sum(vapply(bands,function(x)x$design_radius^2,numeric(1))))
     radius<-rep(list(lapply(bands,function(x)max(unlist(x$radius)))),k)
-    tol<-if(kind=='information')tolerance/4 else tolerance
+    tol<-tolerance
     series<-ns$.vert_model_call(f$conns[1],'D',base$model,'series',c(args,list(kind=kind,radius=radius,tolerance=tol)))[[1]]$series
     approximation<-list(periods=as.list(unname(alpha)),radius=radius,tolerance=tol,series=series)
   }

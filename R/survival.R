@@ -42,7 +42,9 @@
   gram<-m$scatter[predictors,predictors,drop=FALSE]+m$mass*outer(m$center[predictors],m$center[predictors])
   gram_bound<-diag(gram)
   if(!is.null(attr(m,"raw.error")))gram_bound<-gram_bound+diag(attr(m,"raw.error")$second[predictors,predictors,drop=FALSE])
-  traffic<-attr(m,"traffic");profiles<-list(attr(m,"profiles"));tolerance<-if(three)1e-11 else 1e-14
+  # Three owners: the score's series error sums over a person's k periods and
+  # sets the coefficient radius, so the series start k times tighter.
+  traffic<-attr(m,"traffic");profiles<-list(attr(m,"profiles"));tolerance<-if(three)1e-11/k else 1e-14
   evaluations<-iterations<-information_passes<-0L;row_bound<-0;coefficient_goal<-1e-11;last_inverse<-NULL
   # Lipschitz constants of each link function in t, for the local predictor error.
   lipschitz<-if(cloglog)c(cmean=.5,cinformation=1,csoftplus=1) else c(mean=.25,information=.25,softplus=1)
@@ -57,9 +59,6 @@
       # factor in score passes; it covers each period's shifted predictor.
       common<-lapply(bands,function(x)max(unlist(x$radius)))
       radius<-rep(list(common),k)
-      # Three owners: the information error drives the standard-error bound,
-      # so its series is four times tighter than the score's.
-      tolerance<-if(three&&kind=="information")tolerance/4 else tolerance
       args<-c(args,list(kind=kind,radius=radius,tolerance=tolerance))
       series<-.vert_model_call(conns[1],data,base$model,"series",args)[[1]]$series
       approximation<-list(periods=as.list(unname(alpha)),radius=radius,tolerance=tolerance,series=series)
