@@ -244,7 +244,7 @@ local({
   }
   result <- list(primitive=primitive,backend=backend,owners=owners,batch=batch,
     relay_profile=relay_profile,
-    field_profile=Sys.getenv("DSVERT_P5_FIELD","literal"), working_memory_bytes=unname(owner_memory[1]),
+    field_profile=replies[[1]]$FieldProfile, working_memory_bytes=unname(owner_memory[1]),
     bit_backend=replies[[1]]$BitBackend,
     verification="exact integer identities and rational reciprocal tolerance",
     scope="strict-DSLite-test-workers",mode="inclusive",status="completed",field_bits=field_bits,fraction=if(primitive=="product")0 else fraction,
