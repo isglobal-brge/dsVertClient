@@ -450,13 +450,26 @@ print.dsvert_ipw <- function(x,...) {
   out<-list(meat=meat,error=error,squares=squares,row_bound=row_bound,traffic=traffic,predictor_error=predictor_error)
   if(stack) {
     z<-pass("stack");q<-length(ipw$coefficients);powers<-if(is.null(weights))1L else 1:2
-    if(length(z$value)!=length(powers)*(p*q+p+q))stop("Unexpected stacked layout",call.=FALSE)
-    fm<-z$function_error[["mean"]]+.25*predictor_error;at<-0L;out$D<-list()
+    np2<-p*(p+1)/2;nq2<-q*(q+1)/2
+    if(length(z$value)!=length(powers)*(p*q+p+q+q*np2+p*nq2))stop("Unexpected stacked layout",call.=FALSE)
+    fm<-z$function_error[["mean"]]+.25*predictor_error;fi<-z$function_error[["information"]]+.25*predictor_error
+    at<-0L;out$D<-list();take<-function(k){i<-at+seq_len(k);at<<-at+k;list(value=z$value[i],error=z$error[i])}
     for(k in powers) {
-      D<-matrix(z$value[at+seq_len(p*q)],p,q);De<-matrix(z$error[at+seq_len(p*q)],p,q);at<-at+p*q
-      sx<-z$value[at+seq_len(p)]+z$error[at+seq_len(p)];at<-at+p
-      sz<-z$value[at+seq_len(q)]+z$error[at+seq_len(q)];at<-at+q
-      out$D[[k]]<-list(value=D,quantization=De,mass=sqrt(outer(sx,sz)),mean_error=fm)
+      d<-take(p*q);sx<-take(p);sz<-take(q);tt<-take(q*np2);ww<-take(p*nq2)
+      # ||T[a,b,.]|| and ||W[a,b,.]|| with each entry's own error added.
+      tn<-wn<-matrix(0,p,q);index<-0L
+      for(b in seq_len(q)) {
+        Tb<-Te<-matrix(0,p,p)
+        for(a in seq_len(p))for(c in seq_len(a)){index<-index+1L;Tb[a,c]<-Tb[c,a]<-tt$value[index];Te[a,c]<-Te[c,a]<-tt$error[index]}
+        tn[,b]<-sqrt(rowSums((abs(Tb)+Te)^2))
+      }
+      index<-0L;Wv<-We<-array(0,c(p,q,q))
+      for(b in seq_len(q))for(c in seq_len(b))for(a in seq_len(p)){index<-index+1L
+        Wv[a,b,c]<-Wv[a,c,b]<-ww$value[index];We[a,b,c]<-We[a,c,b]<-ww$error[index]}
+      for(a in seq_len(p))for(b in seq_len(q))wn[a,b]<-sqrt(sum((abs(Wv[a,b,])+We[a,b,])^2))
+      mass<-sqrt(outer(sx$value+sx$error,sz$value+sz$error))
+      out$D[[k]]<-list(value=matrix(d$value,p,q),quantization=matrix(d$error,p,q),mass=mass,mean_error=fm,
+        information_error=fi,outcome_slope=tn,propensity_slope=wn)
     }
     if(length(powers)==1L)out$D[[2]]<-out$D[[1]]
   }
@@ -491,14 +504,28 @@ print.dsvert_ipw <- function(x,...) {
 .vert_ipw_stacked <- function(fit,ps,outcome_passes,propensity_passes,goal=1e-8) {
   two<-function(x)norm(as.matrix(x),"2");eps<-.Machine$double.eps
   fail<-function(V)list(covariance=V,se=sqrt(pmax(diag(V),0)),se.error=Inf,valid=FALSE)
-  term<-function(mats,errors)list(value=Reduce(`%*%`,mats),
-    error=prod(vapply(mats,two,numeric(1))+errors)-prod(vapply(mats,two,numeric(1))))
+  # A product moves, to first order, by each factor's error times the norms of
+  # the products to its left and right; higher orders keep the crude bound.
+  term<-function(mats,errors) {
+    n<-vapply(mats,two,numeric(1));k<-length(mats)
+    left<-function(i)if(i<=1L)1 else two(Reduce(`%*%`,mats[seq_len(i-1L)]))
+    right<-function(i)if(i>=k)1 else two(Reduce(`%*%`,mats[seq.int(i+1L,k)]))
+    first<-sum(vapply(seq_len(k),function(i)errors[i]*left(i)*right(i),numeric(1)))
+    rest<-prod(n+errors)-prod(n)-sum(vapply(seq_len(k),function(i)errors[i]*prod(n[-i]),numeric(1)))
+    list(value=Reduce(`%*%`,mats),error=first+max(0,rest))
+  }
   e<-fit$weight.error;Bo<-fit$covariance;so<-fit$covariance.same;P<-ps$covariance;sp<-ps$covariance.same
   Mo<-outcome_passes$meat;Mp<-propensity_passes$meat;p<-nrow(Bo)
-  if(any(!is.finite(c(e,so,sp,fit$score.error,ps$score.error)))||e>=1)return(fail(Bo%*%Mo%*%Bo))
+  local<-fit$ipw.local;Rz<-fit$ipw.design.radius
+  if(any(!is.finite(c(e,so,sp,fit$score.error,ps$score.error,local,Rz)))||length(local)!=1L||e>=1)return(fail(Bo%*%Mo%*%Bo))
+  r<-fit$score.error;ra<-ps$score.error;R<-outcome_passes$row_bound;tau<-log1p(e)
   D<-lapply(outcome_passes$D,function(d) {
-    # Series, coefficient radius (mu moves by at most R r/4) and exact weights' factors.
-    entry<-d$quantization+(d$mean_error+outcome_passes$row_bound*fit$score.error/4+e)*(1+e)*d$mass
+    # First order in the coefficients through the derivative tensors T and W
+    # (signed sums), the second order through row bounds (|mu''| <= 0.0962,
+    # |exp(x) - 1 - x| <= x^2 e^|x|/2), the owners' local predictor error and
+    # the link series.
+    entry<-d$quantization+d$mean_error*d$mass+r*(d$outcome_slope+d$information_error*R*d$mass)+
+      .0481*r^2*R^2*d$mass+ra*(d$propensity_slope+d$mean_error*Rz*d$mass)+(local+tau^2*exp(tau)/2+e*R*r/4)*d$mass
     list(value=d$value,error=sqrt(sum(entry^2)))
   })
   # Propensity pieces: inverse information and meat move by e^+-t_ps and e^+-2t_ps.

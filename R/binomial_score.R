@@ -235,6 +235,9 @@
   if(precise)fit$response.share<-.vert_response_share(m,response)
   if(!is.null(ipw)) {
     fit$revisions<-lapply(base$prepared,`[[`,"revision");fit$weight.error<-weight_error
+    # Parts of the weight error: the propensity design's row bound and the
+    # owners' local predictor error, for bounds that follow the coefficients.
+    fit$ipw.design.radius<-attr(m,"ipw.design.radius");fit$ipw.local<-attr(m,"ipw.error")
     fit$aic<-NA_real_
     fit$aic.reason<-"R rounds non-integer binomial weights in its AIC; that rounding of protected weights is not computed"
   }

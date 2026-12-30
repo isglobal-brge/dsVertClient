@@ -95,13 +95,17 @@ test_that("stacked IPW standard errors match the plain-R M-estimation sandwich w
     expect_equal(unname(numeric),unname(crossprod(X*(u*dv*(y-mu)),Z)),tolerance=1e-6)
     reference<-stacked_reference(t,y,u,ps,ref)
     small<-function(x)0*x+1e-13
+    slope<-function(k,weights,second){out<-matrix(0,ncol(X),ncol(Z))
+      for(a in seq_len(ncol(X)))for(b in seq_len(ncol(Z)))out[a,b]<-sqrt(sum(colSums(second*(u^k*weights*X[,a]*Z[,b]))^2));out}
     outcome<-list(meat=crossprod(X*(w*(y-mu))),squares=colSums(w^2*X^2),row_bound=sqrt(max(rowSums(X^2))),
       D=lapply(1:2,function(k)list(value=crossprod(X*(u^k*dv*(y-mu)),Z),quantization=matrix(1e-13,ncol(X),ncol(Z)),
-        mass=sqrt(outer(colSums(u^k*abs(dv)*X^2),colSums(u^k*abs(dv)*Z^2))),mean_error=1e-14)))
+        mass=sqrt(outer(colSums(u^k*abs(dv)*X^2),colSums(u^k*abs(dv)*Z^2))),mean_error=1e-14,information_error=1e-14,
+        outcome_slope=slope(k,dv*mu*(1-mu),X),propensity_slope=slope(k,abs(dv)*(y-mu),Z))))
     outcome$error<-small(outcome$meat)
     propensity<-list(meat=crossprod(Z*(u*(t-e))),squares=colSums(u^2*Z^2),row_bound=sqrt(max(rowSums(Z^2))))
     propensity$error<-small(propensity$meat)
-    fit<-list(covariance=solve(crossprod(X*(w*mu*(1-mu)),X)),covariance.same=1e-13,score.error=1e-13,weight.error=1e-13)
+    fit<-list(covariance=solve(crossprod(X*(w*mu*(1-mu)),X)),covariance.same=1e-13,score.error=1e-13,weight.error=1e-13,
+      ipw.local=1e-15,ipw.design.radius=sqrt(max(rowSums(Z^2))))
     psfit<-list(covariance=solve(crossprod(Z*(u*e*(1-e)),Z)),covariance.same=1e-13,score.error=1e-13)
     z<-.vert_ipw_stacked(fit,psfit,outcome,propensity)
     expect_equal(unname(z$covariance),unname(reference),tolerance=1e-10)
