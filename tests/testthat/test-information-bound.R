@@ -38,3 +38,33 @@ test_that("a spectral information bound covers diagonal covariance changes", {
   expect_true(z$valid)
   expect_gte(z$se,max(abs(sqrt(diag(inverse))-sqrt(diag(solve(truth))))))
 })
+
+test_that("coefficient balls propagate each variance in Loewner order", {
+  set.seed(732);n<-200L
+  x<-cbind(1,matrix(rnorm(n*4),n,4));x[,3]<-.8*x[,2]+.2*x[,3]
+  b<-c(.1,.2,-.1,.15,-.2);truth<-plogis(drop(x%*%b))
+  data<-cbind(y=truth,x[,-1]);colnames(data)<-c("y",paste0("x",1:4))
+  m<-list(n=n,mass=n,center=colMeans(data),scatter=crossprod(scale(data,scale=FALSE)))
+  attr(m,"quantization")<-0;attr(m,"weight_min")<-1
+  for(shift in c(0,1e-12,1e-11))for(weight_error in c(0,1e-13)) {
+    mu<-plogis(drop(x%*%(b+shift)))
+    h<-crossprod(x*sqrt(mu*(1-mu)));inverse<-solve(h)
+    gradient<-drop(crossprod(x,mu-truth))
+    z<-.vert_glm_certificate(m,h,inverse,gradient,rep(1e-14,5),rep(1e-13,15),
+      "y",paste0("x",1:4),TRUE,max(sqrt(rowSums(x*x))),weight_error=weight_error,
+      residual_mass=sum(sqrt(rowSums(x*x))))
+    target<-crossprod(x*sqrt(truth*(1-truth)/(1+weight_error)))
+    expect_gte(z$se,max(abs(sqrt(diag(inverse))-sqrt(diag(solve(target))))))
+    expect_gte(z$coef,sqrt(5)*shift)
+  }
+})
+
+test_that("the information proposal reserves an SE budget", {
+  for(s in c(.01,1,100)) {
+    inverse<-s*matrix(c(2,.2,.2,1),2)
+    budget<-.vert_information_budget(inverse)
+    norm<-max(rowSums(abs(inverse)));delta<-norm^2*budget/(1-norm*budget)
+    bound<-delta/(sqrt(min(diag(inverse)))+sqrt(min(diag(inverse))-delta))
+    expect_gt(budget,0);expect_lt(bound,1e-8/8)
+  }
+})

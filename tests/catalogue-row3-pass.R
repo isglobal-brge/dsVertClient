@@ -41,6 +41,7 @@ mass<-if(kind=='information') {
 bound<-z$error+mass
 pr<-z$profiles[[length(z$profiles)]]
 result<-data.frame(n=n,p=p,kind=kind,fraction=fraction,setup_seconds=t0-started,seconds=elapsed,
+  preparation_seconds=z$preparation_seconds,
   bytes=f$metrics$bytes,calls=f$metrics$calls,ring=pr$n,lanes=length(pr$t),
   maximum_error=max(abs(z$value-exact)),maximum_bound=max(bound),within_bound=all(abs(z$value-exact)<=bound))
 write.csv(result,file.path(root,'result.csv'),row.names=FALSE)

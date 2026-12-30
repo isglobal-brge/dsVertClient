@@ -5,16 +5,39 @@ P<-if(length(args)>3L)as.integer(args[4]) else 5L
 dir.create(root,recursive=TRUE,showWarnings=FALSE);root<-normalizePath(root,mustWork=TRUE)
 source('tests/step1-fixture.R')
 set.seed(20261300+n)
-p<-5L;x<-matrix(rnorm(n*p),n,p)%*%chol(.5^abs(outer(seq_len(p),seq_len(p),'-')))
+p<-max(5L,P);x<-matrix(rnorm(n*p),n,p)%*%chol(.5^abs(outer(seq_len(p),seq_len(p),'-')))
 colnames(x)<-paste0('x',seq_len(p));d<-data.frame(id=seq_len(n),x)
 d$g<-factor(sample(rep(1:8,length.out=n)));d$o<-rnorm(n,sd=.1);d$w<-sample(1:2,n,replace=TRUE)
-x[,-seq_len(P)]<-0;eta<-.2+drop(x%*%c(.5,-.4,.3,0,.2))
+x[,-seq_len(P)]<-0;eta<-.2+drop(x%*%c(.5,-.4,.3,0,.2,rep(0,p-5L)))
 d$y<-eta+rnorm(8,sd=.6)[d$g]+rnorm(n);d$count<-rpois(n,exp(eta-.3+d$o));d$bin<-rbinom(n,1,plogis(eta-.2))
-owners<-list(A=c('id','y','count','bin','x1',if(P>=4)'x4','g'),B=c('id','x2',if(P>=5)'x5','o','w'),C=c('id','x3'))
+owners<-list(A=c('id','y','count','bin',paste0('x',seq.int(1L,P,by=3L)),'g'),
+  B=c('id',if(P>=2L)paste0('x',seq.int(2L,P,by=3L)),'o','w'),
+  C=c('id',if(P>=3L)paste0('x',seq.int(3L,P,by=3L))))
 f<-step1_fixture(lapply(owners,function(v)d[sample.int(n),v]),root)
 invisible(ds.vert.align('D',id='id',datasources=f$conns))
 for(name in c('bytes','calls','request_bytes','reply_bytes'))f$metrics[[name]]<-0
 tight<-glm.control(epsilon=1e-15,maxit=200);rhs<-paste0('x',seq_len(P));errors<-c();start<-proc.time()[3]
+checkpoint<- -Inf
+f$metrics$observe<-function(...) {
+  now<-proc.time()[3]
+  if(now-checkpoint>=10) {
+    checkpoint<<-now
+    write.csv(data.frame(seconds=now-start,bytes=f$metrics$bytes,calls=f$metrics$calls),
+      file.path(root,'progress.csv'),row.names=FALSE)
+  }
+}
+if(family=='binomial') {
+  original_pass<-getFromNamespace('.vert_score_pass','dsVertClient');passes<-list()
+  testthat::local_mocked_bindings(.vert_score_pass=function(...) {
+    args<-list(...);t0<-proc.time()[3];bytes<-f$metrics$bytes;calls<-f$metrics$calls
+    z<-original_pass(...);pr<-z$profiles[[length(z$profiles)]]
+    passes[[length(passes)+1L]]<<-data.frame(kind=if(is.null(args$kind))args[[3]] else args$kind,
+      seconds=proc.time()[3]-t0,bytes=f$metrics$bytes-bytes,calls=f$metrics$calls-calls,
+      preparation_seconds=if(is.null(z$preparation_seconds))NA_real_ else z$preparation_seconds,
+      ring=pr$n,lanes=length(pr$t),fraction=pr$fraction)
+    write.csv(do.call(rbind,passes),file.path(root,'passes.csv'),row.names=FALSE);z
+  },.package='dsVertClient',.env=globalenv())
+}
 exact_se<-function(g){x<-model.matrix(g);mu<-fitted(g);v<-switch(g$family$family,binomial=mu*(1-mu),poisson=mu,gaussian=NULL)
   if(is.null(v))return(sqrt(diag(vcov(g))));sqrt(diag(solve(crossprod(x*sqrt(g$prior.weights*v)))))}
 compare_glm<-function(fit,ref,tag) {
@@ -32,6 +55,15 @@ if(family%in%c('gaussian','poisson','binomial')) {
     dsVertClient:::.vert_binomial(form,'D',NULL,NULL,NULL,list(),f$conns,'na.omit',model_options=list(start=coef(ref)+1e-6)) else
     ds.vert.glm(form,'D',family=family,weights=if(family!='binomial')'w',datasources=f$conns)
   compare_glm(fit,ref,family)
+  if(family=='binomial') {
+    stopifnot(fit$score.error<=1e-8,fit$se.error<=1e-8,fit$deviance.error<=1e-8*max(1,abs(fit$deviance)))
+    stopifnot(errors['binomial_coef']<=fit$score.error,errors['binomial_se']<=fit$se.error,
+      abs(fit$deviance-deviance(ref))<=fit$deviance.error)
+    if(n==200L&&P==5L&&!nzchar(Sys.getenv('DSVERT_START_NEAR')))stopifnot(fit$information.passes==1L)
+    saveRDS(fit,file.path(root,'fit.rds'))
+    print(c(coefficient_bound=fit$score.error,se_bound=fit$se.error,deviance_bound=fit$deviance.error,
+      score_evaluations=fit$score.evaluations,information_passes=fit$information.passes))
+  }
 }
 if(family=='inference') {
   for(fam in c('gaussian','poisson')) {
