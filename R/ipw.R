@@ -182,11 +182,15 @@
 #' @param subset,na.action Row selection and missing-value action for both models.
 #' @param control Optimizer settings passed to the outcome model.
 #' @param datasources DataSHIELD connections.
+#' @param stacked Standard errors that also account for the propensity fit, from
+#'   the stacked estimating equations of both models (M-estimation sandwich;
+#'   binary outcome, unstabilized ATE); \code{vcov(fit, type = "stacked")}.
 #' @return An object of class \code{dsvert_ipw} with the \code{propensity} and
 #'   \code{outcome} fits.
 #' @export
 ds.vert.ipw <- function(outcome,treatment,data=NULL,family=stats::gaussian(),estimand="ATE",
-                        stabilize=FALSE,weights=NULL,robust=FALSE,subset=NULL,na.action=NULL,control=list(),datasources=NULL) {
+                        stabilize=FALSE,weights=NULL,robust=FALSE,subset=NULL,na.action=NULL,control=list(),datasources=NULL,
+                        stacked=FALSE) {
   conns<-.dsvert_datasources(datasources);na.action<-.vert_na_action(na.action)
   if(length(conns)!=2L)stop("IPW currently needs two owners",call.=FALSE)
   if(is.character(family))family<-get(family,asNamespace("stats"))()
@@ -199,6 +203,9 @@ ds.vert.ipw <- function(outcome,treatment,data=NULL,family=stats::gaussian(),est
     stop("Name one weight variable with weights=",call.=FALSE)
   if(!is.logical(stabilize)||length(stabilize)!=1L||is.na(stabilize))stop("stabilize must be TRUE or FALSE",call.=FALSE)
   if(!is.logical(robust)||length(robust)!=1L||is.na(robust))stop("robust must be TRUE or FALSE",call.=FALSE)
+  if(!is.logical(stacked)||length(stacked)!=1L||is.na(stacked))stop("stacked must be TRUE or FALSE",call.=FALSE)
+  if(stacked&&(kind!="binomial logit"||estimand!="ATE"||stabilize))
+    stop("Stacked standard errors are available for unstabilized ATE weights of a binary outcome",call.=FALSE)
   if(stabilize&&estimand!="ATE")stop("Stabilized weights are defined here for the ATE",call.=FALSE)
   outcome<-stats::as.formula(outcome);treatment<-stats::as.formula(treatment)
   if(attr(stats::terms(treatment),"response")!=1L)stop("The treatment formula needs the treatment as response",call.=FALSE)
@@ -230,10 +237,25 @@ ds.vert.ipw <- function(outcome,treatment,data=NULL,family=stats::gaussian(),est
     message("Refitting the propensity model with a tighter certificate for the outcome weights.")
   }
   if(!identical(fit$revisions,ps$revisions))stop("Model data changed between the propensity and outcome fits; restart the analysis",call.=FALSE)
+  passes<-if(kind=="binomial logit"&&(robust||stacked)) {
+    message("Computing the protected meat",if(stacked)" and stacked derivatives"," of the weighted outcome.")
+    .vert_logistic_passes(fit,outcome,data,weights,subset,na.action,conns,ipw,stack=stacked)
+  }
+  if(stacked) {
+    message("Computing the propensity meat for stacked standard errors.")
+    pp<-.vert_logistic_passes(ps,treatment,data,weights,subset,na.action,conns,NULL,auxiliary=outcome)
+    st<-.vert_ipw_stacked(fit,ps,passes,pp)
+    if(!st$valid)stop("The stacked standard errors could not be certified within 1e-8",call.=FALSE)
+    fit$stacked.covariance<-st$covariance;fit$stacked.se<-st$se;fit$stacked.se.error<-st$se.error
+    fit$traffic<-Map(`+`,fit$traffic,passes$traffic[names(fit$traffic)])
+    fit$traffic<-Map(`+`,fit$traffic,pp$traffic[names(fit$traffic)])
+    fit$stacked.scope<-"Stacked M-estimation sandwich of the propensity and weighted outcome scores; quantization, link approximation, coefficient and weight errors bounded"
+  }
   if(robust) {
     message("Computing the robust (sandwich) covariance of the weighted outcome.")
-    r<-if(kind=="binomial logit").vert_ipw_binomial_meat(fit,outcome,data,weights,subset,na.action,conns,ipw) else
+    r<-if(kind=="binomial logit").vert_ipw_binomial_meat(fit,outcome,data,weights,subset,na.action,conns,ipw,passes=passes) else
       .vert_ipw_meat(fit,ps,ipw,outcome,treatment,data,weights,subset,na.action,conns,kind)
+    if(kind=="binomial logit"&&stacked)r$traffic<-lapply(r$traffic,function(x)0)
     if(kind=="binomial logit"&&!isTRUE(r$valid))
       stop("The robust standard errors could not be certified within 1e-8",call.=FALSE)
     fit$robust.covariance<-r$covariance;fit$robust.se<-r$se;fit$robust.meat<-r$meat;fit$robust.se.error<-r$se.error
@@ -250,10 +272,11 @@ ds.vert.ipw <- function(outcome,treatment,data=NULL,family=stats::gaussian(),est
 }
 
 coef.dsvert_ipw <- function(object,...)object$outcome$coefficients
-vcov.dsvert_ipw <- function(object,type=c("model","robust"),...) {
+vcov.dsvert_ipw <- function(object,type=c("model","robust","stacked"),...) {
   type<-match.arg(type)
   if(type=="robust"&&is.null(object$outcome$robust.covariance))stop("Fit with robust = TRUE for the sandwich covariance",call.=FALSE)
-  if(type=="robust")object$outcome$robust.covariance else object$outcome$covariance
+  if(type=="stacked"&&is.null(object$outcome$stacked.covariance))stop("Fit with stacked = TRUE for the stacked covariance",call.=FALSE)
+  switch(type,robust=object$outcome$robust.covariance,stacked=object$outcome$stacked.covariance,object$outcome$covariance)
 }
 nobs.dsvert_ipw <- function(object,...)object$outcome$nobs
 summary.dsvert_ipw <- function(object,...)summary(object$outcome,...)
@@ -385,32 +408,98 @@ print.dsvert_ipw <- function(x,...) {
   list(covariance=V,error=dV,se=se)
 }
 
-.vert_ipw_binomial_meat <- function(fit,outcome,data,weights,subset,na.action,conns,ipw,goal=1e-8) {
-  base<-.vert_protected_moments(outcome,data,conns,subset,fit$fraction,family="binomial",weights=weights,
-    mode="score-gram",retain=TRUE,na.action=na.action,ipw=ipw,precise=TRUE)
+# Protected passes of a precise logistic model at its coefficients: the meat
+# with its entrywise error (quantization, link approximation, the owners'
+# predictor error) and weighted squares, and optionally the stacked
+# cross derivatives of an ATE-weighted outcome.
+.vert_logistic_passes <- function(fit,formula,data,weights,subset,na.action,conns,ipw=NULL,auxiliary=NULL,stack=FALSE) {
+  base<-.vert_protected_moments(formula,data,conns,subset,fit$fraction,family="binomial",weights=weights,
+    mode="score-gram",retain=TRUE,na.action=na.action,ipw=ipw,precise=TRUE,auxiliary=auxiliary)
   on.exit(try(.vert_model_call(conns,data,base$model,"close"),silent=TRUE),add=TRUE)
   on.exit(try(.vert_request(conns,call("vertCloseDS",session=base$plan$session)),silent=TRUE),add=TRUE)
   if(!identical(lapply(base$prepared,`[[`,"revision"),fit$revisions))stop("Model data changed during the robust pass; restart the analysis",call.=FALSE)
-  beta<-unname(fit$coefficients);p<-length(beta)
+  beta<-unname(fit$coefficients);p<-length(beta);names<-names(fit$coefficients);traffic<-NULL
   bands<-.vert_model_call(conns,data,base$model,"bands",list(coefficients=as.list(beta)))
   radius<-vapply(bands,`[[`,numeric(1),"radius");predictor_error<-sum(vapply(bands,`[[`,numeric(1),"predictor_error"))
   row_bound<-max(fit$row.bound,sqrt(sum(vapply(bands,`[[`,numeric(1),"design_radius")^2)))
   tolerance<-1e-14
-  series<-.vert_model_call(conns[1],data,base$model,"series",list(coefficients=as.list(beta),kind="meat",
-    radius=as.list(radius),tolerance=tolerance))[[1]]$series
-  z<-.vert_score_pass(base,beta,"meat",data,conns,fit$fraction,list(radius=as.list(radius),tolerance=tolerance,series=series))
+  pass<-function(kind) {
+    series<-.vert_model_call(conns[1],data,base$model,"series",list(coefficients=as.list(beta),kind=kind,
+      radius=as.list(radius),tolerance=tolerance))[[1]]$series
+    z<-.vert_score_pass(base,beta,kind,data,conns,fit$fraction,list(radius=as.list(radius),tolerance=tolerance,series=series))
+    traffic<<-if(is.null(traffic))z$traffic else Map(`+`,traffic,z$traffic[names(traffic)]);z
+  }
+  z<-pass("meat")
   # The owners' predictors are off by at most predictor_error in t; mu and
   # mu(1-mu) change by at most a quarter of that.
   fe<-sum(z$function_error[c("mean","information")])+.5*predictor_error
   pairs<-unlist(lapply(seq_len(p),function(i)lapply(seq_len(i),function(j)c(i,j))),recursive=FALSE);np<-length(pairs)
   if(length(z$value)!=np+p)stop("Unexpected robust meat layout",call.=FALSE)
-  meat<-error<-matrix(0,p,p,dimnames=list(names(fit$coefficients),names(fit$coefficients)))
+  meat<-error<-matrix(0,p,p,dimnames=list(names,names))
   squares<-z$value[np+seq_len(p)]+z$error[np+seq_len(p)]
   for(k in seq_along(pairs)) {
     ij<-pairs[[k]];meat[ij[1],ij[2]]<-meat[ij[2],ij[1]]<-z$value[k]
     error[ij[1],ij[2]]<-error[ij[2],ij[1]]<-z$error[k]+fe*sqrt(squares[ij[1]]*squares[ij[2]])
   }
-  bound<-.vert_ipw_robust_bound(fit$covariance,fit$covariance.error,meat,error,squares,fit$score.error,row_bound,fit$weight.error)
-  list(covariance=bound$covariance,se=sqrt(diag(bound$covariance)),se.error=bound$se,meat=meat,traffic=z$traffic,
+  out<-list(meat=meat,error=error,squares=squares,row_bound=row_bound,traffic=traffic,predictor_error=predictor_error)
+  if(stack) {
+    z<-pass("stack");q<-length(ipw$coefficients);powers<-if(is.null(weights))1L else 1:2
+    if(length(z$value)!=length(powers)*(p*q+p+q))stop("Unexpected stacked layout",call.=FALSE)
+    fm<-z$function_error[["mean"]]+.25*predictor_error;at<-0L;out$D<-list()
+    for(k in powers) {
+      D<-matrix(z$value[at+seq_len(p*q)],p,q);De<-matrix(z$error[at+seq_len(p*q)],p,q);at<-at+p*q
+      sx<-z$value[at+seq_len(p)]+z$error[at+seq_len(p)];at<-at+p
+      sz<-z$value[at+seq_len(q)]+z$error[at+seq_len(q)];at<-at+q
+      out$D[[k]]<-list(value=D,quantization=De,mass=sqrt(outer(sx,sz)),mean_error=fm)
+    }
+    if(length(powers)==1L)out$D[[2]]<-out$D[[1]]
+  }
+  out
+}
+
+# 2-norm bound of exact minus computed meat: its entrywise errors, the
+# coefficient radius r moving each (y - mu)^2 by at most R r / 2, and exact
+# weights scaling each row by (1 + d)^2, |d| <= e.
+.vert_meat_error <- function(passes,radius,weight_error) {
+  d1<-max(rowSums(passes$error));d2<-passes$row_bound*radius/2*sum(passes$squares)
+  d1+d2+(2*weight_error+weight_error^2)*(norm(passes$meat,"2")+d1+d2)
+}
+
+.vert_ipw_binomial_meat <- function(fit,outcome,data,weights,subset,na.action,conns,ipw,goal=1e-8,
+                                    passes=.vert_logistic_passes(fit,outcome,data,weights,subset,na.action,conns,ipw)) {
+  bound<-.vert_ipw_robust_bound(fit$covariance,fit$covariance.error,passes$meat,passes$error,passes$squares,fit$score.error,
+    passes$row_bound,fit$weight.error)
+  list(covariance=bound$covariance,se=sqrt(diag(bound$covariance)),se.error=bound$se,meat=passes$meat,traffic=passes$traffic,
     valid=isTRUE(is.finite(bound$se)&&bound$se<=goal))
+}
+
+# Stacked estimating equations for an ATE-weighted logistic outcome: with
+# psi1 = u (T - e) z (propensity) and psi2 = u v (y - mu) x (outcome),
+# A = [[-I_ps, 0], [D_1, -I_out]] and B the scores' cross products, the beta
+# block of A^-1 B A^-T is B_o [D_1 P M_ps P D_1' - D_1 P D_2' - D_2 P D_1' +
+# M_out] B_o, with B_o and P the certified inverse informations, the meats
+# M and D_k = sum u^k (dv/deta)(y - mu) x z' (v (T - e) = -dv/deta for ATE
+# weights). Every factor carries a 2-norm error bound; a product of factors
+# within e_i of norms n_i is within prod(n_i + e_i) - prod(n_i).
+.vert_ipw_stacked <- function(fit,ps,outcome_passes,propensity_passes,goal=1e-8) {
+  two<-function(x)norm(as.matrix(x),"2");eps<-.Machine$double.eps
+  term<-function(mats,errors)list(value=Reduce(`%*%`,mats),
+    error=prod(vapply(mats,two,numeric(1))+errors)-prod(vapply(mats,two,numeric(1))))
+  e<-fit$weight.error;Bo<-fit$covariance;P<-ps$covariance
+  D<-lapply(outcome_passes$D,function(d) {
+    # Series, coefficient radius (mu moves by R r/4) and exact weights' factors.
+    entry<-d$quantization+(d$mean_error+outcome_passes$row_bound*fit$score.error/4+e)*(1+e)*d$mass
+    list(value=d$value,error=sqrt(sum(entry^2)))
+  })
+  Mo<-outcome_passes$meat;eMo<-.vert_meat_error(outcome_passes,fit$score.error,e)
+  Mp<-propensity_passes$meat;eMp<-.vert_meat_error(propensity_passes,ps$score.error,0)
+  t1<-term(list(D[[1]]$value,P,Mp,P,t(D[[1]]$value)),c(D[[1]]$error,ps$covariance.error,eMp,ps$covariance.error,D[[1]]$error))
+  t2<-term(list(D[[1]]$value,P,t(D[[2]]$value)),c(D[[1]]$error,ps$covariance.error,D[[2]]$error))
+  Q<-t1$value-t2$value-t(t2$value)+Mo;eQ<-t1$error+2*t2$error+eMo
+  V<-Bo%*%Q%*%Bo;V<-(V+t(V))/2;v<-diag(V);nB<-two(Bo);nQ<-two(Q);p<-nrow(V)
+  dV<-(nB+fit$covariance.error)^2*(nQ+eQ)-nB^2*nQ+8*p*eps*nB^2*(nQ+two(Mo))
+  if(any(!is.finite(c(dV,v)))||any(v<=0))return(list(covariance=V,se=sqrt(pmax(v,0)),se.error=Inf,valid=FALSE))
+  se<-max(ifelse(v>dV,dV/(sqrt(v)+sqrt(pmax(0,v-dV))),sqrt(dV)))
+  dimnames(V)<-dimnames(Bo)
+  list(covariance=V,se=sqrt(v),se.error=se,valid=isTRUE(se<=goal))
 }
