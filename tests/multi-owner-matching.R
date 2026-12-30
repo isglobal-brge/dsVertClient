@@ -54,6 +54,8 @@ testthat::local_mocked_bindings(
     around(conn,assign_expr(conn,symbol,expr,async=async))},.package="DSI",.env=globalenv())
 peak<-function(pid)tryCatch({s<-readLines(sprintf('/proc/%d/status',pid));as.numeric(sub('\\D+(\\d+).*','\\1',grep('^VmHWM',s,value=TRUE)))*1024},
   error=function(e)NA_real_)
+cpu<-function(pid)tryCatch({st<-strsplit(sub('.*\\) ','',readLines(sprintf('/proc/%d/stat',pid),warn=FALSE)),' ')[[1]]
+  sum(as.numeric(st[12:13]))/100},error=function(e)NA_real_)
 workers<-function(){
   pids<-as.integer(basename(Sys.glob('/proc/[0-9]*')))
   pids[vapply(pids,function(p)tryCatch({st<-readLines(sprintf('/proc/%d/stat',p),warn=FALSE)
@@ -68,7 +70,7 @@ conns<-DSI::datashield.login(builder$build(),assign=TRUE,symbol="D")
 start<-proc.time()[3]
 a<-ds.vert.align('D',id='id',datasources=conns)
 seconds<-unname(proc.time()[3]-start);bytes<-metrics$bytes;calls<-metrics$calls
-memory<-vapply(workers(),peak,numeric(1))
+memory<-vapply(workers(),peak,numeric(1));engine<-vapply(workers(),cpu,numeric(1))
 # Every server holds exactly the common people, in the same order.
 server<-get("psi_server",envir=.GlobalEnv)
 frames<-lapply(server$getSessionIds(),function(s)get("D_aligned",envir=server$getSession(s)))
@@ -78,7 +80,8 @@ stopifnot(a$n==length(want),!a$reused,!metrics$leak,
 # What the client keeps: the count and sealed parts that it cannot open.
 stopifnot(identical(sort(names(a)),sort(c('version','data','id','keys','parts','n','newobj','reused'))),!seen(a$parts))
 row<-data.frame(owners=owners,n=n,people=a$n,align_seconds=seconds,align_bytes=bytes,align_calls=calls,
-  worker_peak_max=max(memory),worker_peak_sum=sum(memory),r_peak=peak(Sys.getpid()),fit_error=NA,reuse_seconds=NA)
+  worker_peak_max=max(memory),worker_peak_sum=sum(memory),r_peak=peak(Sys.getpid()),engine_seconds=sum(engine),
+  fit_error=NA,reuse_seconds=NA)
 if(fit) {
   formula<-as.formula(paste('y~',paste0('x',seq_len(owners),collapse='+')))
   pooled<-data.frame(id=want,y=unname(y[want]),x1=unname(x[want]),x2=unname(z[want]),x3=unname(w[want]),x4=unname(v[want]))
