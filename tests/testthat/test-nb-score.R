@@ -79,6 +79,8 @@ test_that('theta information drift is covered on the whole parameter ball', {
       d<-rnorm(4);d<-radius*d/sqrt(sum(d^2))
       shifted<-information(beta+d[1:3],theta*exp(d[4]))
       expect_lte(abs(shifted['I']-point['I']),error)
+      split<-.vert_nb_theta_error(point['D'],1e-12,point['I'],1e-12,B,abs(d[4]),sqrt(sum(d[1:3]^2)))
+      expect_lte(abs(shifted['I']-point['I']),split)
     }
   }
   expect_identical(.vert_nb_theta_error(1,0,1,0,1,Inf),Inf)
@@ -103,4 +105,21 @@ test_that('constant NB link totals reuse only the admitted moments', {
   expect_null(.vert_row3_nb_constant(base,c(.3,.1,0),list(theta=theta),prepared))
   base$plan$offsets<-list(list(id='offset',site='A'))
   expect_null(.vert_row3_nb_constant(base,b,list(theta=theta),prepared))
+})
+test_that('parameter enclosures preserve anisotropic errors inside the root ball', {
+  set.seed(3172)
+  for(j in 1:50) {
+    x<-matrix(rnorm(16),4);h<-crossprod(x)+diag(c(.1,1,2,4));delta<-rnorm(4)*c(1e-9,1e-8,1e-7,1e-6)
+    shift<-matrix(rnorm(16),4)*1e-8;shift<-(shift+t(shift))/2;used<-h+shift
+    noise<-rnorm(4)*1e-12;g<-drop(h%*%delta)+noise
+    ge<-abs(noise)+32*.Machine$double.eps*drop(abs(h)%*%abs(delta))
+    bound<-.vert_nb_parameter_error(used,solve(used),g,ge,max(rowSums(abs(shift))),0,2*sqrt(sum(delta^2)))
+    expect_true(all(abs(delta)<=bound))
+  }
+  for(a in c(-1e-5,1e-8,1e-5)) {
+    h<-matrix(1+.6*a,1)
+    bound<-.vert_nb_parameter_error(h,solve(h),a+.3*a^2,1e-18,0,.6,2*abs(a))
+    expect_gte(bound,abs(a))
+  }
+  expect_identical(.vert_nb_parameter_error(diag(2),diag(2),c(0,0),c(0,0),0,1,Inf),rep(Inf,2))
 })

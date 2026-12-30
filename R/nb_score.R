@@ -17,7 +17,7 @@
   three<-length(conns)==3L
   fraction<-if(three)56L else 52L;tolerance<-1e-14
   score_budget<-if(three)1e-6 else tolerance
-  row_bound<-0;evaluations<-0L;iterations<-0L;coefficient_goal<-1e-11;last_inverse<-NULL
+  row_bound<-0;evaluations<-0L;iterations<-0L;coefficient_goal<-if(three)1e-9 else 1e-11;last_inverse<-NULL
   previous_error<-Inf;stagnant<-0L
   maxit<-if(is.null(control$maxit))100L else control$maxit
   start<-setNames(rep(0,p+1L),c(design,"log(theta)"))
@@ -88,7 +88,7 @@
     htheta<-htheta+score0$score_intercept
     h<-rbind(cbind(hbeta,cross),c(cross,htheta));inverse<-.vert_inverse(h)
     information_error<-(p+1)*max(e)+(p+1)*(ysum+theta*mass)*max(1,row_bound)^2*
-      max(z$function_error)+8*theta^2*e[length(e)]
+      max(z$function_error)+8*theta^2*e[length(e)]+score0$error[p+2L]+score0$intercept_error
     inverse_error<-inverse_bound(h,inverse)
     lower<-1/inverse_error$norm-information_error
     g<-sqrt(sum((abs(score0$gradient)+score0$error[-1])^2));radius<-2*g/lower
@@ -97,11 +97,14 @@
     # bounded by (j-1)! y. Link derivatives are bounded by one.
     lipschitz<-32*(ysum+theta*exp(max(0,radius))*mass*(score0$radius+max(1,row_bound)*max(0,radius)+2))*max(1,row_bound)^3
     valid<-is.finite(radius)&&radius>=0&&radius*max(1,theta)<=1e-8&&lipschitz*radius<lower/2
+    parameter_error<-.vert_nb_parameter_error(h,inverse,score0$gradient,score0$error[-1],information_error,lipschitz,radius)
+    beta_radius<-min(radius,sqrt(sum(parameter_error[seq_len(p)]^2)))
+    theta_radius<-min(radius,parameter_error[p+1L])
     covariance<-.vert_inverse(expected);theta_info<-(htheta-score0$gradient[p+1])/theta^2
     se_theta<-1/sqrt(theta_info)
     # Bound covariance drift from the certified root ball and factor error.
     change<-p*theta*max(e[np+seq_len(np)])+p*theta*mass*row_bound^2*z$function_error["mean"]+
-      max(rowSums(abs(expected)))*expm1((1+row_bound)*radius)
+      max(rowSums(abs(expected)))*expm1(theta_radius+row_bound*beta_radius)
     expected_error<-inverse_bound(expected,covariance);norm<-expected_error$norm
     cov_error<-if(norm*change<1)norm^2*change/(1-norm*change)+norm*expected_error$residual else Inf
     se_error<-max(cov_error/(sqrt(diag(covariance))+sqrt(pmax(0,diag(covariance)-cov_error))))
@@ -112,10 +115,12 @@
     # D and A are nonnegative. On the coefficient ball their relative changes
     # are bounded by exp(2*r) and exp((3+2*B)*r), respectively.
     theta_same_error<-theta_total_error/theta^2
-    theta_info_error<-.vert_nb_theta_error(v[k+2*p+3],e[k+2*p+3],theta_info,theta_same_error,row_bound,radius)
+    theta_info_error<-.vert_nb_theta_error(v[k+2*p+3],e[k+2*p+3],theta_info,theta_same_error,row_bound,theta_radius,beta_radius)
     theta_se_error<-if(theta_info>theta_info_error)theta_info_error/(sqrt(theta_info)*sqrt(theta_info-theta_info_error)*(sqrt(theta_info)+sqrt(theta_info-theta_info_error))) else Inf
+    deviance_error<-2*(score0$error[1]+score0$saturated_error+g*radius)
     if(valid&&is.finite(se_error)&&se_error<=1e-8&&is.finite(theta_se_error)&&theta_se_error<=1e-8&&
-       score0$error[1]+g*radius<=1e-8*max(1,abs(score0$value)))break
+       score0$error[1]+g*radius<=1e-8*max(1,abs(score0$value))&&
+       deviance_error<=1e-8*max(1,abs(2*(score0$value-score0$saturated))))break
     error_ratio<-max(radius*max(1,theta),se_error,theta_se_error)/1e-8
     stagnant<-if(is.finite(previous_error)&&error_ratio>=.9*previous_error)stagnant+1L else 0L
     previous_error<-error_ratio
@@ -155,17 +160,31 @@
     rank=p,df.residual=m$n-p,df.null=m$n-as.integer(intercept),nobs=m$n,dispersion=1,
     family=MASS::negative.binomial(theta),formula=stats::as.formula(formula),terms=terms,
     converged=TRUE,iter=iterations,score.evaluations=evaluations,traffic=traffic,profiles=profiles,
-    score.error=radius,se.error=se_error,theta.error=theta*expm1(radius),theta.se.error=theta_se_error,
-    logLik.error=score0$error[1]+g*radius,
+    score.error=radius,se.error=se_error,theta.error=theta*expm1(theta_radius),theta.se.error=theta_se_error,
+    logLik.error=score0$error[1]+g*radius,deviance.error=deviance_error,
     error.scope="Analytic link approximation, protected quantization and optimizer residual; local floating point is not fully certified")
   fit<-lapply(fit,function(value)if(is.numeric(value)&&length(value)==1L&&!is.matrix(value))unname(value) else value)
   class(fit)<-c("dsvert_negbin","dsvert_glm","negbin","glm","lm");fit
 }
 
-.vert_nb_theta_error <- function(D,D_error,information,information_error,row_bound,radius) {
-  if(!is.finite(radius)||radius<0)return(Inf)
+.vert_nb_parameter_error <- function(h,inverse,gradient,gradient_error,information_error,lipschitz,radius) {
+  n<-length(gradient);eps<-.Machine$double.eps
+  if(!is.finite(radius)||radius<0)return(rep(Inf,n))
+  gamma<-n*eps/(1-n*eps)
+  residual<-max(rowSums(abs(diag(1,n)-inverse%*%h)))+4*gamma*(1+max(rowSums(abs(inverse)%*%abs(h))))
+  norm<-max(rowSums(abs(inverse)))
+  correction<-abs(drop(inverse%*%gradient))+gamma*drop(abs(inverse)%*%abs(gradient))
+  error<-drop(abs(inverse)%*%gradient_error)*(1+2*gamma)
+  # For the already certified root ball, Taylor's formula gives
+  # delta = -V*g + (I-V*H)*delta - V*remainder. The remainder is at most
+  # L*r^2/2; same-point information error contributes ||V||*E*r.
+  (correction+error+residual*radius+norm*(information_error*radius+lipschitz*radius^2/2))*(1+8*gamma+64*eps)
+}
+
+.vert_nb_theta_error <- function(D,D_error,information,information_error,row_bound,radius,beta_radius=radius) {
+  if(!is.finite(radius)||radius<0||!is.finite(beta_radius)||beta_radius<0)return(Inf)
   upper<-max(0,D+D_error);A<-max(0,upper-information+information_error)
-  information_error+upper*expm1(2*radius)+A*expm1((3+2*row_bound)*radius)
+  information_error+upper*expm1(2*radius)+A*expm1(3*radius+2*row_bound*beta_radius)
 }
 
 logLik.dsvert_negbin <- function(object,...)structure(object$twologlik/2,df=object$rank+1L,nobs=object$nobs,class="logLik")
