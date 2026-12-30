@@ -58,24 +58,14 @@
     relay<-function(reply,from,to,action,category) {
       key<-plan$keys[[to]];frame<-reply$messages[[key]]
       if(is.null(frame))stop("Missing planned chain message",call.=FALSE)
-      number<-0L;tail<-""
-      send<-function(value,last) {
-        metrics[[category]]<<-metrics[[category]]+nchar(value,type="bytes")
-        metrics$relay_legs<<-metrics$relay_legs+2*nchar(value,type="bytes")
-        width<-if(inherits(conns[[to]],"DSLiteConnection"))786432L else 131072L
-        size<-nchar(value);at<-1L
-        while(size-at+1L>if(last)131072L else 0L) {
-          take<-min(width,size-at+1L-if(last)131072L else 0L)
-          number<<-number+1L
-          .vert_model_call(conns[to],data,model,"chain-put-raw",number=number,value=substr(value,at,at+take-1L))
-          at<-at+take
-        }
-        if(last)tail<<-substr(value,at,size)
-      }
-      if(!is.null(frame$blocks))for(b in seq_len(frame$blocks))
-        send(invoke(from,"get",list(peer=key),b)$value,b==frame$blocks)
-      else send(frame$message,TRUE)
-      invoke(to,action,list(peer=plan$keys[[from]],message=tail))
+      run<-.vert_relay_frame(frame,
+        get=function(b)invoke(from,"get",list(peer=key),b)$value,
+        put=function(number,value).vert_model_call(conns[to],data,model,"chain-put-raw",number=number,value=value),
+        consume=function(tail)invoke(to,action,list(peer=plan$keys[[from]],message=tail)),
+        width=if(inherits(conns[[to]],"DSLiteConnection"))786432L else 131072L)
+      metrics[[category]]<<-metrics[[category]]+run$envelope_text_bytes
+      metrics$relay_legs<<-metrics$relay_legs+run$relay_leg_bytes
+      run$reply
     }
     distribute<-function(replies,action,category) {
       for(from in names(replies))for(key in names(replies[[from]]$messages))
