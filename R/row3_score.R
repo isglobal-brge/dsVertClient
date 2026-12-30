@@ -11,8 +11,10 @@
   model<-paste0("pass-",paste(format(openssl::rand_bytes(16)),collapse=""))
   on.exit(try(.vert_model_call(conns,data,model,"close"),silent=TRUE),add=TRUE)
   request<-c(list(model=model,kind=kind,coefficients=as.list(coefficients),producer="row"),approximation)
-  if(nzchar(Sys.getenv("DSVERT_ROW_TRACE")))message("row3 pass request ",nchar(.vert_token(request)))
+  started<-proc.time()[3]
+  if(nzchar(Sys.getenv("DSVERT_ROW_TRACE")))message(sprintf("row3 %.2f pass request %d",started,nchar(.vert_token(request))))
   prepared<-.vert_model_call(conns,data,base$model,"pass",request)
+  preparation<-proc.time()[3]-started
   sites<-names(conns);A<-sites[1];B<-sites[2];C<-sites[3]
   groups<-prepared[[A]]$groups;branches<-prepared[[A]]$branches;combos<-prepared[[A]]$combos
   for(s in sites)if(!identical(prepared[[s]]$groups,groups)||!identical(prepared[[s]]$branches,branches)||
@@ -134,5 +136,5 @@
   profiles[[1]]$producer<-"protected-row-three"
   order<-as.character(seq_along(values))
   list(value=unname(values[order]),error=unname(errors[order]),function_error=function_error,function_rounding=function_rounding,
-    profiles=profiles,traffic=metrics)
+    profiles=profiles,traffic=metrics,preparation_seconds=unname(preparation))
 }

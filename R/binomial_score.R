@@ -154,8 +154,8 @@
     initial<-NULL
     iterations_total<-iterations_total+opt$iterations;trials_total<-trials_total+opt$trials
     if(!opt$converged)stop("The protected logistic score did not converge",call.=FALSE)
-    information_budget<-.vert_information_budget(final_metric,certificate_goal)
-    if(information_budget>0) {
+    information_budget<-if(length(conns)==3L).vert_information_budget(final_metric,certificate_goal) else NULL
+    if(!is.null(information_budget)&&information_budget>0) {
       information_scale<-if(is.null(gram_bound))length(design)*max(scale) else gram_bound
       information_tolerance<-min(information_tolerance,information_budget/(4*information_scale))
     } else information_budget<-NULL
