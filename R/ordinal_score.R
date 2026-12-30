@@ -15,7 +15,7 @@
   three<-length(conns)==3L
   traffic<-attr(m,"traffic");profiles<-list(attr(m,"profiles"));fraction<-56L;tolerance<-if(three)1e-11 else 1e-14
   score_budget<-if(three)1e-6 else tolerance
-  evaluations<-iterations<-information_passes<-0L;row_bound<-0;coefficient_goal<-if(three)5e-10 else 1e-11;last_inverse<-NULL
+  evaluations<-iterations<-information_passes<-0L;row_bound<-0;coefficient_goal<-if(three)2.5e-9 else 1e-11;last_inverse<-NULL
   maxit<-if(is.null(control$maxit))100L else control$maxit
   run<-function(b,kind) {
     coefficients<-c(0,b[seq_len(p)]);cuts<-b[p+seq_len(k)];approximation<-NULL
@@ -167,6 +167,12 @@
   change<-expm1(L*radius)*(max(rowSums(abs(h)))+error)+error
   ce<-if(is.finite(change)&&norm*change<1)norm^2*change/(1-norm*change)+norm*residual else Inf
   se<-if(is.finite(ce))max(ce/(sqrt(diag(inverse))+sqrt(pmax(0,diag(inverse)-ce)))) else Inf
+  # Every row/cutpoint and gap contribution is a nonnegative weight times
+  # a fixed rank-one matrix. Their relative variation is bounded by exp(L*r),
+  # so the same Loewner-order SE bound as the GLM applies to this root ball.
+  same<-if(norm*error<1)norm^2*error/(1-norm*error)+norm*residual else Inf
+  se<-min(se,.vert_se_ball(diag(inverse),same,L*radius))
+  if(is.finite(same)&&is.finite(radius))ce<-min(ce,expm1(L*radius)*norm+exp(L*radius)*same)
   list(valid=isTRUE(radius<=1e-8&&radius*L<=log(2)&&radius<=gap/(2*sqrt(2))&&se<=1e-8),coef=radius,se=se,score=score,covariance=ce)
 }
 

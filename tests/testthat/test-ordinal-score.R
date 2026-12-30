@@ -60,3 +60,28 @@ test_that('three-category null gradients follow from admitted moments', {
     expect_equal(unname(.vert_ordinal_null_gradient(colSums(x),xy,counts,linear,cuts)),unname(c(slopes,cut)),tolerance=1e-12)
   }
 })
+test_that('ordinal SE balls enclose cutpoint and predictor perturbations', {
+  set.seed(1183);n<-160L;p<-2L;k<-3L;x<-matrix(rnorm(n*p),n,p);y<-sample(1:4,n,TRUE)
+  counts<-tabulate(y,k+1L);b<-c(.2,-.1,-1,.2,1.3)
+  information<-function(b) {
+    h<-matrix(0,p+k,p+k);eta<-drop(x%*%b[1:p]);cuts<-b[p+1:k]
+    for(j in 1:k) {
+      q<-plogis(cuts[j]-eta);z<-cbind(-x,matrix(0,n,k));z[,p+j]<-1
+      h<-h+crossprod(z*sqrt((y==j|y==j+1)*q*(1-q)))
+    }
+    for(j in 2:k) {
+      gap<-cuts[j]-cuts[j-1];d<-numeric(p+k);d[p+j]<-1;d[p+j-1]<- -1
+      h<-h+counts[j]*exp(-gap)/(-expm1(-gap))^2*tcrossprod(d)
+    }
+    h
+  }
+  h<-information(b);v<-solve(h);gap<-min(diff(b[p+1:k]));B<-max(sqrt(rowSums(x*x)))
+  L<-max(sqrt(B*B+1),sqrt(2)*(1+exp(-gap/2))/(-expm1(-gap/2)))
+  certificate<-.vert_ordinal_certificate(h,v,rep(1e-8,p+k),rep(1e-10,p+k),matrix(1e-10,p+k,p+k),L,gap)
+  expect_true(certificate$valid)
+  for(j in 1:50) {
+    d<-rnorm(p+k);d<-d/sqrt(sum(d*d))*certificate$coef
+    error<-max(abs(sqrt(diag(solve(information(b+d))))-sqrt(diag(v))))
+    expect_lte(error,certificate$se)
+  }
+})

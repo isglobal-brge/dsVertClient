@@ -46,16 +46,21 @@
   # variance; charging ||H|| ||H^-1||^2 for this step loses that structure.
   same<-norm_inverse^2*information_error/(1-norm_inverse*information_error)+norm_inverse*residual
   t<-row_bound*radius
+  se_error<-min(se_error,.vert_se_ball(variances,same,t,weight_error))
+  valid<-is.finite(residual)&&residual<1&&lower>0&&is.finite(radius)&&radius*row_bound<=log(2)&&
+    radius<=1e-8&&norm_inverse*change<1&&is.finite(se_error)&&se_error<=1e-8
+  list(valid=isTRUE(valid),coef=radius,se=se_error,score=g,xy=xyerror,weights=2*shift/lower)
+}
+
+.vert_se_ball <- function(variances,same,t,weight_error=0) {
   if(is.finite(same)&&same>=0&&all(variances>same)&&is.finite(t)&&t>=0) {
     up<-expm1(t)*variances+exp(t)*(same+weight_error*(variances+same))
     down<- -expm1(-t)*variances+exp(-t)*(same+weight_error*(variances-same))
     sharp<-max(up/(sqrt(variances+up)+sqrt(variances)),
-      down/(sqrt(variances)+sqrt(pmax(0,variances-down))))*(1+64*eps)
-    se_error<-min(se_error,sharp)
+      down/(sqrt(variances)+sqrt(pmax(0,variances-down))))*(1+64*.Machine$double.eps)
+    return(sharp)
   }
-  valid<-is.finite(residual)&&residual<1&&lower>0&&is.finite(radius)&&radius*row_bound<=log(2)&&
-    radius<=1e-8&&norm_inverse*change<1&&is.finite(se_error)&&se_error<=1e-8
-  list(valid=isTRUE(valid),coef=radius,se=se_error,score=g,xy=xyerror,weights=2*shift/lower)
+  Inf
 }
 
 .vert_xy_error <- function(m,response,predictors,intercept) {
