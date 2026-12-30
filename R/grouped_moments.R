@@ -222,6 +222,7 @@
     opt <- optimize(function(v) objective(matrix(sqrt(sigma_b2_override/exp(v)),1), exp(v)),
       log(scale) + c(-20,20), tol = tol)
     fit <- evaluate(matrix(sqrt(sigma_b2_override/exp(opt$minimum)),1), exp(opt$minimum))
+    fit$theta <- matrix(sqrt(sigma_b2_override/exp(opt$minimum)),1)
     converged <- TRUE
   } else if (q == 1L) {
     score <- function(v) {
@@ -247,7 +248,7 @@
       }
       variance<-stats::uniroot(score,c(0,upper),tol=max(.Machine$double.eps,tol),maxiter=max_iter,check.conv=TRUE)$root
     }
-    fit<-evaluate(matrix(sqrt(variance),1));converged<-TRUE
+    fit<-evaluate(matrix(sqrt(variance),1));fit$theta<-matrix(sqrt(variance),1);converged<-TRUE
   } else {
     index <- which(lower.tri(matrix(0,q,q), diag = TRUE), arr.ind = TRUE)
     unpack <- function(par) { L <- matrix(0,q,q); L[index] <- par; L }
@@ -289,7 +290,7 @@
       }
       if(!accepted)break
     }
-    fit <- evaluate(unpack(par))
+    fit <- evaluate(unpack(par));fit$theta<-unpack(par)
     fit$optimizer.score<-max(abs(projected(par,gr(par)))*pmax(1,abs(par)))
   }
   dimnames(fit$covariance) <- list(s$coefficient_names, s$coefficient_names)
