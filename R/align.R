@@ -117,7 +117,23 @@
   all(vapply(out,function(x)isTRUE(x$valid),logical(1)))
 }
 
+# Alignments of this R session by roster, tables and identifier columns. Each
+# holds only what ds.vert.align() returns: every server's sealed row order (no
+# session key, mask or preprocessing). A server reuses its part only when its
+# identifier column (the alignment's source revision) is unchanged; a fresh
+# federation, with fresh keys, still runs at every alignment.
+.vert_alignment_cache <- new.env(parent=emptyenv())
+
+.vert_alignment_key <- function(f) {
+  sites<-names(f$keys)[order(unname(f$keys),method="radix")]
+  digest::digest(lapply(sites,function(s)unname(c(f$keys[[s]],f$data[[s]],f$id[[s]]))),algo="sha256")
+}
+
 #' Match people across recognised DataSHIELD servers
+#'
+#' A later call on the same servers, tables and identifier columns reuses the
+#' sealed row orders of the last alignment in this R session; a server whose
+#' identifier column changed, or another set of servers, matches people again.
 #' @param data Table name, per-server map, or a saved alignment object.
 #' @param id Identifier column name or per-server map.
 #' @param newobj Destination name for the aligned data on each server.
@@ -140,6 +156,8 @@ ds.vert.align <- function(data, id=NULL, newobj=NULL, datasources=NULL) {
   on.exit(try(.vert_request(datasources,call("vertCloseDS",session=f$session)),silent=TRUE),add=TRUE)
   if(is.null(newobj))newobj<-if(is.null(saved))paste0(unname(f$data[[1]]),"_aligned") else saved$newobj
   if(!is.character(newobj)||length(newobj)!=1L||is.na(newobj)||!grepl("^[A-Za-z][A-Za-z0-9._]*$",newobj))stop("newobj must be a table name",call.=FALSE)
+  cache<-.vert_alignment_key(f);automatic<-is.null(saved)&&!is.null(.vert_alignment_cache[[cache]])
+  if(automatic)saved<-.vert_alignment_cache[[cache]]
   exchange<-function(requests,conns=datasources).vert_exchange(conns,f$session,requests)
   all_requests<-function(action)setNames(lapply(sites,function(s)list(Action=action)),sites)
   requests<-setNames(lapply(sites,function(s)list(Action="prepare",Ticket=
@@ -148,7 +166,8 @@ ds.vert.align <- function(data, id=NULL, newobj=NULL, datasources=NULL) {
   reused<-all(vapply(prepared,function(x)isTRUE(x$reused),logical(1)))
   if(reused)reused<-.vert_confirm_alignment(f,datasources,prepared,"saved")
   if(!reused) {
-    if(!is.null(saved))message("The saved alignment no longer matches these servers or identifier columns; matching people again.")
+    if(automatic)message("An identifier column changed since the last alignment; matching people again.") else
+      if(!is.null(saved))message("The saved alignment no longer matches these servers or identifier columns; matching people again.")
     message("Matching people; the number in common is visible.")
     order_sites<-names(f$keys)[order(f$keys,method="radix")];k<-length(order_sites)
     packets<-exchange(all_requests("mask"))
@@ -176,6 +195,8 @@ ds.vert.align <- function(data, id=NULL, newobj=NULL, datasources=NULL) {
   DSI::datashield.assign.expr(datasources,symbol=newobj,expr=call("vertAlignedDS",session=f$session),async=FALSE)
   parts<-setNames(lapply(tickets,function(x)x$ticket),f$keys)
   message("Aligned ",counts[[1]]," people.")
-  structure(list(version=2L,data=f$data,id=f$id,keys=f$keys,parts=parts,n=counts[[1]],
+  out<-structure(list(version=2L,data=f$data,id=f$id,keys=f$keys,parts=parts,n=counts[[1]],
     newobj=newobj,reused=reused),class="dsvert_alignment")
+  assign(cache,out,envir=.vert_alignment_cache)
+  out
 }
