@@ -28,8 +28,9 @@ run<-function(b,kind) {
     bands<-ns$.vert_model_call(f$conns,'D',base$model,'bands',args)
     row_bound<<-sqrt(sum(vapply(bands,function(x)x$design_radius^2,numeric(1))))
     radius<-rep(list(lapply(bands,function(x)max(unlist(x$radius)))),k)
-    series<-ns$.vert_model_call(f$conns[1],'D',base$model,'series',c(args,list(kind=kind,radius=radius,tolerance=tolerance)))[[1]]$series
-    approximation<-list(periods=as.list(unname(alpha)),radius=radius,tolerance=tolerance,series=series)
+    tol<-if(kind=='information')tolerance/4 else tolerance
+    series<-ns$.vert_model_call(f$conns[1],'D',base$model,'series',c(args,list(kind=kind,radius=radius,tolerance=tol)))[[1]]$series
+    approximation<-list(periods=as.list(unname(alpha)),radius=radius,tolerance=tol,series=series)
   }
   z<-ns$.vert_score_pass(base,unname(coefficients),kind,'D',f$conns,fraction,approximation)
   if(kind!='constants')for(j in seq_len(k)) {

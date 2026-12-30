@@ -58,6 +58,9 @@
       # factor in score passes; it covers each period's shifted predictor.
       common<-lapply(bands,function(x)max(unlist(x$radius)))
       radius<-rep(list(common),k)
+      # Three owners: the information error drives the standard-error bound,
+      # so its series is four times tighter than the score's.
+      tolerance<-if(three&&kind=="information")tolerance/4 else tolerance
       args<-c(args,list(kind=kind,radius=radius,tolerance=tolerance))
       series<-.vert_model_call(conns[1],data,base$model,"series",args)[[1]]$series
       approximation<-list(periods=as.list(unname(alpha)),radius=radius,tolerance=tolerance,series=series)
