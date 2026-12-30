@@ -1,3 +1,9 @@
+# dsVert 2 IPW sandwiches for binary outcomes (development)
+
+- `ds.vert.ipw(robust = TRUE)` covers a binary outcome: the HC0 sandwich of `glm(outcome, binomial, weights = w)` as `sandwich::sandwich` computes it, from the certified bread and one protected meat pass, with standard errors certified within 1e-8 (`robust.se.error`).
+- `ds.vert.ipw(stacked = TRUE)` adds standard errors that account for the propensity fit: the outcome block of the M-estimation sandwich of the stacked propensity and weighted outcome scores (binary outcome, unstabilized ATE weights), certified within 1e-8 (`stacked.se`, `stacked.se.error`, `vcov(fit, type = "stacked")`). The propensity and outcome fits are certified to 3e-13 and 1e-12 for it.
+- `tests/catalogue-row3-fit.R survival 200 ROOT private`: three-owner survival on a private cohort (missing values and a subset at both covariate owners) against glm on survSplit rows.
+
 # dsVert 2 certificates: cloglog, Gaussian GEE and lmer (development)
 
 - `ds.vert.survglm(link = "cloglog")` certifies the coefficient radius with the observed information, the score's Jacobian for this non-canonical link, instead of Fisher's: rows without the event move by a factor within exp(-L r) on the ball and event rows by the certified slope 0.43. Standard errors keep Fisher's matrix and its drift bound. One more information pass output set; the two-owner comparison at n = 200 took 529 s instead of 479 s.
