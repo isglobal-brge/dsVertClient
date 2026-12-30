@@ -99,12 +99,17 @@
       error<-c(rowSums(e[-1,,drop=FALSE])+sqrt(k*mass_bound*gram_bound)*bound,e[1,]+(events+events_error)*bound)
       return(list(value=NA_real_,gradient=gradient,error=c(0,error)))
     }
-    v<-matrix(z$value,size,k);e<-matrix(z$error,size,k)
-    gradient<-c(rowSums(v[-1,,drop=FALSE])-linear[-1],v[1,]-events)
+    # Three owners return each period's intercept total and the slope totals
+    # summed over periods; two owners every period's totals.
+    if(three){total<-z$value[seq_len(k)];total_error<-z$error[seq_len(k)];slope<-z$value[k+seq_len(p)];slope_error<-z$error[k+seq_len(p)]} else {
+      v<-matrix(z$value,size,k);e<-matrix(z$error,size,k)
+      total<-v[1,];total_error<-e[1,];slope<-rowSums(v[-1,,drop=FALSE]);slope_error<-rowSums(e[-1,,drop=FALSE])
+    }
+    gradient<-c(slope-linear[-1],total-events)
     # Each person is at risk in at most k periods: sum over rows and periods of
     # w*|x| is at most sqrt(k * person-period mass * sum(w*x^2)).
-    error<-c(rowSums(e[-1,,drop=FALSE])+linear_error[-1]+sqrt(k*mass_bound*gram_bound)*bound,
-      e[1,]+events_error+(risk+risk_error)*bound)
+    error<-c(slope_error+linear_error[-1]+sqrt(k*mass_bound*gram_bound)*bound,
+      total_error+events_error+(risk+risk_error)*bound)
     list(value=NA_real_,gradient=gradient,error=c(0,error))
   }
   pairs<-unlist(lapply(seq_len(p),function(i)lapply(seq_len(i),function(j)c(i,j))),recursive=FALSE);np<-length(pairs)
@@ -136,7 +141,15 @@
   repeat {
     # One information pass at the start is the BFGS metric; it costs about two
     # score passes and removes most of the curvature search.
-    if(is.null(last_inverse)) {
+    if(is.null(last_inverse)&&three) {
+      # Three owners: an information pass costs about three score passes, so
+      # the metric is the Gram at the null hazards (block diagonal); BFGS
+      # corrects it, as for the logistic, and the final information certifies.
+      q<-hazard*(1-hazard);metric<-matrix(0,dimension,dimension)
+      if(p)metric[seq_len(p),seq_len(p)]<-gram*sum(risk*q)/max(m$mass,1)
+      metric[cbind(p+seq_len(k),p+seq_len(k))]<-risk*q
+      initial<-.vert_inverse(metric)
+    } else if(is.null(last_inverse)) {
       message("Computing survival information at the starting coefficients.")
       initial<-.vert_inverse(assemble(run(start,"information"))$h);information_passes<-information_passes+1L
     } else initial<-last_inverse
@@ -184,7 +197,7 @@
   coefficients<-setNames(reported$coefficients,names)
   vcov<-reported$covariance;dimnames(vcov)<-list(names,names)
   null<-.vert_survival_null(run,events,risk,yoffset,p,k,parsed$intercept,
-    c(attr(base$recipe$terms,"offset"),base$recipe$offset),maxit,link)
+    c(attr(base$recipe$terms,"offset"),base$recipe$offset),maxit,link,three)
   fit<-list(coefficients=coefficients,covariance=vcov,se=sqrt(diag(vcov)),deviance=2*objective,
     null.deviance=null,aic=2*objective+2*dimension,dispersion=1,rank=dimension,
     df.residual=person_periods-dimension,df.null=person_periods-as.integer(parsed$intercept),nobs=person_periods,
@@ -217,7 +230,7 @@
 
 # glm's null deviance: the intercept (or nothing) plus any offset. Without an
 # offset it has a closed form; with one, a one-dimensional protected score fit.
-.vert_survival_null <- function(run,events,risk,yoffset,p,k,intercept,offsets,maxit,link="logit") {
+.vert_survival_null <- function(run,events,risk,yoffset,p,k,intercept,offsets,maxit,link="logit",three=FALSE) {
   total<-sum(risk);deaths<-sum(events);cloglog<-identical(link,"cloglog")
   if(!length(offsets)) {
     # One constant hazard, the same for either link. Without an intercept the
@@ -234,8 +247,9 @@
       e<-matrix(z$error[seq_len(size*k)],size,k)+matrix(z$error[size*k+seq_len(size*k)],size,k)
       return(list(value=NA_real_,gradient=sum(v[1,]),error=c(0,sum(e[1,])+total*max(z$function_error))))
     }
-    v<-matrix(z$value,size,k);e<-matrix(z$error,size,k)
-    list(value=NA_real_,gradient=sum(v[1,])-deaths,error=c(0,sum(e[1,])+total*max(z$function_error)))
+    first<-if(three)z$value[seq_len(k)] else matrix(z$value,size,k)[1,]
+    first_error<-if(three)z$error[seq_len(k)] else matrix(z$error,size,k)[1,]
+    list(value=NA_real_,gradient=sum(first)-deaths,error=c(0,sum(first_error)+total*max(z$function_error)))
   }
   q<-deaths/total
   fit<-.vert_bfgs(evaluate,if(cloglog)log(-log1p(-q)) else stats::qlogis(q),total,maxit=maxit,curvature=q*(1-q),slope_only=TRUE,
