@@ -79,8 +79,11 @@ for(r in prices$engine_records)if(r$status!="completed")lines <- c(lines,sprintf
   if(is.null(r$last_checkpoint))"unavailable" else sprintf("%.3f",(as.numeric(r$last_checkpoint$request_bytes)+as.numeric(r$last_checkpoint$reply_bytes))/1e6)))
 lines <- c(lines,"","The first 1,024-item MASCOT batch exceeded the memory watchdog. Later binaries",
   "tile generation before filling a one-use queue; the working reservation is not a",
-  "whole-runtime memory proof. The first three-owner cold reciprocal saved a validated",
-  "result before an R script-tail editing error; it is excluded from completed medians.","",
+  "whole-runtime memory proof. The 256/512 MiB per-owner profiles use the same 2 GB",
+  "process-tree watchdog. The first three-owner cold reciprocal saved a validated",
+  "result before an R script-tail editing error; it is excluded from completed medians.",
+  "Four large dealer fixtures failed before online execution because their socket",
+  "paths exceeded the platform limit. Fresh fixtures use short process-local sockets.","",
   "## Native checked-OT measurements", "",
   "These are medians of three fresh sessions and cannot price a usable MPC primitive.","",
   "| Owners | Labels/pair | CPUs | Core us/label | Extension ms | Base OT ms | Raw bytes/label |",
