@@ -30,14 +30,17 @@
                         nlambda=100L,lambda.min.ratio=NULL,at=NULL) {
   conns<-.dsvert_datasources(datasources);kind<-family$family
   if(length(conns)<2L)stop("The lasso needs at least two owners",call.=FALSE)
-  if(length(conns)>2L&&!identical(kind,"poisson"))
-    stop("A binomial lasso across three or more owners needs the multi-owner separable-link producer",call.=FALSE)
+  if(length(conns)>3L&&!identical(kind,"poisson"))
+    stop("A binomial lasso across four or more owners needs a wider separable-link producer",call.=FALSE)
   if(!is.null(lambda)&&(!is.numeric(lambda)||!length(lambda)||any(!is.finite(lambda))||any(lambda<0)))
     stop("Supply nonnegative finite lambda values",call.=FALSE)
   binomial<-identical(kind,"binomial")
   prepare<-function(fraction).vert_protected_moments(formula,data,conns,subset,fraction=fraction,family=kind,weights=weights,
     offset=offset,mode="score-gram",retain=TRUE,na.action=na.action,precise=binomial)
-  fraction<-if(binomial)56L else 40L;tolerance<-1e-14
+  # Three owners: the certified three-owner series and four quantized factors
+  # start coarser; the coefficient certificate refines both when it must.
+  three<-length(conns)==3L
+  fraction<-if(binomial&&!three)56L else 40L;tolerance<-if(three)1e-11 else 1e-14
   base<-prepare(fraction)
   close<-function(base) {
     try(.vert_model_call(conns,data,base$model,"close"),silent=TRUE)

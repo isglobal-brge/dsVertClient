@@ -85,14 +85,15 @@
     # (aA+u)(aB+u)(aC+u)(1+u) - aA aB aC for every node and inner term, with the
     # owners' dyadic magnitude bands of each normalized factor.
     # Per slot (a person's inner term) and node, with the owners' dyadic bands.
+    # Per slot: A's band of the node group, B's and C's bands of the inner term.
     aA<-unlist(prepared[[A]]$combo_bands[[g$combo]]);term<-0
     for(j in seq_along(members)) {
-      br<-branches[[members[j]]];aB<-unlist(prepared[[B]]$branch_bands[[members[j]]]);aC<-unlist(prepared[[C]]$input_bands)[unlist(br$inputs)]
-      if(length(aB)!=1L||length(aC)!=1L||any(!is.finite(c(aA[j],aB,aC))|c(aA[j],aB,aC)<0|c(aA[j],aB,aC)>1))
+      br<-branches[[members[j]]];aB<-unlist(prepared[[B]]$branch_bands[[members[j]]]);aC<-unlist(prepared[[C]]$input_bands[[unlist(br$inputs)]])
+      if(length(aB)!=length(aC)||any(!is.finite(c(aA[j],aB,aC))|c(aA[j],aB,aC)<0|c(aA[j],aB,aC)>1))
         stop("Invalid protected-factor magnitude bands",call.=FALSE)
-      term<-term+(aA[j]+u)*(aB+u)*(aC+u)*(1+u)-aA[j]*aB*aC
+      term<-term+sum((aA[j]+u)*(aB+u)*(aC+u)*(1+u)-aA[j]*aB*aC)
     }
-    slots<-base$plan$n*prepared[[A]]$slots
+    slots<-base$plan$n*prepared[[A]]$positions
     values[as.character(indices)]<-value*scale
     errors[as.character(indices)]<-slots*term*scale+32*.Machine$double.eps*abs(value*scale)
   }

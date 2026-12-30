@@ -1,19 +1,20 @@
 # Three-owner comparisons with plain R. Rscript tests/catalogue-three.R FAMILY N OUTPUT_DIRECTORY
 # FAMILY: gaussian, poisson, inference, lmer, gee, poisson-lasso, tables (more as they are added).
 args<-commandArgs(TRUE);family<-args[1];n<-as.integer(args[2]);root<-args[3]
+P<-if(length(args)>3L)as.integer(args[4]) else 5L
 dir.create(root,recursive=TRUE,showWarnings=FALSE);root<-normalizePath(root,mustWork=TRUE)
 source('tests/step1-fixture.R')
 set.seed(20261300+n)
 p<-5L;x<-matrix(rnorm(n*p),n,p)%*%chol(.5^abs(outer(seq_len(p),seq_len(p),'-')))
 colnames(x)<-paste0('x',seq_len(p));d<-data.frame(id=seq_len(n),x)
 d$g<-factor(sample(rep(1:8,length.out=n)));d$o<-rnorm(n,sd=.1);d$w<-sample(1:2,n,replace=TRUE)
-eta<-.2+drop(x%*%c(.5,-.4,.3,0,.2))
+x[,-seq_len(P)]<-0;eta<-.2+drop(x%*%c(.5,-.4,.3,0,.2))
 d$y<-eta+rnorm(8,sd=.6)[d$g]+rnorm(n);d$count<-rpois(n,exp(eta-.3+d$o));d$bin<-rbinom(n,1,plogis(eta-.2))
-owners<-list(A=c('id','y','count','bin','x1','x4','g'),B=c('id','x2','x5','o','w'),C=c('id','x3'))
+owners<-list(A=c('id','y','count','bin','x1',if(P>=4)'x4','g'),B=c('id','x2',if(P>=5)'x5','o','w'),C=c('id','x3'))
 f<-step1_fixture(lapply(owners,function(v)d[sample.int(n),v]),root)
 invisible(ds.vert.align('D',id='id',datasources=f$conns))
 for(name in c('bytes','calls','request_bytes','reply_bytes'))f$metrics[[name]]<-0
-tight<-glm.control(epsilon=1e-15,maxit=200);rhs<-paste0('x',1:5);errors<-c();start<-proc.time()[3]
+tight<-glm.control(epsilon=1e-15,maxit=200);rhs<-paste0('x',seq_len(P));errors<-c();start<-proc.time()[3]
 exact_se<-function(g){x<-model.matrix(g);mu<-fitted(g);v<-switch(g$family$family,binomial=mu*(1-mu),poisson=mu,gaussian=NULL)
   if(is.null(v))return(sqrt(diag(vcov(g))));sqrt(diag(solve(crossprod(x*sqrt(g$prior.weights*v)))))}
 compare_glm<-function(fit,ref,tag) {
@@ -74,6 +75,12 @@ if(family=='tables') {
   refused<-tryCatch({ds.vert.mantelhaen.test('smoke','case','stratum',data='D',datasources=f$conns);FALSE},
     error=function(e)grepl('multi-owner admission',conditionMessage(e)))
   errors['three_owner_refused']<-as.numeric(!refused)
+}
+if(family=='binomial-lasso') {
+  form<-reformulate(rhs,'bin')
+  fit<-ds.vert.lasso(form,'D',lambda=.02,family='binomial',datasources=f$conns)
+  ref<-glmnet::glmnet(x[,seq_len(P),drop=FALSE],d$bin,family='binomial',lambda=.02,control=list(thresh=1e-20,maxit=1e7))
+  errors['coef']<-max(abs(fit$coefficients-as.matrix(coef(ref))));errors['dev_ratio']<-max(abs(fit$dev.ratio-ref$dev.ratio))
 }
 if(family=='lmer') {
   form<-y~x1+x2+x3+x4+x5+(1|g)
