@@ -151,6 +151,8 @@ ds.vert.chisq_cross <- function(data, var1, var2,
 ds.vert.cox <- function(formula, data = NULL,
                         method = c("profile", "discrete"),
                         datasources = NULL, ...) {
+  if (identical(match.arg(method), "discrete"))
+    stop("Discrete-time survival is ds.vert.survglm(Surv(time, event) ~ terms, data, breaks = ...)", call. = FALSE)
   stop("This family requires the new dsVert computation core; alignment and saved row orders are available now", call. = FALSE)
   method <- match.arg(method)
   datasources <- .dsvert_datasources(datasources)

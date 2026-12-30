@@ -131,3 +131,6 @@ S3method(coef,dsvert_ipw)
 S3method(vcov,dsvert_ipw)
 S3method(nobs,dsvert_ipw)
 S3method(summary,dsvert_ipw)
+
+export(ds.vert.survglm)
+S3method(print,dsvert_survglm)
