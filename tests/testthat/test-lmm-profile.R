@@ -38,8 +38,8 @@ test_that("the profiled lmer certificate bounds the fit and refuses a tighter to
       ZtZ = lapply(groups, function(ix) crossprod(Z[ix,,drop=FALSE])),
       ZtXy = lapply(groups, function(ix) crossprod(Z[ix,,drop=FALSE], cbind(X,y)[ix,,drop=FALSE])),
       coefficient_names = colnames(X))
-    # Errors as released at about 58 fractional bits.
-    e <- 1e-17;scaled <- function(f)list(XtX=f*abs(moments$XtX),Xty=f*abs(moments$Xty),yty=f*moments$yty,
+    # Errors as released at about 52 fractional bits.
+    e <- 1e-15;scaled <- function(f)list(XtX=f*abs(moments$XtX),Xty=f*abs(moments$Xty),yty=f*moments$yty,
       ZtZ=lapply(moments$ZtZ,function(m)f*abs(m)),ZtXy=lapply(moments$ZtXy,function(m)f*abs(m)))
     fit <- .dsvert_lmm_profile(moments, reml = reml, tol = 1e-12, max_iter = 1000L)
     certificate <- .vert_lmm_certificate(moments, fit, reml, scaled(e))

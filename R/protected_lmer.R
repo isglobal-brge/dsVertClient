@@ -168,9 +168,10 @@ print.dsvert_lmer <- function(x,...) {
   nAi<-bound_inverse(z$A,z$Ai);nAugi<-tryCatch(bound_inverse(z$aug,solve(z$aug)),error=function(e)Inf)
   if(!is.finite(nAi)||!is.finite(nAugi)||!is.finite(z$rss)||z$rss<=0)return(fail)
   # Released to exact moments at the returned L: B' - B = -B' dP B.
-  data_A<-function(nb) {
-    dB<-nb^2*eP/(1-nb*eP);if(any(!is.finite(dB)|nb*eP>=.5))return(Inf)
-    eW+sum((2*nZ*eZ+eZ^2)*(nb+dB)+nZ^2*dB)
+  data_A<-function(nb,scale=1) {
+    ep<-scale*eP;ez<-scale*eZ
+    dB<-nb^2*ep/(1-nb*ep);if(any(!is.finite(dB)|nb*ep>=.5))return(Inf)
+    scale*eW+sum((2*nZ*ez+ez^2)*(nb+dB)+nZ^2*dB)
   }
   dA<-data_A(nB);if(!is.finite(dA)||nAugi*dA>=.25)return(fail)
   nAugi_star<-nAugi/(1-nAugi*dA);nAi_star<-nAi/(1-nAi*dA);nB_star<-nB+nB^2*eP/(1-nB*eP)
@@ -188,14 +189,15 @@ print.dsvert_lmer <- function(x,...) {
     k<-kappa(rho);if(k>=1/3)return(Inf);psi<-k/(1-k)
     -df*log1p(-psi/(1-psi))-(if(reml)p else 0)*log1p(-psi)-G*q*log1p(-k)
   }
-  # |d at the released moments - d at the exact ones| for complex L within rho.
-  data_move<-function(rho) {
+  # |d at the released moments - d at the exact ones| for complex L within rho,
+  # or for moments within scale times the released errors of the exact ones.
+  data_move<-function(rho,scale=1) {
     k<-kappa(rho);if(k>=1/4)return(Inf);psi<-k/(1-k);lr<-l+rho
     nb<-pmin(nB_star+psi*nPi,lr^2*(1+lr^2*R/(1-k)))
-    dA<-data_A(nb);if(!is.finite(dA))return(Inf)
+    dA<-data_A(nb,scale);if(!is.finite(dA))return(Inf)
     pd<-nAugi_star*dA;if(psi+pd>=1)return(Inf)
     zeta<-pd/((1-psi)*(1-psi-pd))/(1-psi/(1-psi));if(zeta>=.5)return(Inf)
-    px<-nAi_star*dA/(1-psi);cond<-(1+lr^2*R/(1-k))*lr^2*eP
+    px<-nAi_star*dA/(1-psi);cond<-(1+lr^2*R/(1-k))*lr^2*scale*eP
     if(px>=.5||any(cond>=.5))return(Inf)
     -df*log1p(-zeta)-(if(reml)p else 0)*log1p(-px)-sum(q*log1p(-cond))
   }
@@ -206,6 +208,32 @@ print.dsvert_lmer <- function(x,...) {
   if(!is.finite(best))return(fail)
   rho<-chosen;md<-data_move(rho)
   grad<-.vert_lmm_gradient(s,L,reml,z);F<-grad[index]
+  # The score's data error to first order, by complex steps on each released
+  # moment; the rest (Cauchy in a data direction t, |t| <= tau) is at most
+  # sup|score(t)-score(0)|/(tau(tau-1)), itself bounded by the data moves.
+  sensitivity<-rep(0,m);hd<-1e-20
+  step<-function(field,i,j=NULL,g=NULL,bound) {
+    if(!is.finite(bound)||bound==0)return(invisible(NULL))
+    t<-s
+    if(is.null(g)) {
+      x<-t[[field]]+0i;if(is.null(j))x[i]<-x[i]+1i*hd else {x[i,j]<-x[i,j]+1i*hd;if(i!=j)x[j,i]<-x[j,i]+1i*hd};t[[field]]<-x
+    } else {
+      x<-t[[field]][[g]]+0i;x[i,j]<-x[i,j]+1i*hd;if(field=="ZtZ"&&i!=j)x[j,i]<-x[j,i]+1i*hd;t[[field]][[g]]<-x
+    }
+    sensitivity<<-sensitivity+abs(Im(.vert_lmm_gradient(t,L,reml)[index])/hd)*bound
+    invisible(NULL)
+  }
+  for(i in seq_len(p))for(j in seq_len(i))step("XtX",i,j,bound=errors$XtX[i,j])
+  for(i in seq_len(p))step("Xty",i,bound=errors$Xty[i])
+  step("yty",1L,bound=errors$yty)
+  for(g in seq_len(G)) {
+    for(i in seq_len(q))for(j in seq_len(i))step("ZtZ",i,j,g,errors$ZtZ[[g]][i,j])
+    for(i in seq_len(q))for(j in seq_len(p+1L))step("ZtXy",i,j,g,errors$ZtXy[[g]][i,j])
+  }
+  tau<-NA_real_
+  for(trial in 10^(6:2))if(is.finite(data_move(rho,trial+1))){tau<-trial;break}
+  if(is.na(tau))return(fail)
+  rest<-(data_move(rho,tau+1)+md)/rho/(tau*(tau-1))
   h<-1e-20*max(1,l);H<-matrix(0,m,m)
   for(j in seq_len(m)) {
     E<-matrix(0,q,q);E[index[j]]<-1
@@ -213,7 +241,7 @@ print.dsvert_lmer <- function(x,...) {
   }
   H<-(H+t(H))/2
   fpF<-64*eps*attr(grad,"gross");fpH<-1e3*eps*max(1,sqrt(sum(H^2)))
-  score<-sqrt(sum((abs(F)+fpF+md/rho)^2))
+  score<-sqrt(sum((abs(F)+fpF+pmin(md/rho,sensitivity+rest))^2))
   ev<-eigen(H,symmetric=TRUE,only.values=TRUE)$values
   mu<-min(ev)-64*eps*max(abs(ev))-2*md/rho^2-fpH
   if(!is.finite(mu)||mu<=0)return(fail)
