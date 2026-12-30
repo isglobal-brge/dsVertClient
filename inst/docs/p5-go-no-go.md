@@ -191,6 +191,9 @@ median 29.04 s, 310 rounds). Those are completed single-request prices.
 | --- | --- | --- | --- | --- |
 | compare, 2 owners, N=1024 | censored-time | unknown | unknown | unknown |
 | truncpr, 2 owners, N=1024 | censored-time | unknown | unknown | unknown |
+| compare, 2 owners, N=1024 | failed | unknown | unknown | unknown |
+| compare, 2 owners, N=1024 | censored-time | unknown | unknown | unknown |
+| compare, 2 owners, N=1024 | censored-time | unknown | unknown | unknown |
 
 Native batches omit federation and DSI encoding; they cannot establish a DSI saving.
 
@@ -198,6 +201,13 @@ Native batches omit federation and DSI encoding; they cannot establish a DSI sav
 | --- | --- | --- | --- | --- | --- |
 | compare, 2 owners, N=1024 | censored-time | unknown | unknown | unknown | unknown |
 | truncpr, 2 owners, N=1024 | censored-time | unknown | unknown | unknown | unknown |
+| compare, 2 owners, N=1024 | completed | 128 | 0.6081 | 3.7533 | 42587 |
+| compare, 2 owners, N=1024 | completed | 128 | 0.2928 | 3.7533 | 42587 |
+| compare, 3 owners, N=1024 | censored-time | unknown | unknown | unknown | unknown |
+| compare, 3 owners, N=1024 | censored-time | unknown | unknown | unknown | unknown |
+| truncpr, 2 owners, N=1024 | censored-time | unknown | unknown | unknown | unknown |
+| truncpr, 2 owners, N=1024 | completed | 152 | 0.4869 | 4.5406 | 17132 |
+| truncpr, 3 owners, N=1024 | censored-time | unknown | unknown | unknown | unknown |
 
 CPU, peak RSS, hashes, affinities and host contention remain in the JSON observations.
 Independent native and DSI trials ran on separate single CPUs on a shared host. Their wall times
@@ -263,6 +273,9 @@ not final totals or completed unit prices:
 | bench-c2-truncpr-edabits-3-1-1 | censored-time | 852.75 | 667.3 | 1772.249 |
 | bench-d-compare-edabits-2-1024-1 | censored-time | 852.22 | 470.6 | 1947.588 |
 | bench-d-truncpr-edabits-2-1024-1 | censored-time | 853.06 | 491.2 | 3188.106 |
+| bench-e-compare-edabits-2-1024-1 | failed | 0.34 | 45.0 | unavailable |
+| bench-e-compare-edabits-2-1024-2 | censored-time | 855.82 | 492.0 | 1659.657 |
+| bench-e-compare-edabits-2-1024-3 | censored-time | 855.16 | 491.1 | 4010.178 |
 | bench-mascot-2-1024-1 | censored-memory | 43.65 | 2009.4 | unavailable |
 | bench-mascot-2-64-1 | harness-failure | 32.37 | 241.9 | unavailable |
 | bench-truncpr-dealer-2-1 | failed | 3.60 | 154.7 | unavailable |

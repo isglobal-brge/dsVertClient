@@ -236,7 +236,7 @@ prices["native_binary_records"] = native_binary
 # Complete native batches are useful protocol measurements, but never DSI
 # prices. Keep failed/censored batches without dividing their partial counters.
 native_integer = []
-for path in sorted(root.glob("native-d-*/resources.json")):
+for path in sorted(list(root.glob("native-d-*/resources.json")) + list(root.glob("native-e-*/resources.json"))):
     profile_path = path.parent / "profile.json"
     if not profile_path.exists():
         continue
