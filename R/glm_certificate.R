@@ -85,7 +85,7 @@
   norm<-2*max(rowSums(abs(inverse)))
   variance<-min(diag(inverse))/2
   if(!is.finite(norm)||norm<=0||!is.finite(variance)||variance<=0)return(0)
-  delta<-min(variance/2,goal*sqrt(variance)/8)
+  delta<-min(variance/2,goal*sqrt(variance))
   delta/(norm^2+delta*norm)
 }
 
