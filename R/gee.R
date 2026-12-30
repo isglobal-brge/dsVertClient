@@ -35,7 +35,7 @@
 
 .vert_gee <- function(formula,data,id,corstr,datasources) {
   conns<-.dsvert_datasources(datasources);t<-.vert_gee_terms(formula)
-  if(length(conns)!=2L)stop("Gaussian GEE currently needs two owners",call.=FALSE)
+  if(length(conns)<2L)stop("Gaussian GEE needs at least two owners",call.=FALSE)
   if(!is.character(id)||length(id)!=1L)stop("Name the cluster variable with id=",call.=FALSE)
   fraction<-52L
   # Design Gram on the complete aligned cohort.
@@ -102,7 +102,7 @@
 #' @param data Aligned table name.
 #' @param id Name of the cluster variable (held by one owner).
 #' @param corstr "independence" or "exchangeable".
-#' @param datasources DataSHIELD connections (two owners).
+#' @param datasources DataSHIELD connections (two or more owners; three or more use the keyed chain).
 #' @export
 ds.vert.geeglm <- function(formula,family=stats::gaussian(),data=NULL,id,corstr=c("independence","exchangeable"),datasources=NULL) {
   if(is.character(family))family<-get(family,asNamespace("stats"))()

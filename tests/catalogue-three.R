@@ -1,0 +1,91 @@
+# Three-owner comparisons with plain R. Rscript tests/catalogue-three.R FAMILY N OUTPUT_DIRECTORY
+# FAMILY: gaussian, poisson, inference, lmer, gee, poisson-lasso, tables (more as they are added).
+args<-commandArgs(TRUE);family<-args[1];n<-as.integer(args[2]);root<-args[3]
+dir.create(root,recursive=TRUE,showWarnings=FALSE);root<-normalizePath(root,mustWork=TRUE)
+source('tests/step1-fixture.R')
+set.seed(20261300+n)
+p<-5L;x<-matrix(rnorm(n*p),n,p)%*%chol(.5^abs(outer(seq_len(p),seq_len(p),'-')))
+colnames(x)<-paste0('x',seq_len(p));d<-data.frame(id=seq_len(n),x)
+d$g<-factor(sample(rep(1:8,length.out=n)));d$o<-rnorm(n,sd=.1);d$w<-sample(1:2,n,replace=TRUE)
+eta<-.2+drop(x%*%c(.5,-.4,.3,0,.2))
+d$y<-eta+rnorm(8,sd=.6)[d$g]+rnorm(n);d$count<-rpois(n,exp(eta-.3+d$o));d$bin<-rbinom(n,1,plogis(eta-.2))
+owners<-list(A=c('id','y','count','bin','x1','x4','g'),B=c('id','x2','x5','o','w'),C=c('id','x3'))
+f<-step1_fixture(lapply(owners,function(v)d[sample.int(n),v]),root)
+invisible(ds.vert.align('D',id='id',datasources=f$conns))
+for(name in c('bytes','calls','request_bytes','reply_bytes'))f$metrics[[name]]<-0
+tight<-glm.control(epsilon=1e-15,maxit=200);rhs<-paste0('x',1:5);errors<-c();start<-proc.time()[3]
+exact_se<-function(g){x<-model.matrix(g);mu<-fitted(g);v<-switch(g$family$family,binomial=mu*(1-mu),poisson=mu,gaussian=NULL)
+  if(is.null(v))return(sqrt(diag(vcov(g))));sqrt(diag(solve(crossprod(x*sqrt(g$prior.weights*v)))))}
+compare_glm<-function(fit,ref,tag) {
+  errors[paste0(tag,'_coef')]<<-max(abs(coef(fit)-coef(ref)))
+  errors[paste0(tag,'_se')]<<-max(abs(fit$se-exact_se(ref)))
+  errors[paste0(tag,'_deviance')]<<-abs(fit$deviance-deviance(ref))/max(1,deviance(ref))
+}
+if(family%in%c('gaussian','poisson','binomial')) {
+  response<-switch(family,gaussian='y',poisson='count',binomial='bin')
+  form<-reformulate(c(rhs,if(family=='poisson')'offset(o)'),response)
+  fit<-ds.vert.glm(form,'D',family=family,weights=if(family!='binomial')'w',datasources=f$conns)
+  ref<-glm(form,family,d,weights=if(family!='binomial')w else NULL,control=tight)
+  compare_glm(fit,ref,family)
+}
+if(family=='inference') {
+  for(fam in c('gaussian','poisson')) {
+    response<-if(fam=='gaussian')'y' else 'count'
+    small<-reformulate(c('x1','x2'),response);large<-reformulate(rhs,response)
+    f1<-ds.vert.glm(small,'D',family=fam,datasources=f$conns);f2<-ds.vert.glm(large,'D',family=fam,datasources=f$conns)
+    r1<-glm(small,fam,d,control=tight);r2<-glm(large,fam,d,control=tight)
+    a<-anova(f1,f2);ra<-anova(r1,r2)
+    errors[paste0(fam,'_anova')]<-max(abs(unlist(a[2,-1])-unlist(ra[2,-1]))/pmax(1,abs(unlist(ra[2,-1]))))
+    errors[paste0(fam,'_confint')]<-max(abs(ds.vert.confint(f2)-confint.default(r2)))
+    w<-ds.vert.wald(f2,c('x3','x5'));b<-coef(r2)[c('x3','x5')];v<-vcov(r2)[c('x3','x5'),c('x3','x5')]
+    errors[paste0(fam,'_wald')]<-abs(w$statistic-drop(t(b)%*%solve(v,b)))/max(1,w$statistic)
+  }
+}
+if(family=='gee') {
+  r<-d[order(d$g),]
+  for(corstr in c('independence','exchangeable')) {
+    fit<-ds.vert.geeglm(y~x1+x2+x3+x4+x5,data='D',id='g',corstr=corstr,datasources=f$conns)
+    ref<-geepack::geeglm(y~x1+x2+x3+x4+x5,id=g,data=r,corstr=corstr,control=geepack::geese.control(epsilon=1e-15,maxit=1000))
+    errors[paste0(corstr,'_coef')]<-max(abs(coef(fit)-coef(ref)))
+    errors[paste0(corstr,'_se')]<-max(abs(fit$se-sqrt(diag(vcov(ref)))))
+    if(corstr=='exchangeable')errors['alpha']<-abs(fit$geese$alpha-ref$geese$alpha)
+  }
+}
+if(family=='poisson-lasso') {
+  form<-reformulate(c(rhs,'offset(o)'),'count')
+  fit<-ds.vert.lasso(form,'D',family='poisson',weights='w',nlambda=3,datasources=f$conns)
+  ref<-glmnet::glmnet(x,d$count,family='poisson',weights=d$w,offset=d$o,nlambda=3,control=list(thresh=1e-20,maxit=1e7))
+  errors['lambda']<-max(abs(fit$lambda/ref$lambda-1));errors['path_length']<-abs(length(fit$lambda)-length(ref$lambda))
+  errors['coef']<-max(abs(fit$coefficients-as.matrix(coef(ref))));errors['dev_ratio']<-max(abs(fit$dev.ratio-ref$dev.ratio))
+}
+if(family=='tables') {
+  d$smoke<-factor(ifelse(d$x1>0,'yes','no'));d$case<-factor(ifelse(d$y>median(d$y),'case','control'))
+  d$stratum<-factor(cut(d$x3,c(-Inf,-.5,.5,Inf),labels=c('low','mid','high')));d$site<-factor(d$g%in%1:4,labels=c('north','south'))
+  owners2<-list(A=c('id','smoke','site'),B=c('id','case'),C=c('id','stratum'))
+  f$cleanup();f<-step1_fixture(lapply(owners2,function(v)d[sample.int(n),v]),root)
+  invisible(ds.vert.align('D',id='id',datasources=f$conns))
+  t1<-ds.vert.table('smoke','case',data='D',datasources=f$conns)
+  errors['table']<-max(abs(unclass(t1)-unclass(table(d$smoke,d$case))))
+  chi<-ds.vert.chisq.test('smoke','case',data='D',datasources=f$conns);rchi<-chisq.test(table(d$smoke,d$case))
+  errors['chisq']<-abs(chi$statistic-rchi$statistic)+abs(chi$p.value-rchi$p.value)
+  mh<-ds.vert.mantelhaen.test('smoke','case','site',data='D',datasources=f$conns);rmh<-mantelhaen.test(table(d$smoke,d$case,d$site))
+  errors['mantelhaen']<-abs(mh$statistic-rmh$statistic)+abs(mh$p.value-rmh$p.value)
+  refused<-tryCatch({ds.vert.mantelhaen.test('smoke','case','stratum',data='D',datasources=f$conns);FALSE},
+    error=function(e)grepl('multi-owner admission',conditionMessage(e)))
+  errors['three_owner_refused']<-as.numeric(!refused)
+}
+if(family=='lmer') {
+  form<-y~x1+x2+x3+x4+x5+(1|g)
+  source('tests/step2d-reference.R')
+  for(reml in c(TRUE,FALSE)) {
+    fit<-ds.vert.lmer(form,'D',REML=reml,datasources=f$conns);ref<-reference_intercept(form,d,REML=reml)
+    tag<-if(reml)'reml' else 'ml'
+    errors[paste0(tag,'_coef')]<-max(abs(coef(fit)-lme4::fixef(ref)))
+    errors[paste0(tag,'_se')]<-max(abs(fit$se-sqrt(diag(as.matrix(vcov(ref))))))
+    errors[paste0(tag,'_loglik')]<-abs(as.numeric(logLik(fit))-as.numeric(logLik(ref)))/max(1,abs(as.numeric(logLik(ref))))
+  }
+}
+elapsed<-proc.time()[3]-start
+result<-data.frame(family=paste('three',family),n=n,p=p,seconds=elapsed,bytes=f$metrics$bytes,calls=f$metrics$calls,t(errors))
+write.csv(result,file.path(root,'result.csv'),row.names=FALSE);print(result)
+stopifnot(length(errors)>0,all(errors<=1e-8));f$cleanup();cat('PASS: three-owner',family,'against R\n')

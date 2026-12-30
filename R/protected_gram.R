@@ -228,7 +228,8 @@
   # Draft-3 step 17 is the conservative default until multi-owner private
   # admission has a specified lane for every key holder.
   if(length(conns)>2L) {
-    if(mode!="gram"&&!(mode=="score-base"&&family=="poisson"))stop("This iterative model needs the separate-key chain producer",call.=FALSE)
+    chainable<-mode=="gram"||(mode%in%c("score-base","score-gram")&&family=="poisson")||(mode%in%c("totals","score-base")&&family=="gaussian")
+    if(!chainable)stop("This iterative model needs the multi-owner separable-link producer",call.=FALSE)
     joint<-FALSE
   }
   if(!is.character(data)||length(data)!=1L)stop("Supply the aligned table name with data=",call.=FALSE)
@@ -363,9 +364,12 @@
     requested<-vapply(columns,`[[`,character(1),"name")
     plan<-make_plan(f$session,f$keys)
   }
-  .vert_model_call(conns,data,model,"plan",plan)
+  planned<-.vert_model_call(conns,data,model,"plan",plan)
+  # Three or more owners: weighted, offset, interaction and total products run
+  # on the keyed chain, one local factor per owner and row.
+  chained<-length(conns)>2L&&any(vapply(planned,function(x)!is.null(x$chain),logical(1)))
   if(mode=="gram")message("Computing model moments for ",plan$n," aligned people.")
-  runs<-lapply(seq_along(.vert_pairs(plan$keys)),function(direction).vert_cross_run(conns,data,model,plan,direction,fraction))
+  runs<-if(chained)list() else lapply(seq_along(.vert_pairs(plan$keys)),function(direction).vert_cross_run(conns,data,model,plan,direction,fraction))
   locals<-.vert_model_call(conns,data,model,"local")
   generic<-any(vapply(locals,function(x)isTRUE(x$generic),logical(1)))
   n<-if(joint)locals[[1]]$n else plan$n
@@ -381,7 +385,24 @@
   }
   if(generic) {
     values<-errors<-numeric();qe<-plan$n*(2^(-fraction+1)+2^(-2*fraction-2))
-    for(run in runs) {
+    if(chained) {
+      groups<-planned[[1]]$chain
+      if(!all(vapply(planned,function(x)identical(x$chain,groups),logical(1))))stop("Owners received different product chains",call.=FALSE)
+      chain<-.vert_chain_groups(model,groups,lapply(planned,`[[`,"scales"),conns,data,plan,fraction)
+      add<-function(full,value,error) {
+        name<-strsplit(full,"#",fixed=TRUE)[[1]][1]
+        if(!name%in%names(values)){values[name]<<-0;errors[name]<<-0}
+        values[name]<<-values[name]+value;errors[name]<<-errors[name]+error
+      }
+      for(group in groups)for(k in seq_along(group$outputs)) {
+        id<-as.character(group$outputs[[k]]);add(group$names[[k]],chain$values[[id]],chain$errors[[id]])
+      }
+      for(z in planned)for(full in names(z$local_totals)) {
+        t<-unlist(z$local_totals[[full]]);add(full,t[1],2*plan$n*.Machine$double.eps*t[2])
+      }
+      runs<-list(list(metrics=chain$traffic,profile=chain$profiles))
+    }
+    if(!chained)for(run in runs) {
       own<-names(plan$keys)[vapply(plan$keys,identical,logical(1),y=run$spec$Owner)]
       other<-setdiff(names(plan$keys),own)
       for(total in run$spec$Totals) {

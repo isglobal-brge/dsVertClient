@@ -34,11 +34,20 @@
   }
   groups<-prepared[[1]]$groups
   if(!all(vapply(prepared,function(x)identical(x$groups,groups),logical(1))))stop("Owners received different chain layouts",call.=FALSE)
+  run<-.vert_chain_groups(model,groups,lapply(prepared,`[[`,"scales"),conns,data,base$plan,fraction)
+  values<-run$values;errors<-run$errors;profiles<-run$profiles;metrics<-run$traffic
+  order<-as.character(seq_along(values))
+  list(value=unname(values[order]),error=unname(errors[order]),profiles=profiles,traffic=metrics)
+}
+
+# Runs planned single-vector chains (one local factor per owner and row) and
+# returns their totals by output id, with the bound from fixed-point factors.
+.vert_chain_groups <- function(model,groups,scales,conns,data,plan,fraction) {
   metrics<-list(keys=0,inputs=0,replies=0,relay_legs=0);profiles<-list();values<-errors<-numeric()
-  keysites<-setNames(names(conns),unlist(base$plan$keys))
+  keysites<-setNames(names(conns),unlist(plan$keys))
   for(group in seq_along(groups)) {
     g<-groups[[group]];route<-unlist(g$route);outputs<-unlist(g$outputs)
-    scale<-prod(vapply(prepared,function(x)x$scales[[group]],numeric(1)))
+    scale<-prod(vapply(scales,function(x)x[[group]],numeric(1)))
     if(!is.finite(scale)||scale<=0)stop("Chain reconstruction exceeds numerical range",call.=FALSE)
     # Preflight the public normalization instead of repeating an entire fit
     # because a product of dyadic scales magnified the initial rounding unit.
@@ -47,7 +56,7 @@
     invoke<-function(site,action,request=list(),number=0L)
       .vert_model_call(conns[site],data,model,paste0("chain-",action),c(list(group=group),request),number)[[site]]
     relay<-function(reply,from,to,action,category) {
-      key<-base$plan$keys[[to]];frame<-reply$messages[[key]]
+      key<-plan$keys[[to]];frame<-reply$messages[[key]]
       if(is.null(frame))stop("Missing planned chain message",call.=FALSE)
       number<-0L;tail<-""
       send<-function(value,last) {
@@ -66,7 +75,7 @@
       if(!is.null(frame$blocks))for(b in seq_len(frame$blocks))
         send(invoke(from,"get",list(peer=key),b)$value,b==frame$blocks)
       else send(frame$message,TRUE)
-      invoke(to,action,list(peer=base$plan$keys[[from]],message=tail))
+      invoke(to,action,list(peer=plan$keys[[from]],message=tail))
     }
     distribute<-function(replies,action,category) {
       for(from in names(replies))for(key in names(replies[[from]]$messages))
@@ -102,10 +111,9 @@
     value<-check(tail(route,1))
     m<-length(route);unit<-2^(-precision-1L)
     # Telescoping the product of m independently rounded factors, each <=1.
-    error<-base$plan$n*m*unit*(1+unit)^(m-1L)*scale
+    error<-plan$n*m*unit*(1+unit)^(m-1L)*scale
     values[as.character(outputs)]<-value*scale
     errors[as.character(outputs)]<-error+8*m*.Machine$double.eps*abs(value*scale)
   }
-  order<-as.character(seq_along(values))
-  list(value=unname(values[order]),error=unname(errors[order]),profiles=profiles,traffic=metrics)
+  list(values=values,errors=errors,profiles=profiles,traffic=metrics)
 }

@@ -29,9 +29,26 @@
   list(counts=counts,labels=labels,traffic=admission$traffic)
 }
 
+# With three or more owners a table runs between the (at most two) owners that
+# hold its variables and subset, on the common aligned cohort. Counts whose
+# factors sit at three owners need a multi-owner admission lane, which the
+# keyed-chain specification leaves open, so they are refused.
+.vert_table_owners <- function(conns,data,variables,subset) {
+  if(length(conns)<=2L)return(conns)
+  schema<-.vert_model_call(conns,data,paste0("model-",paste(format(openssl::rand_bytes(16)),collapse="")),"schema")
+  recipe<-.vert_model_recipe(stats::as.formula(paste("~",paste0("factor(",variables,")",collapse="+")),env=baseenv()),schema)
+  sites<-unique(vapply(recipe$expressions,`[[`,character(1),"site"))
+  if(!is.null(subset))sites<-unique(c(sites,names(Filter(length,.vert_local_subsets(subset,schema)))))
+  if(length(sites)>2L)stop("A table whose variables or subset span three or more owners needs the multi-owner admission lane, not yet specified",call.=FALSE)
+  if(length(sites)<2L)sites<-c(sites,setdiff(names(conns),sites)[1])
+  conns[names(conns)%in%sites]
+}
+
 .vert_table <- function(variables,data,subset,na.action,datasources) {
   conns<-.dsvert_datasources(datasources)
-  if(length(conns)!=2L)stop("Tables across owners currently need two owners",call.=FALSE)
+  if(!is.character(variables)||!length(variables)||anyNA(variables))stop("Name the table variables",call.=FALSE)
+  conns<-.vert_table_owners(conns,data,variables,subset)
+  if(length(conns)!=2L)stop("Tables across owners need two owners",call.=FALSE)
   if(!is.character(data)||length(data)!=1L)stop("Supply the aligned table name with data=",call.=FALSE)
   if(!is.character(variables)||!length(variables)||anyNA(variables))stop("Name the table variables",call.=FALSE)
   schema<-.vert_model_call(conns,data,paste0("model-",paste(format(openssl::rand_bytes(16)),collapse="")),"schema")
