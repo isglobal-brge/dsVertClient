@@ -234,9 +234,11 @@
   multi<-length(conns)>2L
   if(multi) {
     chainable<-mode=="gram"||(mode%in%c("score-base","score-gram")&&family=="poisson")||(mode%in%c("totals","score-base")&&family=="gaussian")||
-      (length(conns)==3L&&mode=="score-gram"&&family=="binomial")
+      (length(conns)==3L&&mode=="score-gram"&&family%in%c("binomial","survival"))
     if(!chainable)stop("This iterative model needs the multi-owner separable-link producer",call.=FALSE)
-    joint<-joint&&family%in%c("gaussian","poisson")&&na.action%in%c("na.omit","na.exclude")&&is.null(ipw)&&is.null(auxiliary)&&is.null(survival)
+    # Survival always admits its period counts jointly, whatever the cohort.
+    joint<-if(identical(family,"survival"))TRUE else
+      joint&&family%in%c("gaussian","poisson")&&na.action%in%c("na.omit","na.exclude")&&is.null(ipw)&&is.null(auxiliary)&&is.null(survival)
   }
   if(!is.character(data)||length(data)!=1L)stop("Supply the aligned table name with data=",call.=FALSE)
   model<-paste0("model-",paste(format(openssl::rand_bytes(16)),collapse=""))
@@ -286,7 +288,7 @@
         subset=if(joint)subsets[[s]] else subset,family=family,na.action=na.action),
         if(!is.null(survival))list(breaks=as.list(survival$breaks)))))),names(conns))
   prepared<-.vert_request(conns,preparation)
-  if(multi&&joint&&all(vapply(prepared,function(z)isTRUE(z$complete),logical(1)))) {
+  if(multi&&joint&&!identical(family,"survival")&&all(vapply(prepared,function(z)isTRUE(z$complete),logical(1)))) {
     # Every owner states that its eligibility covers every aligned row: the
     # joint cohort is the aligned cohort, so no admission is needed (step 17).
     try(.vert_model_call(conns,data,model,"close"),silent=TRUE)

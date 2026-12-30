@@ -18,12 +18,15 @@
 
 .vert_survival <- function(formula,data,breaks,weights,subset,offset,control,datasources,na.action) {
   conns<-.dsvert_datasources(datasources);parsed<-.vert_surv_formula(formula)
-  if(length(conns)!=2L)stop("Discrete-time survival currently needs two owners",call.=FALSE)
+  if(!length(conns)%in%2:3)stop("Discrete-time survival needs two or three owners",call.=FALSE)
   if(!is.numeric(breaks)||!length(breaks)||any(!is.finite(breaks))||any(breaks<=0)||any(diff(breaks)<=0))
     stop("Supply positive increasing breaks, as the cut points of survival::survSplit",call.=FALSE)
   prepare<-function(fraction).vert_protected_moments(parsed$formula,data,conns,subset,fraction=fraction,family="survival",
     weights=weights,offset=offset,mode="score-gram",retain=TRUE,na.action=na.action,survival=list(time=parsed$time,breaks=breaks))
-  fraction<-56L;base<-prepare(fraction)
+  # Three owners: the certified three-owner series and four quantized factors
+  # start coarser, as for the logistic; the certificate refines both.
+  three<-length(conns)==3L
+  fraction<-if(three)48L else 56L;base<-prepare(fraction)
   close<-function(base) {
     try(.vert_model_call(conns,data,base$model,"close"),silent=TRUE)
     try(.vert_request(conns,call("vertCloseDS",session=base$plan$session)),silent=TRUE)
@@ -35,7 +38,7 @@
   gram<-m$scatter[predictors,predictors,drop=FALSE]+m$mass*outer(m$center[predictors],m$center[predictors])
   gram_bound<-diag(gram)
   if(!is.null(attr(m,"raw.error")))gram_bound<-gram_bound+diag(attr(m,"raw.error")$second[predictors,predictors,drop=FALSE])
-  traffic<-attr(m,"traffic");profiles<-list(attr(m,"profiles"));tolerance<-1e-14
+  traffic<-attr(m,"traffic");profiles<-list(attr(m,"profiles"));tolerance<-if(three)1e-11 else 1e-14
   evaluations<-iterations<-information_passes<-0L;row_bound<-0;coefficient_goal<-1e-11;last_inverse<-NULL
   maxit<-if(is.null(control$maxit))100L else control$maxit
   run<-function(b,kind) {
@@ -71,7 +74,7 @@
     if(abs(person_periods-round(person_periods))>e[2L*k+1L]||e[2L*k+1L]>=.25)stop("Inconsistent person-period total",call.=FALSE)
     person_periods<<-unname(round(person_periods))
     linear<<-v[2L*k+1L+seq_len(size)];linear_error<<-e[2L*k+1L+seq_len(size)]
-    yoffset<<-sum(tail(v,2L));offset_error<<-sum(tail(e,2L))
+    yoffset<<-sum(tail(v,length(conns)));offset_error<<-sum(tail(e,length(conns)))
   }
   constants()
   hazard<-events/risk
