@@ -63,7 +63,8 @@ case("a hello without its place in the plan", "Invalid alignment plan", function
   st <- hello(fx, all3); bind(fx, st, "A", plan = plan_of(st, c("A", "B"))) })
 case("a confirmation dropped on the way", "must confirm this session", function(fx) {
   st <- hello(fx, all3); confirm_all(fx, st, bind_all(fx, st), function(to, m) if (to == "A") m[1] else m) })
-case("a confirmation changed on the way", "Invalid protocol message|message was changed", function(fx) {
+# Binary packets put the routing fields first: a character changed halfway lands in them.
+case("a confirmation changed on the way", "does not belong to the expected server, step or number", function(fx) {
   st <- hello(fx, all3); confirm_all(fx, st, bind_all(fx, st), function(to, m) { if (to == "A") m[[1]] <- flip(m[[1]]); m }) })
 case("a confirmation delivered to the wrong server", "does not belong to the expected server", function(fx) {
   st <- hello(fx, all3); bound <- bind_all(fx, st)
