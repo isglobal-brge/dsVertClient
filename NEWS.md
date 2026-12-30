@@ -1,3 +1,7 @@
+# dsVert 2 tables across owners gated (development)
+
+- `ds.vert.table` and the tests built on it (`ds.vert.chisq.test`, `ds.vert.fisher.test`, `ds.vert.mantelhaen.test`, `ds.vert.epi2x2`, `ds.vert.standardize`) refuse a table whose variables span owners before any count is formed: tables across hospitals wait for the protected comparison that keeps small cells hidden. One-owner tables are unchanged.
+
 # dsVert 2 three owners (development; incomplete)
 
 - With three or more owners, weighted, offset, cross-owner interaction and total products run on the keyed chain (one local factor per owner and row, separate key parts) instead of being refused: weighted Gaussian and Poisson GLMs, inference on their fits, Gaussian GEE and the Poisson lasso work on the complete aligned cohort, compared with plain R in `tests/catalogue-three.R`. lmer already did.
