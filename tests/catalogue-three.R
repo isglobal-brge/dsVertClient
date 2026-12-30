@@ -26,10 +26,10 @@ if(family%in%c('gaussian','poisson','binomial')) {
   response<-switch(family,gaussian='y',poisson='count',binomial='bin')
   form<-reformulate(c(rhs,if(family=='poisson')'offset(o)'),response)
   ref<-glm(form,family,d,weights=if(family!='binomial')w else NULL,control=tight)
-  # DSVERT_START_NEAR=1 starts a logistic fit 1e-9 from R's coefficients; the
+  # DSVERT_START_NEAR=1 starts a logistic fit 1e-6 from R's coefficients; the
   # returned fit and its certificate do not depend on the path.
   fit<-if(family=='binomial'&&nzchar(Sys.getenv('DSVERT_START_NEAR')))
-    dsVertClient:::.vert_binomial(form,'D',NULL,NULL,NULL,list(),f$conns,'na.omit',model_options=list(start=coef(ref)+1e-9)) else
+    dsVertClient:::.vert_binomial(form,'D',NULL,NULL,NULL,list(),f$conns,'na.omit',model_options=list(start=coef(ref)+1e-6)) else
     ds.vert.glm(form,'D',family=family,weights=if(family!='binomial')'w',datasources=f$conns)
   compare_glm(fit,ref,family)
 }
