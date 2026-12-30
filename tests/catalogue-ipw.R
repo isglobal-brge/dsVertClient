@@ -39,14 +39,22 @@ cc$w<-switch(estimand,ATE=ifelse(cc$t==1,1/e,1/(1-e)),ATT=ifelse(cc$t==1,1,e/(1-
 ref<-withCallingHandlers(glm(outcome,family=family,data=cc,weights=w,control=tight),
   warning=function(w)if(grepl('non-integer',conditionMessage(w),fixed=TRUE))invokeRestart('muffleWarning'))
 o<-fit$outcome
-errors<-c(propensity_coef=max(abs(coef(fit$propensity)-coef(ps))),propensity_se=max(abs(fit$propensity$se-sqrt(diag(vcov(ps))))),
-  coef=max(abs(coef(fit)-coef(ref))),se=max(abs(o$se-sqrt(diag(vcov(ref))))),
+# glm stores the covariance of its last IRLS iterate, one step behind its
+# returned coefficients; the reference uses the information at those coefficients.
+exact_se<-function(g) {
+  if(g$family$family=='gaussian')return(sqrt(diag(vcov(g))))
+  x<-model.matrix(g);mu<-fitted(g);v<-if(g$family$family=='binomial')mu*(1-mu) else mu
+  sqrt(diag(solve(crossprod(x*sqrt(g$prior.weights*v)))))
+}
+errors<-c(propensity_coef=max(abs(coef(fit$propensity)-coef(ps))),propensity_se=max(abs(fit$propensity$se-exact_se(ps))),
+  coef=max(abs(coef(fit)-coef(ref))),se=max(abs(o$se-exact_se(ref))),
   deviance=abs(o$deviance-deviance(ref))/max(1,abs(deviance(ref))),
   null_deviance=abs(o$null.deviance-ref$null.deviance)/max(1,abs(ref$null.deviance)),
   aic=if(family=='binomial')0 else abs(o$aic-AIC(ref))/max(1,abs(AIC(ref))),
   df=abs(o$df.residual-ref$df.residual)+abs(o$nobs-sum(ref$prior.weights>0)))
 result<-data.frame(family=family,variant=variant,estimand=estimand,n=n,p=p,rows=o$nobs,seconds=elapsed,bytes=f$metrics$bytes,
-  calls=f$metrics$calls,t(errors),bound_coef=o$score.error,bound_se=o$se.error,weight_error=o$weight.error)
+  calls=f$metrics$calls,t(errors),stored_R_se=max(abs(o$se-sqrt(diag(vcov(ref))))),bound_coef=o$score.error,bound_se=o$se.error,
+  weight_error=o$weight.error)
 write.csv(result,file.path(root,'result.csv'),row.names=FALSE)
 saveRDS(list(fit=fit,reference=ref,propensity=ps),file.path(root,'fit.rds'));print(result)
 stopifnot(all(errors<=1e-8),family!='binomial'||is.na(o$aic));f$cleanup();cat('PASS: IPW R comparison\n')
