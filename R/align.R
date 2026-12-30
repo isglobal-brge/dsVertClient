@@ -121,7 +121,8 @@
   stream<-if(result$blocks>0) paste0(vapply(seq_len(result$blocks),function(i).vert_request(conn,
     call("vertAlignDS",session=session,mode="get",number=as.integer(i)))[[site]]$value,character(1)),collapse="") else ""
   lengths<-as.integer(unlist(header$lengths));ends<-cumsum(lengths)
-  list(to=as.character(unlist(header$to)),packets=substring(stream,ends-lengths+1L,ends),status=header$status)
+  packets<-if(length(lengths)) substring(stream,ends-lengths+1L,ends) else character()
+  list(to=as.character(unlist(header$to)),packets=packets,status=header$status)
 }
 
 # Three or more owners: PSImple, every owner leading one run. The client only
