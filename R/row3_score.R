@@ -26,16 +26,16 @@
       metrics$relay_legs<<-metrics$relay_legs+2*nchar(value,type="bytes")
       width<-if(inherits(conns[[to]],"DSLiteConnection"))786432L else 131072L
       size<-nchar(value);at<-1L
-      # The final fragment travels inside an encoded request: keep it small.
-      while(size-at+1L>if(last)131072L else 0L) {
-        take<-min(width,size-at+1L-if(last)131072L else 0L);number<<-number+1L
+      while(size-at+1L>if(last)width else 0L) {
+        take<-min(width,size-at+1L-if(last)width else 0L);number<<-number+1L
         .vert_model_call(conns[to],data,model,"row-put-raw",number=number,value=substr(value,at,at+take-1L));at<-at+take
       }
       if(last)tail<<-substr(value,at,size)
     }
     if(!is.null(frame$blocks))for(k in seq_len(frame$blocks))send(invoke(from,"get",list(peer=keys[[to]]),k)$value,k==frame$blocks)
     else send(frame$message,TRUE)
-    invoke(to,action,list(peer=keys[[from]],message=tail))
+    .vert_model_call(conns[to],data,model,paste0("row-",action,"-last"),
+        number=match(from,sites),value=tail)[[to]]
   }
   distribute<-function(replies,action,category)for(from in names(replies))for(key in names(replies[[from]]$messages))
     relay(replies[[from]],from,keysites[[key]],action,category)

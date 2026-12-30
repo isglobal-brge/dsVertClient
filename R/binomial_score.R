@@ -8,7 +8,7 @@
   precise<-isTRUE(model_options$precise);ipw<-model_options$ipw
   # Three owners multiply four quantized factors over many slots: start at the
   # accumulation precision their first inference certificate needs.
-  fraction<-if(!is.null(model_options$fraction))as.integer(model_options$fraction) else if(precise)56L else if(length(conns)==3L)44L else 40L
+  fraction<-if(!is.null(model_options$fraction))as.integer(model_options$fraction) else if(precise)56L else if(length(conns)==3L)48L else 40L
   base<-prepare(fraction);weight_error<-.vert_ipw_error(base$moments,ipw)
   on.exit(try(.vert_model_call(conns,data,base$model,"close"),silent=TRUE),add=TRUE)
   on.exit(try(.vert_request(conns,call("vertCloseDS",session=base$plan$session)),silent=TRUE),add=TRUE)
