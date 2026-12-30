@@ -11,7 +11,7 @@
   "undecided"
 }
 
-.vert_mpc_cost <- function(ledger, prices, print = TRUE) {
+.vert_mpc_cost <- function(ledger, prices, print = FALSE) {
   required <- c("family", "owners", "n", "p", "backend", "version", "field_bits", "fraction")
   if (!all(required %in% names(ledger)) || !ledger$owners %in% 2:10 ||
       any(!is.finite(c(ledger$n, ledger$p))) || ledger$n < 1 || ledger$p < 1)
@@ -65,9 +65,13 @@
     measured_lower_seconds = lower_seconds, measured_lower_bytes = lower_bytes,
     derived_lower_bytes=derived_lower, lower_bound_basis=ledger$lower_bound_basis,
     missing = missing, reductions = ledger$reductions, assumptions = ledger$assumptions)
-  if (print) {
-    cat(sprintf("%s, n=%s, p=%s, %d owners: %s\n", ledger$family, ledger$n, ledger$p, ledger$owners, status))
-    if (length(missing)) cat("Unpriced or unspecified:", paste(missing, collapse = "; "), "\n")
+  if (isTRUE(print)) {
+    if (complete) {
+      cat(sprintf("Estimated time: %.1f minutes; estimated data transfer: %.2f GB.\n",
+        seconds / 60, bytes / 1e9))
+    } else {
+      cat("No cost estimate is available yet for this model.\n")
+    }
   }
   result
 }
@@ -96,8 +100,10 @@
       "owner preflight memory bound", "cold and reused session accounting"))
   file <- system.file("extdata", "mpc-costs.json", package="dsVertClient")
   prices <- if(nzchar(file))jsonlite::fromJSON(file,simplifyVector=FALSE) else list(records=list())
-  result <- .vert_mpc_cost(ledger, prices)
-  if(isTRUE(getOption("dsvert.cost.only",FALSE))) {
+  cost_only <- isTRUE(getOption("dsvert.cost.only", FALSE))
+  result <- .vert_mpc_cost(ledger, prices,
+    print = cost_only || isTRUE(getOption("dsvert.cost.show", FALSE)))
+  if(cost_only) {
     condition <- structure(list(message="Stopped after the public cost preflight, before model uploads",
       call=NULL, estimate=result), class=c("dsvert_cost_only","error","condition"))
     stop(condition)

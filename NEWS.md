@@ -1,3 +1,7 @@
+# Quiet cost preflight (development)
+
+- Ordinary fits keep their cost estimate attribute without printing a preflight. Use `options(dsvert.cost.show=TRUE)` for a short time and traffic summary, or `options(dsvert.cost.only=TRUE)` to display it and stop before model uploads. Unknown estimates use one plain sentence.
+
 # dsVert 2 IPW sandwiches for binary outcomes (development)
 
 - `ds.vert.ipw(robust = TRUE)` covers a binary outcome: the HC0 sandwich of `glm(outcome, binomial, weights = w)` as `sandwich::sandwich` computes it, from the certified bread and one protected meat pass, with standard errors certified within 1e-8 (`robust.se.error`).

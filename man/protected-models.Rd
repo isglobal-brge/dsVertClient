@@ -57,7 +57,15 @@ df, lambda, dev.ratio and nulldev.}
 convergence information and measured relay traffic. Correlation returns a
 matrix; PCA returns loadings and component deviations; ridge and lasso return
 coefficient matrices and penalty paths.}
-\details{Joint admission implements draft 3 steps 12--16 before model shares; the complete-cohort step-17 path is retained. The candidate cryptographic profile requires outside review
+\details{Cost preflight is silent by default. Set \code{options(dsvert.cost.show=TRUE)}
+to display estimated time and data transfer before a fit, or a short message when
+no estimate is available. The estimate remains in the moments' \code{cost.estimate}
+attribute regardless of this option. Set \code{options(dsvert.cost.only=TRUE)} to
+display the preflight and stop after admission, before model uploads; the
+\code{dsvert_cost_only} condition carries the estimate. These options also apply
+to other models using the same protected-moment preflight.
+
+Joint admission implements draft 3 steps 12--16 before model shares; the complete-cohort step-17 path is retained. The candidate cryptographic profile requires outside review
 before use with real data. No individual residuals, fitted values or PCA scores
 are returned. Poisson and binary logistic models use score-only BFGS and
 information at the final coefficients, with resident local design columns,

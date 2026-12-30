@@ -18,7 +18,8 @@ stopifnot(inherits(e,"dsvert_cost_only"),e$estimate$status=="undecided",e$estima
   any(grepl(if(length(parts)==2L)'action="admitted"' else 'action="prepare"',requests,fixed=TRUE)),
   !any(grepl('action="plan"',requests,fixed=TRUE)))
 options(dsvert.cost.only=FALSE)
-fit <- ds.vert.glm(y~x,"D",datasources=f$conns)
+printed <- capture.output(fit <- ds.vert.glm(y~x,"D",datasources=f$conns))
+stopifnot(!any(grepl("cost estimate|Unpriced|undecided", printed)))
 stopifnot(max(abs(coef(fit)-coef(lm(y~x,D))))<1e-8,
   !is.null(attr(fit$moments,"cost.estimate")),
   identical(attr(fit$moments,"cost.actual")$complete_fit,FALSE))

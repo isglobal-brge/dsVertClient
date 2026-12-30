@@ -322,6 +322,8 @@ certificate. Complete family Jacobian/curvature enclosures and the remaining fit
 contributions are still absent. These scalar and conditional bounds do not certify
 an actual protected fit. M stays inside the engine.
 
-The installed cost helper prints after admission and before model uploads, including
-cached fits. options(dsvert.cost.only=TRUE) stops there. Full cold/reused estimates,
+The installed cost helper is silent by default and retains the estimate attribute,
+including cached fits. `options(dsvert.cost.show=TRUE)` displays a short summary;
+`options(dsvert.cost.only=TRUE)` displays it and stops after admission, before model
+uploads. Full cold/reused estimates,
 owner memory preflight and full-fit actual-versus-estimated accounting remain unknown.
