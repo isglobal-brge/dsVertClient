@@ -1,5 +1,5 @@
 # One three-owner pass at R's coefficients, with its complete numerical bound.
-# Rscript tests/catalogue-row3-pass.R N OUTPUT_DIRECTORY TOLERANCE [score|information] [P] [FRACTION]
+# Rscript tests/catalogue-row3-pass.R N OUTPUT_DIRECTORY TOLERANCE [score|gradient|information] [P] [FRACTION]
 args<-commandArgs(TRUE);n<-as.integer(args[1]);root<-args[2];budget<-as.numeric(args[3]);kind<-if(length(args)>3L)args[4] else 'score'
 p<-if(length(args)>4L)as.integer(args[5]) else 5L;fraction<-if(length(args)>5L)as.integer(args[6]) else 48L
 stopifnot(p>=5L,n>p)
@@ -25,10 +25,10 @@ t0<-proc.time()[3]
 z<-ns$.vert_row3_score_pass(base,unname(beta),kind,'D',f$conns,fraction,approx)
 elapsed<-proc.time()[3]-t0
 X<-model.matrix(ref);e<-drop(X%*%beta);mu<-plogis(e)
-exact<-if(kind=='information'){h<-crossprod(X*sqrt(mu*(1-mu)));h[lower.tri(h,TRUE)][order(row(h)[lower.tri(h,TRUE)])]} else c(sum(log1p(exp(e))),drop(crossprod(X,mu)))
+exact<-if(kind=='information'){h<-crossprod(X*sqrt(mu*(1-mu)));h[lower.tri(h,TRUE)][order(row(h)[lower.tri(h,TRUE)])]} else if(kind=='gradient')drop(crossprod(X,mu)) else c(sum(log1p(exp(e))),drop(crossprod(X,mu)))
 mass<-if(kind=='information') {
   h<-crossprod(abs(X));unlist(lapply(seq_len(ncol(X)),function(i)h[i,seq_len(i)]))*z$function_error['information']
-} else c(n*z$function_error['softplus'],colSums(abs(X))*z$function_error['mean'])
+} else if(kind=='gradient')colSums(abs(X))*z$function_error['mean'] else c(n*z$function_error['softplus'],colSums(abs(X))*z$function_error['mean'])
 bound<-z$error+mass
 pr<-z$profiles[[length(z$profiles)]]
 result<-data.frame(n=n,p=p,kind=kind,fraction=fraction,setup_seconds=t0-started,seconds=elapsed,
