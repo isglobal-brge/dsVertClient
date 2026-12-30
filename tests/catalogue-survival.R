@@ -1,6 +1,6 @@
 # Installed-package two-owner discrete-time survival comparison with plain R
 # (glm on survival::survSplit rows). Run from the client repository:
-# Rscript tests/catalogue-survival.R 1000 5 OUTPUT_DIRECTORY [correlated|admission]
+# Rscript tests/catalogue-survival.R 1000 5 OUTPUT_DIRECTORY [correlated|admission] [breaks, e.g. 1,2.5]
 args<-commandArgs(TRUE);n<-as.integer(args[1]);p<-as.integer(args[2]);root<-args[3]
 variant<-if(length(args)>3L)args[4] else 'correlated'
 dir.create(root,recursive=TRUE,showWarnings=FALSE);root<-normalizePath(root,mustWork=TRUE)
@@ -13,7 +13,7 @@ rate<-exp(-.6+drop(x%*%rep(c(.3,-.25,.2),length.out=p))/sqrt(p/5)+d$o)
 failure<-rexp(n,rate);censor<-runif(n,.5,6)
 d$time<-round(pmin(failure,censor),3);d$event<-as.numeric(failure<=censor)
 d$time[d$time<=0]<-.001
-breaks<-c(.5,1,2,3)
+breaks<-if(length(args)>4L)as.numeric(strsplit(args[5],',',fixed=TRUE)[[1]]) else c(.5,1,2,3)
 subset<-NULL;terms<-c(paste0('x',seq_len(p)),'offset(o)')
 if(variant=='admission') {
   d$g<-factor(ifelse(d$x3>quantile(d$x3,.92),'rare','common'))
