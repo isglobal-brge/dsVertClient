@@ -55,6 +55,9 @@
   recipe<-.vert_model_recipe(stats::as.formula(paste("~",paste0("factor(",variables,")",collapse="+")),env=baseenv()),schema)
   if(length(recipe$expressions)!=length(variables))stop("Each table variable must be a distinct column",call.=FALSE)
   ids<-vapply(recipe$expressions,`[[`,character(1),"id");sites<-vapply(recipe$expressions,`[[`,character(1),"site")
+  # Joint admission would show both owners every cell count, small ones
+  # included: refuse before any count is formed (one-owner tables unchanged).
+  if(length(unique(sites))>1L)stop("Tables across hospitals wait for the protected comparison that keeps small cells hidden",call.=FALSE)
   margins<-.vert_table_run(recipe,schema,data,conns,subset,na.action)
   traffic<-margins$traffic;runs<-1L
   present<-lapply(ids,function(id)unlist(margins$labels[[id]]$index))

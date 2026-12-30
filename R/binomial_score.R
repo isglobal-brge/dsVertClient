@@ -6,9 +6,11 @@
   prepare<-function(fraction)do.call(.vert_protected_moments,c(list(formula=formula,data=data,datasources=conns,
     subset=subset,fraction=fraction,family="binomial",weights=weights,offset=offset,mode="score-gram",retain=TRUE,na.action=na.action),moment_options))
   precise<-isTRUE(model_options$precise);ipw<-model_options$ipw
-  # Three owners multiply four quantized factors over many slots: start at the
-  # accumulation precision their first inference certificate needs.
-  fraction<-if(!is.null(model_options$fraction))as.integer(model_options$fraction) else if(precise)56L else if(length(conns)==3L)44L else 40L
+  # Three owners multiply four quantized factors over many slots. At 44 bits the
+  # score quantization bound (1.4e-8 at n=200) dominates the coefficient radius
+  # at the optimizer's stopping point and forces a refinement round; 48 bits
+  # certify the first stop.
+  fraction<-if(!is.null(model_options$fraction))as.integer(model_options$fraction) else if(precise)56L else if(length(conns)==3L)48L else 40L
   base<-prepare(fraction);weight_error<-.vert_ipw_error(base$moments,ipw)
   on.exit(try(.vert_model_call(conns,data,base$model,"close"),silent=TRUE),add=TRUE)
   on.exit(try(.vert_request(conns,call("vertCloseDS",session=base$plan$session)),silent=TRUE),add=TRUE)
