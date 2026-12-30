@@ -32,7 +32,8 @@ test_that("both owner rosters retain every pending workload and public grid shap
     expect_length(workloads, 19L)
     for (w in workloads) {
       result <- .vert_mpc_cost(w, list(records = list()), print = FALSE)
-      expect_identical(result$status, "undecided")
+      expected <- if(!is.null(w$derived_lower_bytes)&&w$derived_lower_bytes>100e9)"no-go" else "undecided"
+      expect_identical(result$status, expected)
       expect_equal(result$n, n); expect_equal(result$owners, owners)
       expect_true(is.na(result$cold_dsi_bytes)); expect_true(is.na(result$reused_seconds))
     }
@@ -64,5 +65,33 @@ test_that("committed measurements retain trials and explicit missing engine pric
     is.null(x$seconds) && is.null(x$bytes), logical(1))))
   grid <- jsonlite::fromJSON("inst/extdata/mpc-ledger.json", simplifyVector = FALSE)
   expect_length(grid, 320L)
-  expect_true(all(vapply(grid, function(x) x$status == "undecided", logical(1))))
+  expect_true(all(vapply(grid, function(x) x$status %in% c("undecided","no-go"), logical(1))))
+})
+
+test_that("GEE no-go uses the derived final-sandwich floor, never a pass budget", {
+  for(owners in 2:3) {
+    workloads <- .vert_mpc_workloads(owners=owners,passes=1)
+    gee <- Filter(function(w)grepl("^gee-",w$family),workloads)
+    expect_length(gee,8L)
+    for(w in gee) {
+      result <- .vert_mpc_cost(w,list(records=list()),print=FALSE)
+      expect_identical(result$status,"no-go")
+      expect_gt(result$derived_lower_bytes,100e9)
+      expect_equal(result$measured_lower_bytes,0)
+      expect_true(is.na(result$cold_dsi_bytes))
+    }
+  }
+})
+
+test_that("Breslow final-information floor survives a one-pass budget", {
+  for(owners in 2:3) {
+    w <- .vert_mpc_workloads(owners=owners,passes=1)
+    expect_identical(.vert_mpc_cost(w[[1]],list(records=list()),print=FALSE)$status,"undecided")
+    for(i in 2:3) {
+      result <- .vert_mpc_cost(w[[i]],list(records=list()),print=FALSE)
+      expect_identical(result$status,"no-go")
+      expect_gt(result$derived_lower_bytes,100e9)
+      expect_true(is.na(result$cold_dsi_bytes))
+    }
+  }
 })

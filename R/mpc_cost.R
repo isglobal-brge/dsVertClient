@@ -51,8 +51,11 @@
   missing <- unique(c(missing, ledger$missing))
   complete <- isTRUE(ledger$complete) && !length(missing)
   memory <- if (is.null(ledger$memory_bytes)) NA_real_ else ledger$memory_bytes
+  derived_lower <- if(is.null(ledger$derived_lower_bytes))0 else ledger$derived_lower_bytes
+  if(length(derived_lower)!=1L||!is.finite(derived_lower)||derived_lower<0)
+    stop("Invalid derived traffic lower bound",call.=FALSE)
   status <- .vert_mpc_gate(if (complete) seconds else NA_real_, if (complete) bytes else NA_real_,
-    memory, complete, isTRUE(ledger$certified), lower_seconds, lower_bytes,
+    memory, complete, isTRUE(ledger$certified), lower_seconds, max(lower_bytes,derived_lower),
     isTRUE(ledger$stream_proven_impossible))
   result <- list(family = ledger$family, owners = ledger$owners, n = ledger$n, p = ledger$p,
     status = status, cold_seconds = if (complete) seconds else NA_real_,
@@ -60,6 +63,7 @@
     reused_seconds = NA_real_, reused_dsi_bytes = NA_real_,
     known_component_seconds = seconds, known_component_bytes = bytes,
     measured_lower_seconds = lower_seconds, measured_lower_bytes = lower_bytes,
+    derived_lower_bytes=derived_lower, lower_bound_basis=ledger$lower_bound_basis,
     missing = missing, reductions = ledger$reductions, assumptions = ledger$assumptions)
   if (print) {
     cat(sprintf("%s, n=%s, p=%s, %d owners: %s\n", ledger$family, ledger$n, ledger$p, ledger$owners, status))
@@ -68,14 +72,24 @@
   result
 }
 
+# MASCOT section 7.1, tau=4, k=256, lambda=128: the OT matrices and field
+# correlations alone. Both relay legs carry base64 envelopes, so 8/3 times
+# these bytes is a conservative DSI lower bound. Headers, MAC checks, input
+# shares, additional encodings and every other part of the fit are omitted.
+# This is a derived bound on this implementation, not a measured fit price.
+.vert_mascot_triple_byte_floor <- function(owners) {
+  owners*(owners-1)*(4*128*256+(4+5)*256^2)/8*8/3
+}
+
 # Called after admission, before the final plan starts model uploads. The
 # unfinished engine is never selected here. Unknown prices remain unknown.
-.vert_mpc_preflight <- function(plan, owners, fraction) {
+.vert_mpc_preflight <- function(plan, owners, fraction, cached=FALSE) {
   version <- as.character(utils::packageVersion("dsVertClient"))
   ledger <- list(family=plan$family, owners=owners, n=plan$n, p=plan$parameters,
     backend="existing-core", version=version, field_bits=256L, fraction=fraction,
     flat=list(), complete=FALSE, certified=FALSE, memory_bytes=NA_real_,
-    reductions=list(), assumptions=list(mode=plan$mode, rows="aligned rows; private ineligible rows still travel"),
+    reductions=list(), assumptions=list(mode=plan$mode,cached_initial_moments=cached,
+      rows="aligned rows; private ineligible rows still travel"),
     missing=c("current-version complete-fit unit prices", "complete operation graph and numerical certificate",
       "owner preflight memory bound", "cold and reused session accounting"))
   file <- system.file("extdata", "mpc-costs.json", package="dsVertClient")
@@ -106,11 +120,23 @@
         "complete numerical certificate", "alignment/admission/uploads/guard/release costs", extra))
   }
   h <- p*(p+1)/2
+  floor_for <- function(w, products, component, step) {
+    w$derived_lower_bytes <- products*.vert_mascot_triple_byte_floor(owners)
+    w$lower_bound_basis <- list(status="derived",component=component,
+      products=products,bytes_per_product=.vert_mascot_triple_byte_floor(owners),
+      workload="exact public synthetic shape; not inferred from a private rounded band",
+      source=paste0("MASCOT CCS 2016 section 7.1; draft-2 step ",step),
+      profile="KOS, tau=4, field=256, OT=128, two base64 relay legs")
+    w
+  }
   out <- lapply(c(100L, 1000L, 10000L), function(e) base(paste0("cox-breslow-E", e),
     if (e <= n) list(score_entries = e*(p+1)*passes, final_second_moment_entries = e*h,
          reciprocals = e*passes, final_logs = e) else list(),
     list(events = e, free_first_pass = FALSE, feasible_shape = e <= n),
     if (e > n) "requested event count exceeds rows; supply a feasible public shape" else character()))
+  for(i in seq_along(out)) if(isTRUE(out[[i]]$assumptions$feasible_shape))
+    out[[i]] <- floor_for(out[[i]],out[[i]]$assumptions$events*h,
+      "final information first-moment outer products only",19L)
   out[[length(out)+1L]] <- base("cox-efron-D30000",
     if (n >= 30000L) list(reciprocals = 30000*passes) else list(),
     list(deaths = 30000L, feasible_shape = n >= 30000L),
@@ -124,6 +150,8 @@
         if (specified) list(cluster_products = clusters*p*passes, sandwich_products = clusters*h) else list(),
         list(cluster_size = size, clusters = clusters),
         c("full nonlinear estimating-equation graph", if (!specified) "public wave/pair shape or private Waksman graph"))
+      at <- length(out)
+      out[[at]] <- floor_for(out[[at]],clusters*h,"final cluster sandwich only",24L)
     }
     out[[length(out)+1L]] <- base(paste0("glmer-size", size),
       assumptions = list(group_size = size, groups = clusters, inner_steps = 20L, outer_steps = 20L),

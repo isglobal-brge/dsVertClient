@@ -20,4 +20,8 @@ fit <- ds.vert.glm(y~x,"D",datasources=f$conns)
 stopifnot(max(abs(coef(fit)-coef(lm(y~x,D))))<1e-8,
   !is.null(attr(fit$moments,"cost.estimate")),
   identical(attr(fit$moments,"cost.actual")$complete_fit,FALSE))
+options(dsvert.cost.only=TRUE)
+cached <- tryCatch(ds.vert.glm(y~x,"D",datasources=f$conns),dsvert_cost_only=function(e)e)
+stopifnot(inherits(cached,"dsvert_cost_only"),cached$estimate$assumptions$cached_initial_moments)
+options(dsvert.cost.only=FALSE)
 f$cleanup()

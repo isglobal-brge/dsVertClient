@@ -339,11 +339,13 @@
   cohort<-digest::digest(list(expressions=recipe$expressions,subset=subset,na.action=na.action),algo="sha256")
   cached<-.vert_gram_cache[[signature]]
   if(joint&&mode=="gram"&&!is.null(cached)&&identical(attr(cached,"cohort"),cohort)&&attr(cached,"fraction")>=fraction) {
+    attr(cached,"cost.estimate")<-.vert_mpc_preflight(list(family=family,n=prepared[[1]]$n,parameters=p,mode=mode),length(conns),fraction,cached=TRUE)
     attr(cached,"traffic")<-list(cached=TRUE,keys=0,inputs=0,replies=0,relay_legs=0)
     return(list(moments=cached,recipe=recipe,columns=attr(cached,"columns"),prepared=attr(cached,"prepared")))
   }
   if(mode=="gram"&&!is.null(cached)&&cached$n==prepared[[1]]$n&&all(requested%in%names(cached$center))&&attr(cached,"fraction")>=fraction&&
       identical(attr(cached,"definitions")[requested],definitions)) {
+    attr(cached,"cost.estimate")<-.vert_mpc_preflight(list(family=family,n=prepared[[1]]$n,parameters=p,mode=mode),length(conns),fraction,cached=TRUE)
     if(!joint).vert_model_call(conns,data,model,"plan",make_plan("",ds.vert.key(conns)))
     attr(cached,"traffic")<-list(cached=TRUE,keys=0,inputs=0,replies=0,relay_legs=0)
     return(list(moments=cached,recipe=recipe,columns=columns,prepared=prepared))
