@@ -1,3 +1,7 @@
+# dsVert 2 alignment reuse (development)
+
+- A later `ds.vert.align()` on the same servers, tables and identifier columns in one R session reuses the sealed row orders of the last alignment, as `ds.vert.align(saved)` does: a fresh federation with fresh keys and no matching. A server whose identifier column changed, or another set of servers, matches people again. At n = 100,000 a repeat fit saves about 70 s and 68 MB with two owners and 135 s and 149 MB with three (`tests/alignment-reuse.R`).
+
 # dsVert 2 multi-owner joint admission (development)
 
 - With three or more owners, Gaussian and Poisson models (`ds.vert.glm`, and `ds.vert.cor`, `ds.vert.pca`, ridge and lasso on them) accept subsets, missing values (na.omit, na.exclude) and zero weights at any owner: the joint cohort is admitted on the keyed chain before any model share, and a refusal names the rule (`Joint model refused: nfilter.tab`). When every owner states a complete cohort, the complete aligned stage runs without admission. Logistic and the families built on it keep the complete aligned cohort for now; tables spanning three owners stay refused. Compared with plain R in `tests/multi-owner-admission.R`.
