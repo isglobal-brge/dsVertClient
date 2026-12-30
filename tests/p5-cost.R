@@ -51,3 +51,18 @@ test_that("existing catalogue families are retained without invented MPC entry c
     expect_true(all(vapply(existing, function(w) !"production entry" %in% w$missing, logical(1))))
   }
 })
+
+test_that("committed measurements retain trials and explicit missing engine prices", {
+  prices <- jsonlite::fromJSON("inst/extdata/mpc-costs.json", simplifyVector = FALSE)
+  expect_false(prices$milestone_3b_complete)
+  expect_length(prices$records, 0L)
+  expect_length(prices$native_kernel_prices, 96L)
+  expect_length(prices$native_summaries, 16L)
+  expect_true(all(vapply(prices$native_kernel_prices, function(x)
+    x$scope == "native-kernel-only" && is.null(x$dsi_request_bytes) && is.null(x$relay_rounds), logical(1))))
+  expect_true(all(vapply(prices$unavailable_prices, function(x)
+    is.null(x$seconds) && is.null(x$bytes), logical(1))))
+  grid <- jsonlite::fromJSON("inst/extdata/mpc-ledger.json", simplifyVector = FALSE)
+  expect_length(grid, 320L)
+  expect_true(all(vapply(grid, function(x) x$status == "undecided", logical(1))))
+})
