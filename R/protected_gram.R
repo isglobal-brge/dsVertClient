@@ -221,7 +221,8 @@
 .vert_gram_cache <- new.env(parent=emptyenv())
 
 .vert_protected_moments <- function(formula,data,datasources,subset=NULL,fraction=36L,weights=NULL,offset=NULL,
-                                    mode="gram",family="gaussian",retain=FALSE,joint=TRUE,na.action="na.omit") {
+                                    mode="gram",family="gaussian",retain=FALSE,joint=TRUE,na.action="na.omit",
+                                    auxiliary=NULL,ipw=NULL,precise=FALSE,survival=NULL) {
   conns<-.dsvert_datasources(datasources)
   if(length(conns)<2L)stop("Use at least two owners",call.=FALSE)
   # Draft-3 step 17 is the conservative default until multi-owner private
@@ -248,22 +249,46 @@
     e<-r$expressions[[1]];e$id<-paste0("e",length(recipe$expressions)+1L);e$role<-role
     recipe$expressions[[length(recipe$expressions)+1L]]<-e;recipe[[role]]<-length(recipe$expressions)
   }
+  extra_recipe<-extra_ids<-NULL
+  append_recipe<-function(f,propensity=FALSE) {
+    extra<-.vert_model_recipe(f,schema);ids<-character(length(extra$expressions))
+    for(i in seq_along(extra$expressions)) {
+      e<-extra$expressions[[i]];ids[i]<-e$id<-paste0("e",length(recipe$expressions)+1L)
+      e$role<-if(propensity&&i==1L)"ipw-response" else "auxiliary"
+      recipe$expressions[[length(recipe$expressions)+1L]]<<-e
+    }
+    list(recipe=extra,ids=ids)
+  }
+  if(!is.null(auxiliary))append_recipe(auxiliary)
+  if(!is.null(survival)) {
+    # The time column is admitted with the model but is not a design column.
+    r<-.vert_model_recipe(stats::as.formula(paste("~ I(",survival$time,")")),schema)
+    e<-r$expressions[[1]];e$id<-paste0("e",length(recipe$expressions)+1L);e$role<-"time"
+    if(!identical(e$site,recipe$expressions[[1]]$site))stop("The survival time and event must be held by one owner",call.=FALSE)
+    recipe$expressions[[length(recipe$expressions)+1L]]<-e
+  }
+  if(!is.null(ipw)) {
+    extra<-append_recipe(ipw$formula,TRUE);extra_recipe<-extra$recipe;extra_ids<-extra$ids
+  }
   retained<-FALSE
   on.exit(if(!retained)try(.vert_model_call(conns,data,model,"close"),silent=TRUE),add=TRUE)
   subsets<-if(joint).vert_local_subsets(subset,schema) else NULL
   preparation<-setNames(lapply(names(conns),function(s)call("vertModelDS",data=data,model=model,
     action=if(joint)"prepare-joint" else "prepare",value=.vert_token(
-      list(expressions=unname(Filter(function(x)x$site==s,recipe$expressions)),
-        subset=if(joint)subsets[[s]] else subset,family=family,na.action=na.action)))),names(conns))
+      c(list(expressions=unname(Filter(function(x)x$site==s,recipe$expressions)),
+        subset=if(joint)subsets[[s]] else subset,family=family,na.action=na.action),
+        if(!is.null(survival))list(breaks=as.list(survival$breaks)))))),names(conns))
   prepared<-.vert_request(conns,preparation)
   columns<-.vert_expand_columns(recipe,prepared)
   p<-length(columns)-attr(recipe$terms,"response")+attr(recipe$terms,"intercept")
   if(family=="ordinal")p<-p+length(prepared[[recipe$expressions[[1]]$site]]$expressions$e1$levels)-2L
+  periods<-length(survival$breaks)+1L
+  if(family=="survival")p<-p+periods-1L
   if(p<1)stop("The model needs at least one parameter",call.=FALSE)
   if(mode=="gram")fraction<-max(fraction,36L+ceiling(log2(max(1,p/5))))
   signature<-digest::digest(list(data=data,revision=lapply(prepared,`[[`,"revision"),
     alignment=prepared[[1]]$alignment,weights=weights,offset=offset,subset=subset,na.action=na.action,
-    formula_offsets=lapply(recipe$expressions[attr(recipe$terms,"offset")],`[[`,"text")),algo="sha256")
+    formula_offsets=lapply(recipe$expressions[attr(recipe$terms,"offset")],`[[`,"text"),ipw=ipw,auxiliary=auxiliary,survival=survival),algo="sha256")
   requested<-vapply(columns,`[[`,character(1),"name")
   definitions<-setNames(lapply(columns,function(col) {
     factors<-lapply(col$factors,function(a) {
@@ -278,7 +303,8 @@
     p1<-list(session=session,alignment=prepared[[1]]$alignment,n=prepared[[1]]$n,keys=as.list(keys),
       columns=columns,parameters=p,formula=paste(deparse(recipe$formula),collapse=""),mode=mode)
     if(family=="ordinal")p1$levels<-prepared[[recipe$expressions[[1]]$site]]$expressions$e1$levels
-    p1$family<-family;p1$revisions<-lapply(prepared,`[[`,"revision")
+    p1$family<-family;p1$precise<-isTRUE(precise);p1$revisions<-lapply(prepared,`[[`,"revision")
+    if(family=="survival"){p1$breaks<-as.list(survival$breaks);p1$periods<-periods}
     if(joint) {
       p1$metadata<-do.call(c,unname(lapply(prepared,`[[`,"expressions")))
       p1$expressions<-unname(recipe$expressions);p1$subsets<-subsets;p1$na.action<-na.action
@@ -286,6 +312,23 @@
     }
     if(!is.null(recipe$weight)) {
       w<-recipe$expressions[[recipe$weight]];p1$weight<-list(id=w$id,site=w$site,code=1L,column=1L)
+    }
+    if(!is.null(ipw)) {
+      extra_prepared<-prepared
+      for(i in seq_along(extra_ids)) {
+        site<-extra_recipe$expressions[[i]]$site
+        extra_prepared[[site]]$expressions[[paste0("e",i)]]<-prepared[[site]]$expressions[[extra_ids[i]]]
+      }
+      cols<-.vert_expand_columns(extra_recipe,extra_prepared)
+      for(j in seq_along(cols))for(a in seq_along(cols[[j]]$factors)) {
+        factor<-cols[[j]]$factors[[a]];factor$id<-extra_ids[as.integer(sub("^e","",factor$id))]
+        cols[[j]]$factors[[a]]<-factor
+      }
+      design<-c(if(attr(extra_recipe$terms,"intercept"))"(Intercept)",vapply(cols[-1],`[[`,character(1),"name"))
+      if(!identical(design,names(ipw$coefficients)))stop("The propensity design changed between the two stages",call.=FALSE)
+      p1$ipw<-list(columns=cols,intercept=attr(extra_recipe$terms,"intercept"),coefficients=as.list(unname(ipw$coefficients)),
+        offsets=as.list(extra_ids[attr(extra_recipe$terms,"offset")]),estimand=ipw$estimand)
+      if(!is.null(ipw$share))p1$ipw$share<-ipw$share
     }
     p1
   }
@@ -310,6 +353,11 @@
     columns<-.vert_expand_columns(recipe,prepared)
     p<-length(columns)-attr(recipe$terms,"response")+attr(recipe$terms,"intercept")
     if(family=="ordinal")p<-p+length(prepared[[recipe$expressions[[1]]$site]]$expressions$e1$levels)-2L
+    if(family=="survival") {
+      periods<-unique(vapply(prepared,function(z)as.integer(z$periods),integer(1)))
+      if(length(periods)!=1L||periods<1L)stop("Owners disagree on the admitted survival periods",call.=FALSE)
+      p<-p+periods-1L
+    }
     requested<-vapply(columns,`[[`,character(1),"name")
     plan<-make_plan(f$session,f$keys)
   }
@@ -366,7 +414,7 @@
       name<-paste(i,j,sep=":")
       if(name%in%names(errors))raw_error[i,j]<-raw_error[j,i]<-errors[[name]]
     }
-    attr(moments,"raw.error")<-list(first=setNames(errors[paste0("mean:",seq_along(columns))],requested),second=raw_error)
+    attr(moments,"raw.error")<-list(mass=errors[["mass"]],first=setNames(errors[paste0("mean:",seq_along(columns))],requested),second=raw_error)
   } else {
     scatter<-g*outer(scale,scale)
     moments<-if(mode=="score-base")structure(list(n=plan$n,mass=plan$n,center=center,scatter=scatter),class="vert_score_moments") else
@@ -385,6 +433,15 @@
   attr(moments,"weight_min")<-min(vapply(locals,function(x)if(is.null(x$weight_min))1 else x$weight_min,numeric(1)))
   attr(moments,"cohort")<-cohort;attr(moments,"columns")<-columns;attr(moments,"prepared")<-prepared
   attr(moments,"stage")<-if(joint)"joint admission (draft 3, steps 12-16)" else "complete aligned cohort (draft 3, step 17)"
+  if(!is.null(ipw)) {
+    attr(moments,"ipw.design.radius")<-sqrt(sum(vapply(locals,`[[`,numeric(1),"ipw_design_radius")^2))
+    attr(moments,"ipw.error")<-sum(vapply(locals,`[[`,numeric(1),"ipw_error"))
+    # sum(w*||x_propensity||^2), the intercept included, with its error bound.
+    if(generic) {
+      square<-grepl("^ipw:",names(values))
+      attr(moments,"ipw.square")<-c(value=unname(values[["mass"]]+sum(values[square])),error=unname(errors[["mass"]]+sum(errors[square])))
+    }
+  }
   if(mode=="gram").vert_gram_cache[[signature]]<-moments
   retained<-isTRUE(retain)
   list(moments=moments,recipe=recipe,columns=columns,prepared=prepared,
@@ -394,7 +451,7 @@
 .vert_score_pass <- function(base,coefficients,kind,data,conns,fraction,approximation=NULL) {
   # Amortize cold packing keys over at least one minimum-size row block and
   # a sufficiently wide information matrix. Small passes retain their producer.
-  row_information<-base$plan$family%in%c("binomial","negative.binomial","ordinal")&&length(conns)==2L&&identical(kind,"information")&&base$plan$n>=8192L&&
+  row_information<-base$plan$family%in%c("binomial","negative.binomial","ordinal","survival")&&is.null(base$plan$ipw)&&length(conns)==2L&&identical(kind,"information")&&base$plan$n>=8192L&&
     length(coefficients)*(length(coefficients)+1)/2>=128L
   if(row_information&&!is.null(approximation))return(.vert_row_score_pass(base,coefficients,kind,data,conns,fraction,approximation))
   if(length(conns)>2L)return(.vert_chain_score_pass(base,coefficients,kind,data,conns,fraction))
