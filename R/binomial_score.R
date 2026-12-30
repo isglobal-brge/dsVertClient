@@ -33,7 +33,7 @@
   if(!is.null(gram_bound))information_tolerance<-min(1e-7,1e-8*sqrt(m$n/1000))
   if(precise)information_tolerance<-tolerance
   score_budget<-1e-6
-  profiles<-list(attr(base$moments,"profiles"))
+  profiles<-list(attr(base$moments,"profiles"));information_budget<-NULL
   series<-function(beta,kind) {
     bands<-.vert_model_call(conns,data,base$model,"bands",list(coefficients=as.list(beta)))
     norms<-vapply(bands,`[[`,numeric(1),"design_radius")
@@ -49,6 +49,8 @@
   }
   run<-function(beta,kind) {
     approximation<-series(beta,kind)
+    if(kind=="information"&&!is.null(information_budget))
+      approximation$quantization_target<-information_budget/(4*length(design))
     z<-.vert_score_pass(base,beta,kind,data,conns,fraction,approximation)
     if(precise) {
       derivatives<-ifelse(names(z$function_error)=="softplus",1,.25)
@@ -138,7 +140,9 @@
     initial_inverse<-.vert_inverse(gram)/curvature
     # The inverse BFGS metric proposes when to buy final information. Only the
     # unchanged information certificate below can authorize a returned fit.
+    final_metric<-initial_inverse
     stop_test<-function(beta,evaluation,inverse) {
+      final_metric<<-inverse
       g<-sqrt(sum(evaluation$gradient^2))
       if(nzchar(Sys.getenv("DSVERT_STOP_TRACE")))message(sprintf("stop test: score %.3e error %.3e (threshold %.3e) accurate %s; coefficient bound %.3e goal %.3e",
         g,sqrt(sum(evaluation$error[-1]^2)),2*sqrt(sum(evaluation$error[-1]^2)),isTRUE(evaluation$accurate),2*max(rowSums(abs(inverse)))*g,coefficient_goal))
@@ -150,6 +154,11 @@
     initial<-NULL
     iterations_total<-iterations_total+opt$iterations;trials_total<-trials_total+opt$trials
     if(!opt$converged)stop("The protected logistic score did not converge",call.=FALSE)
+    information_budget<-if(length(conns)==3L).vert_information_budget(final_metric,certificate_goal) else NULL
+    if(!is.null(information_budget)&&information_budget>0) {
+      information_scale<-if(is.null(gram_bound))length(design)*max(scale) else gram_bound
+      information_tolerance<-min(information_tolerance,information_budget/(4*information_scale))
+    } else information_budget<-NULL
     message("Computing logistic information at the final coefficients.")
     repeat {
       information_passes<-information_passes+1L
