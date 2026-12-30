@@ -42,6 +42,8 @@ local({
     DSVERT_P5_PRIMITIVE=primitive,
     DSVERT_P5_CHANGE=as.character(change),
     DSVERT_P5_MEMORY_MIB=as.character(memory_mib),
+    DSVERT_P5_FIELD=Sys.getenv("DSVERT_P5_FIELD","literal"),
+    DSVERT_P5_BITS=Sys.getenv("DSVERT_P5_BITS","arithmetic"),
     DSVERT_P5_DEALER_SOCKET=socket, GOMAXPROCS="1")
   if (backend == "dealer") {
     dealer_env <- env; dealer_env["DSVERT_P5_FIXTURE"] <- "dealer-process"
@@ -208,7 +210,8 @@ local({
     }
     if(any(states=="waiting"))Sys.sleep(.001)
   }
-  field_bits <- if(change==0L)256L else 521L
+  field_bits <- if(is.null(replies[[1]]$FieldBits))if(change==0L)256L else 521L else replies[[1]]$FieldBits
+  stopifnot(all(vapply(replies,function(x)identical(x$Prime,replies[[1]]$Prime),logical(1))))
   fraction <- if(change==0L)40L else 64L
   # Earlier immutable fixture binaries used 256 MiB. A requested larger
   # profile must be confirmed by every owner, never inferred from the request.
@@ -241,7 +244,8 @@ local({
   }
   result <- list(primitive=primitive,backend=backend,owners=owners,batch=batch,
     relay_profile=relay_profile,
-    working_memory_bytes=unname(owner_memory[1]),
+    field_profile=Sys.getenv("DSVERT_P5_FIELD","literal"), working_memory_bytes=unname(owner_memory[1]),
+    bit_backend=Sys.getenv("DSVERT_P5_BITS","arithmetic"),
     verification="exact integer identities and rational reciprocal tolerance",
     scope="strict-DSLite-test-workers",mode="inclusive",status="completed",field_bits=field_bits,fraction=if(primitive=="product")0 else fraction,
     mask_bits=64,check_bits=40,ot_bits=128,rounds=rounds,messages=messages,

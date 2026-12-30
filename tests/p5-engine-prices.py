@@ -12,6 +12,7 @@ import sys
 root, target = map(Path, sys.argv[1:])
 prices = json.loads(target.read_text())
 records = []
+previous = {r["id"]: r for r in prices.get("engine_records", [])}
 for path in sorted(root.glob("bench-*/resources.json")):
     resource = json.loads(path.read_text())
     command = resource["command"]
@@ -19,16 +20,23 @@ for path in sorted(root.glob("bench-*/resources.json")):
         continue
     result_path = path.parent / "fixture" / "measurement.json"
     result = json.loads(result_path.read_text()) if result_path.exists() else {}
+    profile_path = path.parent / "profile.json"
+    profile = json.loads(profile_path.read_text()) if profile_path.exists() else {}
     backend, owners, batch = command[4], int(command[2]), int(command[3])
     primitive = command[7] if len(command) > 7 else "product"
     change = int(command[8]) if len(command) > 8 else 0
     relay_profile = result.get("relay_profile", command[9] if len(command)>9 else "original")
     working_memory_bytes = result.get("working_memory_bytes", (int(command[10]) if len(command)>10 else 256)*2**20)
+    if not Path(command[5]).exists():
+        if path.parent.name not in previous:
+            raise ValueError("missing binary and no preserved record")
+        records.append(previous[path.parent.name])
+        continue
     record = dict(id=path.parent.name, primitive=primitive, backend=backend,
                   owners=owners, batch=batch, status=resource["status"],
                   scope="strict-DSLite-test-workers", mode="inclusive",
                   binary_sha256=hashlib.sha256(Path(command[5]).read_bytes()).hexdigest(),
-                  field_bits=521 if change else 256, fraction=0 if primitive == "product" else (64 if change else 40),
+                  field_bits=result.get("field_bits",None if profile.get("field_profile")=="sized" else (521 if change else 256)), fraction=0 if primitive == "product" else (64 if change else 40),
                   denominator_change=change,
                   relay_profile=relay_profile, working_memory_bytes=working_memory_bytes,
                   mask_bits=64, check_bits=40, ot_bits=128,
@@ -44,6 +52,13 @@ for path in sorted(root.glob("bench-*/resources.json")):
                   "client_source_revision", "client_source_dirty", "native_toolchain"):
         record[field] = resource.get(field)
     record["version"] = record["binary_sha256"]
+    record["bit_backend"] = result.get("bit_backend",profile.get("bit_backend","arithmetic"))
+    if record["bit_backend"] != "arithmetic":
+        record["version"] += "-" + record["bit_backend"]
+    if result.get("field_profile") == "sized":
+        record["version"] += "-p" + str(record["field_bits"])
+    record["field_profile"] = result.get("field_profile",profile.get("field_profile","literal"))
+    record["ot_padding_rows"] = 192 if "field_profile" in result else profile.get("ot_padding_rows",0)
     checkpoint = path.parent / "fixture" / "progress.json"
     if checkpoint.exists():
         record["last_checkpoint"] = json.loads(checkpoint.read_text())
@@ -66,9 +81,13 @@ for path in sorted(root.glob("bench-*/resources.json")):
         record["verification"] = result.get("verification", "integer products; binary64 numeric fixture checks plus exact library tests")
         record["reciprocal_stages"] = result.get("stages")
         if backend == "MASCOT" and primitive == "product":
-            byte_floor = owners * (owners - 1) * (4*128*256 + 9*256**2) / 8 * 8/3
+            bits = record["field_bits"]
+            byte_floor = owners * (owners - 1) * (4*128*bits + 9*bits**2) / 8 * 8/3
             if request + reply < batch * byte_floor:
                 raise ValueError("measured DSI traffic contradicts the declared byte floor")
+    if path.parent.name == "bench-c-product-literal-2-64-1":
+        record["status"] = "harness-failure"
+        record["reason"] = "fixture launch overlapped a binary rebuild; excluded because the executed binary identity is uncertain"
     # This point diagnosed the fixture pipe's partial-write handling. It is
     # retained as a harness failure and is never a unit-price observation.
     if path.parent.name == "bench-mascot-2-64-1":
@@ -99,7 +118,7 @@ for primitive, backend, owners, batch, workers, change, relay_profile, working_m
               (primitive, backend, owners, batch, workers,change,relay_profile,working_memory_bytes,version)]
     summary = dict(primitive=primitive, backend=backend, owners=owners, batch=batch,
                    workers=workers, trials=len(trials), mode="inclusive",
-                   scope="strict-DSLite-test-workers",denominator_change=change,relay_profile=relay_profile,working_memory_bytes=working_memory_bytes,version=version)
+                   field_bits=trials[0]["field_bits"],bit_backend=trials[0].get("bit_backend","arithmetic"),ot_padding_rows=trials[0].get("ot_padding_rows",0),scope="strict-DSLite-test-workers",denominator_change=change,relay_profile=relay_profile,working_memory_bytes=working_memory_bytes,version=version)
     for field in ("seconds_per_unit", "dsi_bytes_per_unit", "online_wall_seconds",
                   "relay_rounds", "process_tree_peak_rss_bytes"):
         summary[field] = statistics.median(r[field] for r in trials)
@@ -114,7 +133,7 @@ for r in records:
         count = units.pop()
         data = [r["phases"][name] for name in ("triples", "arithmetic-bits")]
         components.append(dict(source=r["id"], version=r["version"], owners=r["owners"],
-            primitive="arithmetic-bit", batch=count, workers=r["workers"], field_bits=256, relay_profile=r["relay_profile"], working_memory_bytes=r["working_memory_bytes"],
+            primitive="arithmetic-bit", batch=count, workers=r["workers"], field_bits=r["field_bits"], relay_profile=r["relay_profile"], working_memory_bytes=r["working_memory_bytes"],
             mode="measured-component-not-flattened-fit-price", scope=r["scope"],
             dsi_bytes_per_unit=sum(p["request_bytes"]+p["reply_bytes"] for p in data)/count,
             client_method_core_seconds_per_unit=sum(p["client_core_seconds"] for p in data)/count,
@@ -132,7 +151,7 @@ for r in records:
         label = "preprocess-ahead" if phase == "triples" else "input-mask"
         detail = [owner[label] for owner in costs.values()] if costs else []
         components.append(dict(source=r["id"], version=r["version"], owners=r["owners"],
-            primitive=primitive, batch=count, workers=r["workers"], field_bits=256, relay_profile=r["relay_profile"], working_memory_bytes=r["working_memory_bytes"],
+            primitive=primitive, batch=count, workers=r["workers"], field_bits=r["field_bits"], relay_profile=r["relay_profile"], working_memory_bytes=r["working_memory_bytes"],
             mode="measured-component-not-flattened-fit-price", scope=r["scope"],
             dsi_bytes_per_unit=(data["request_bytes"]+data["reply_bytes"])/count,
             client_method_core_seconds_per_unit=data["client_core_seconds"]/count,
@@ -146,6 +165,7 @@ prices["engine_records"] = records
 prices["engine_summaries"] = summaries
 prices["engine_components"] = components
 stage_records = []
+previous = {r["id"]: r for r in prices.get("engine_records", [])}
 for r in records:
     if r["status"] != "completed" or r["primitive"] not in ("cold", "warm") or not r.get("reciprocal_stages"):
         continue
@@ -183,9 +203,23 @@ prices["milestone_4_complete"] = False
 for missing in prices["unavailable_prices"]:
     missing["version"] = "draft2-partial"
     if missing["primitive"] == "edabit":
-        missing["reason"] = "authenticated binary backend and binary/arithmetic conversion contract unresolved"
+        missing["reason"] = "Tinier and conversions implemented; complete cold/amortized flattened DSI calibration unavailable"
     elif missing["primitive"] != "production_entry":
         missing["reason"] = "no separately calibrated flattened price; inclusive available profiles are in engine_records"
+native_binary = []
+for path in sorted(root.glob("native-c-binary-*/resources.json")):
+    resource = json.loads(path.read_text())
+    log = (path.parent / "run.log").read_text()
+    observations = [json.loads(line[len("P5_BINARY "):]) for line in log.splitlines() if line.startswith("P5_BINARY ")]
+    for observation in observations:
+        observation.update(id=path.parent.name,status=resource["status"],
+            binary_sha256=hashlib.sha256(Path(resource["command"][0]).read_bytes()).hexdigest(),
+            process_tree_core_seconds=resource["core_seconds"],process_tree_wall_seconds=resource["wall_seconds"],
+            process_tree_peak_rss_bytes=resource["peak_rss_bytes"],affinity=resource["affinity"],
+            cpu_scope="entire native process, including arithmetic session setup",contention=resource.get("contention"),
+            check_bits=40,mask_bits=64,ot_bits=128)
+        native_binary.append(observation)
+prices["native_binary_records"] = native_binary
 lines = []
 for key, value in prices.items():
     if isinstance(value, list) and value:
