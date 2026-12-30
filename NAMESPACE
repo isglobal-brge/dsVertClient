@@ -121,3 +121,7 @@ importFrom(stats,logLik)
 S3method(logLik,dsvert_negbin)
 S3method(summary,dsvert_negbin)
 export(ds.vert.glm.nb)
+
+export(ds.vert.polr)
+S3method(vcov,dsvert_polr)
+S3method(logLik,dsvert_polr)

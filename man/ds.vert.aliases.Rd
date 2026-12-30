@@ -102,6 +102,8 @@ ds.vert.contrast(fit, K, m = NULL)
 }
 \arguments{
 \item{init.theta}{Optional positive initial negative-binomial dispersion.}
+\item{weights, subset, na.action, offset, control}{Model weights, row selection,
+missing-value action, offset and optimizer control.}
 \item{data_name, data, formula, datasources}{Aligned data-frame symbol (or model
 \code{formula}) and the DataSHIELD connections.}
 

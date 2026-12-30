@@ -13,6 +13,9 @@
 #' @param cluster_col Grouping column for the mixed-model routes.
 #' @param precision,method Precision preset and estimator selector.
 #' @param outcome_formula,propensity_formula Outcome and propensity models (IPW).
+#' @param weights,subset,na.action,offset,control Model weights, row selection,
+#'   missing-value action, offset and optimizer control.
+#' @param init.theta Optional positive initial negative-binomial dispersion.
 #' @param m Null values for a contrast.
 #' @param lambda,lambda_grid Penalty or penalty grid for the LASSO routes.
 #' @param fit,reduced,full,parm,level,null,K Inference-helper inputs (fitted
@@ -200,14 +203,10 @@ ds.vert.multinom <- function(formula, data = NULL,
 
 #' @rdname ds.vert.aliases
 #' @export
-ds.vert.ordinal <- function(formula, data = NULL,
-                            datasources = NULL, ...) {
-  stop("This family requires the new dsVert computation core; alignment and saved row orders are available now", call. = FALSE)
-  datasources <- .dsvert_datasources(datasources)
-  out <- ds.vertOrdinal(formula = formula, data = data,
-                        datasources = datasources, ...)
-  .dsvert_set_frontdoor(out, "ds.vert.ordinal",
-                        "ds.vertOrdinalJointNewton", length(datasources))
+ds.vert.ordinal <- function(formula, data = NULL, weights=NULL, subset=NULL,
+                            na.action=NULL, offset=NULL, control=list(),datasources=NULL,...) {
+  out<-ds.vert.polr(formula,data,weights,subset,na.action,offset,control=control,datasources=datasources,...)
+  out$call<-match.call();out
 }
 
 #' @rdname ds.vert.aliases

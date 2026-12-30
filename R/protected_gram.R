@@ -258,6 +258,7 @@
   prepared<-.vert_request(conns,preparation)
   columns<-.vert_expand_columns(recipe,prepared)
   p<-length(columns)-attr(recipe$terms,"response")+attr(recipe$terms,"intercept")
+  if(family=="ordinal")p<-p+length(prepared[[recipe$expressions[[1]]$site]]$expressions$e1$levels)-2L
   if(p<1)stop("The model needs at least one parameter",call.=FALSE)
   if(mode=="gram")fraction<-max(fraction,36L+ceiling(log2(max(1,p/5))))
   signature<-digest::digest(list(data=data,revision=lapply(prepared,`[[`,"revision"),
@@ -276,6 +277,7 @@
   make_plan<-function(session,keys) {
     p1<-list(session=session,alignment=prepared[[1]]$alignment,n=prepared[[1]]$n,keys=as.list(keys),
       columns=columns,parameters=p,formula=paste(deparse(recipe$formula),collapse=""),mode=mode)
+    if(family=="ordinal")p1$levels<-prepared[[recipe$expressions[[1]]$site]]$expressions$e1$levels
     p1$family<-family;p1$revisions<-lapply(prepared,`[[`,"revision")
     if(joint) {
       p1$metadata<-do.call(c,unname(lapply(prepared,`[[`,"expressions")))
@@ -307,6 +309,7 @@
     prepared<-.vert_model_call(conns,data,model,"admitted")
     columns<-.vert_expand_columns(recipe,prepared)
     p<-length(columns)-attr(recipe$terms,"response")+attr(recipe$terms,"intercept")
+    if(family=="ordinal")p<-p+length(prepared[[recipe$expressions[[1]]$site]]$expressions$e1$levels)-2L
     requested<-vapply(columns,`[[`,character(1),"name")
     plan<-make_plan(f$session,f$keys)
   }
@@ -391,7 +394,7 @@
 .vert_score_pass <- function(base,coefficients,kind,data,conns,fraction,approximation=NULL) {
   # Amortize cold packing keys over at least one minimum-size row block and
   # a sufficiently wide information matrix. Small passes retain their producer.
-  row_information<-base$plan$family%in%c("binomial","negative.binomial")&&length(conns)==2L&&identical(kind,"information")&&base$plan$n>=8192L&&
+  row_information<-base$plan$family%in%c("binomial","negative.binomial","ordinal")&&length(conns)==2L&&identical(kind,"information")&&base$plan$n>=8192L&&
     length(coefficients)*(length(coefficients)+1)/2>=128L
   if(row_information&&!is.null(approximation))return(.vert_row_score_pass(base,coefficients,kind,data,conns,fraction,approximation))
   if(length(conns)>2L)return(.vert_chain_score_pass(base,coefficients,kind,data,conns,fraction))

@@ -1,0 +1,148 @@
+.vert_ordinal <- function(formula,data,weights,subset,offset,control,datasources,na.action) {
+  conns<-.dsvert_datasources(datasources)
+  formula<-stats::as.formula(formula)
+  if(attr(stats::terms(formula),"intercept")!=1L)stop("A proportional-odds model requires cutpoint intercepts",call.=FALSE)
+  base<-.vert_protected_moments(formula,data,conns,subset,fraction=56L,family="ordinal",
+    weights=weights,offset=offset,mode="score-gram",retain=TRUE,na.action=na.action)
+  on.exit(try(.vert_model_call(conns,data,base$model,"close"),silent=TRUE),add=TRUE)
+  on.exit(try(.vert_request(conns,call("vertCloseDS",session=base$plan$session)),silent=TRUE),add=TRUE)
+  m<-base$moments;levels<-unlist(base$plan$levels,use.names=FALSE);k<-length(levels)-1L
+  predictors<-vapply(base$columns[-1],`[[`,character(1),"name");p<-length(predictors);size<-p+1L;dimension<-p+k
+  labels<-c(predictors,paste(levels[-length(levels)],levels[-1],sep="|"))
+  gram<-m$scatter[predictors,predictors,drop=FALSE]+m$mass*outer(m$center[predictors],m$center[predictors])
+  gram_bound<-diag(gram)
+  if(!is.null(attr(m,"raw.error")))gram_bound<-gram_bound+diag(attr(m,"raw.error")$second[predictors,predictors,drop=FALSE])
+  traffic<-attr(m,"traffic");profiles<-list(attr(m,"profiles"));fraction<-56L;tolerance<-1e-14
+  evaluations<-iterations<-information_passes<-0L;row_bound<-0;coefficient_goal<-1e-11;last_inverse<-NULL
+  maxit<-if(is.null(control$maxit))100L else control$maxit
+  run<-function(b,kind) {
+    coefficients<-c(0,b[seq_len(p)]);cuts<-b[p+seq_len(k)];approximation<-NULL
+    if(kind!="constants") {
+      args<-list(coefficients=as.list(coefficients),cutpoints=as.list(cuts))
+      bands<-.vert_model_call(conns,data,base$model,"bands",args)
+      row_bound<<-sqrt(sum(vapply(bands,function(x)x$design_radius^2,numeric(1))))
+      radius<-lapply(seq_len(k),function(j)lapply(bands,function(x)x$radius[[j]]))
+      args<-c(args,list(kind=kind,radius=radius,tolerance=tolerance))
+      series<-.vert_model_call(conns[1],data,base$model,"series",args)[[1]]$series
+      approximation<-list(cutpoints=as.list(cuts),radius=radius,tolerance=tolerance,series=series)
+    }
+    z<-.vert_score_pass(base,coefficients,kind,data,conns,fraction,approximation)
+    if(kind!="constants")for(j in seq_len(k)) {
+      error<-sum(vapply(bands,function(x)x$predictor_error[[j]],numeric(1)))
+      for(fun in c("mean","information","softplus")) {
+        label<-paste0(fun,j)
+        if(label%in%names(z$function_error))z$function_error[label]<-z$function_error[label]+if(fun=="softplus")error else error/4
+      }
+    }
+    traffic<<-Map(`+`,traffic,z$traffic);profiles[[length(profiles)+1L]]<<-z$profiles;z
+  }
+  constants<-function() {
+    z<-run(rep(0,dimension),"constants");counts<<-z$value[seq_len(k+1L)];count_error<<-z$error[seq_len(k+1L)]
+    linear<<-z$value[k+1L+seq_len(size)];linear_error<<-z$error[k+1L+seq_len(size)]
+    yoffset<<-sum(tail(z$value,2L));offset_error<<-sum(tail(z$error,2L))
+    mass<<-sum(counts);mass_bound<<-mass+sum(count_error)
+  }
+  counts<-count_error<-linear<-linear_error<-mass<-mass_bound<-yoffset<-offset_error<-NULL;constants()
+  start<-setNames(c(rep(0,p),stats::qlogis(cumsum(counts)[seq_len(k)]/mass)),labels)
+  gap_terms<-function(cuts) {
+    gradient<-error<-numeric(k);h<-he<-matrix(0,k,k);value<-value_error<-0
+    for(j in seq.int(2L,k)) {
+      gap<-cuts[j]-cuts[j-1];r<-exp(-gap);denominator<- -expm1(-gap)
+      first<-r/denominator;second<-r/denominator^2;index<-c(j-1L,j)
+      gradient[index]<-gradient[index]+counts[j]*first*c(1,-1)
+      error[index]<-error[index]+count_error[j]*first
+      block<-matrix(c(1,-1,-1,1),2)
+      h[index,index]<-h[index,index]+counts[j]*second*block
+      he[index,index]<-he[index,index]+count_error[j]*second*abs(block)
+      value<-value-counts[j]*log(denominator);value_error<-value_error+count_error[j]*abs(log(denominator))
+    }
+    list(value=value,error=value_error,gradient=gradient,gradient_error=error,hessian=h,hessian_error=he)
+  }
+  evaluate<-function(b) {
+    if(any(diff(b[p+seq_len(k)])<=0))return(list(value=Inf,gradient=rep(Inf,dimension),error=rep(0,dimension+1L)))
+    evaluations<<-evaluations+1L;message("Ordinal score evaluation ",evaluations,".")
+    z<-run(b,"gradient");v<-matrix(z$value,size,k);e<-matrix(z$error,size,k);gap<-gap_terms(b[p+seq_len(k)])
+    gradient<-c(linear[-1]-rowSums(v[-1,,drop=FALSE]),v[1,]-counts[seq_len(k)]+gap$gradient)
+    bound<-max(z$function_error)
+    error<-c(linear_error[-1]+rowSums(e[-1,,drop=FALSE])+2*sqrt(mass_bound*gram_bound)*bound,
+      e[1,]+count_error[seq_len(k)]+mass_bound*bound+gap$gradient_error)
+    list(value=NA_real_,gradient=gradient,error=c(0,error))
+  }
+  pairs<-unlist(lapply(seq_len(p),function(i)lapply(seq_len(i),function(j)c(i,j))),recursive=FALSE);np<-length(pairs)
+  scale<-c(diag(gram),rep(mass,k));previous_error<-Inf;stagnant<-0L
+  repeat {
+    cuts<-start[p+seq_len(k)];q<-plogis(cuts)
+    initial<-matrix(0,dimension,dimension)
+    if(p)initial[seq_len(p),seq_len(p)]<-2*.vert_inverse(gram)
+    initial[p+seq_len(k),p+seq_len(k)]<-.vert_inverse(diag((counts[seq_len(k)]+counts[1L+seq_len(k)])*q*(1-q),k)+gap_terms(cuts)$hessian)
+    if(!is.null(last_inverse))initial<-last_inverse
+    opt<-.vert_bfgs(evaluate,start,scale,maxit=maxit,initial_inverse=initial,slope_only=TRUE,
+      stop_test=function(b,z,h)2*max(rowSums(abs(h)))*sqrt(sum(z$gradient^2))<=coefficient_goal||
+        sqrt(sum(z$gradient^2))<=2*sqrt(sum(z$error[-1]^2)))
+    if(!opt$converged)stop("The protected ordinal score did not converge",call.=FALSE)
+    iterations<-iterations+opt$iterations;b<-opt$coefficients;cuts<-b[p+seq_len(k)];gap<-gap_terms(cuts)
+    message("Computing ordinal information at the final coefficients.")
+    info<-run(b,"information");information_passes<-information_passes+1L
+    h<-e<-matrix(0,dimension,dimension,dimnames=list(labels,labels));bound<-max(info$function_error)
+    for(j in seq_along(pairs)) {
+      ij<-pairs[[j]];h[ij[1],ij[2]]<-h[ij[2],ij[1]]<-info$value[j]
+      e[ij[1],ij[2]]<-e[ij[2],ij[1]]<-info$error[j]+2*sqrt(prod(gram_bound[ij]))*bound
+    }
+    v<-matrix(info$value[np+seq_len(size*k)],size,k);ve<-matrix(info$error[np+seq_len(size*k)],size,k)
+    if(p) {
+      h[seq_len(p),p+seq_len(k)]<- -v[-1,,drop=FALSE];h[p+seq_len(k),seq_len(p)]<- -t(v[-1,,drop=FALSE])
+      cross_error<-ve[-1,,drop=FALSE]+sqrt(mass_bound*gram_bound)*bound
+      e[seq_len(p),p+seq_len(k)]<-cross_error;e[p+seq_len(k),seq_len(p)]<-t(cross_error)
+    }
+    h[p+seq_len(k),p+seq_len(k)]<-diag(v[1,],k)+gap$hessian
+    e[p+seq_len(k),p+seq_len(k)]<-diag(ve[1,]+mass_bound*bound,k)+gap$hessian_error
+    covariance<-.vert_inverse(h)
+    gap_min<-min(diff(cuts));L<-max(sqrt(row_bound^2+1),sqrt(2)*(1+exp(-gap_min/2))/(-expm1(-gap_min/2)))
+    certificate<-.vert_ordinal_certificate(h,covariance,opt$evaluation$gradient,opt$evaluation$error[-1],e,L,gap_min)
+    if(certificate$valid) {
+      z<-run(b,"objective")
+      objective<-unname(sum(z$value)-sum(cuts*counts[seq_len(k)])+sum(b[seq_len(p)]*linear[-1])+yoffset+gap$value)
+      objective_error<-sum(z$error)+2*mass_bound*max(z$function_error)+sum(abs(cuts)*count_error[seq_len(k)])+
+        sum(abs(b[seq_len(p)])*linear_error[-1])+offset_error+gap$error+certificate$score*certificate$coef
+      if(objective_error<=1e-8*max(1,abs(objective)))break
+    }
+    ratio<-max(certificate$coef,certificate$se)/1e-8
+    stagnant<-if(is.finite(previous_error)&&ratio>=.9*previous_error)stagnant+1L else 0L;previous_error<-ratio
+    if(stagnant>=2L)stop("The ordinal numerical certificate needs tighter local arithmetic",call.=FALSE)
+    fraction<-fraction+4L;tolerance<-tolerance/16;coefficient_goal<-coefficient_goal/8;start<-b;last_inverse<-covariance
+    message("Refining ordinal precision to meet the inference error budget.");constants()
+  }
+  fit<-list(coefficients=setNames(b[seq_len(p)],predictors),zeta=setNames(cuts,labels[p+seq_len(k)]),
+    covariance=covariance,Hessian=h,se=sqrt(diag(covariance)),deviance=2*objective,aic=2*objective+2*dimension,
+    edf=dimension,df.residual=mass-dimension,n=m$n,nobs=mass,lev=levels,method="logistic",
+    formula=formula,terms=base$recipe$terms,convergence=0L,converged=TRUE,niter=iterations,
+    score.evaluations=evaluations,information.passes=information_passes,traffic=traffic,profiles=profiles,
+    score.error=certificate$coef,se.error=certificate$se,deviance.error=2*objective_error,
+    error.scope="Analytic link approximation, protected quantization and optimizer residual; local floating point is not fully certified")
+  class(fit)<-c("dsvert_polr","polr");fit
+}
+
+.vert_ordinal_certificate <- function(h,inverse,gradient,gradient_error,information_error,L,gap) {
+  n<-nrow(h);eps<-.Machine$double.eps
+  residual<-max(rowSums(abs(diag(1,n)-h%*%inverse)))+n*eps/(1-n*eps)*max(rowSums(abs(h)%*%abs(inverse)))
+  norm<-if(residual<1)max(rowSums(abs(inverse)))/(1-residual) else Inf
+  error<-max(rowSums(information_error));lower<-1/norm-error
+  score<-sqrt(sum((abs(gradient)+gradient_error)^2));radius<-if(lower>0)2*score/lower else Inf
+  change<-expm1(L*radius)*(max(rowSums(abs(h)))+error)+error
+  ce<-if(is.finite(change)&&norm*change<1)norm^2*change/(1-norm*change)+norm*residual else Inf
+  se<-if(is.finite(ce))max(ce/(sqrt(diag(inverse))+sqrt(pmax(0,diag(inverse)-ce)))) else Inf
+  list(valid=isTRUE(radius<=1e-8&&radius*L<=log(2)&&radius<=gap/(2*sqrt(2))&&se<=1e-8),coef=radius,se=se,score=score)
+}
+
+vcov.dsvert_polr <- function(object,...)object$covariance
+logLik.dsvert_polr <- function(object,...)structure(-object$deviance/2,df=object$edf,nobs=object$nobs,class="logLik")
+
+#' Proportional-odds ordinal regression
+#' @export
+ds.vert.polr <- function(formula,data=NULL,weights=NULL,subset=NULL,na.action=NULL,
+                         offset=NULL,method="logistic",Hess=TRUE,control=list(),datasources=NULL,...) {
+  if(!identical(method,"logistic"))stop("This proportional-odds producer uses the logistic link",call.=FALSE)
+  if(length(list(...)))stop("Unknown ordinal model argument",call.=FALSE)
+  out<-.vert_ordinal(formula,data,weights,subset,offset,control,datasources,.vert_na_action(na.action))
+  out$call<-match.call();out
+}
