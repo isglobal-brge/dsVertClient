@@ -10,7 +10,7 @@ test_that("coarse score uncertainty is refined before buying information", {
   attr(m,'weight_min')<-1;attr(m,'prepared')<-list(A=list(),B=list())
   cols<-lapply(seq_len(ncol(all)),function(i)list(name=colnames(all)[i],site=if(i<=11)'A' else 'B'))
   base<-list(moments=m,recipe=list(terms=terms(formula)),columns=cols,model='model-test',plan=list(session='test',n=n))
-  passes<-character();conns<-list(A='a',B='b',C='c')[seq_len(owners)]
+  passes<-character();precision<-budget<-targets<-numeric();conns<-list(A='a',B='b',C='c')[seq_len(owners)]
   testthat::local_mocked_bindings(
     .dsvert_datasources=function(...)conns,
     .vert_protected_moments=function(...)base,
@@ -21,7 +21,9 @@ test_that("coarse score uncertainty is refined before buying information", {
       list()
     },
     .vert_score_pass=function(base,coefficients,kind,data,conns,fraction,approximation=NULL) {
-      passes<<-c(passes,kind);eta<-drop(x%*%coefficients);mu<-plogis(eta)
+      passes<<-c(passes,kind);precision<<-c(precision,fraction);budget<<-c(budget,approximation$tolerance)
+      targets<<-c(targets,if(is.null(approximation$quantization_target))NA_real_ else approximation$quantization_target)
+      eta<-drop(x%*%coefficients);mu<-plogis(eta)
       value<-switch(kind,gradient=drop(crossprod(x,mu)),
         objective=sum(pmax(eta,0)+log1p(exp(-abs(eta)))),
         information={h<-crossprod(x,x*(mu*(1-mu)));unlist(lapply(seq_len(p),function(i)h[i,seq_len(i)]))})
@@ -35,5 +37,11 @@ test_that("coarse score uncertainty is refined before buying information", {
   expect_lte(sum(passes=='gradient'),if(owners==2L)10L else 12L)
   expect_lte(sum(passes=='information'),2L)
   expect_equal(sum(passes=='objective'),1L)
+  if(owners==3L) {
+    coarse<-passes=='gradient'&precision<48L
+    expect_true(any(coarse))
+    expect_true(all(is.finite(targets[coarse])&targets[coarse]>0))
+    expect_true(all(precision[passes=='gradient'&budget<=1e-11]>=48L))
+  }
   }
 })

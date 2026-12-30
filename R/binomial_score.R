@@ -91,9 +91,23 @@
   }
   run<-function(beta,kind) {
     approximation<-series(beta,kind)
-    if(kind=="information"&&!is.null(information_budget))
+    pass_fraction<-fraction
+    if(length(conns)==3L&&!precise&&is.null(attr(m,"raw.error"))&&kind=="gradient"&&
+       approximation$tolerance>tolerance&&min(scale)>0) {
+      # Early link proposals need only a coarse score. Start their protected
+      # accumulation lower, then let its actual factor/error bounds raise the
+      # precision to a quarter of the smallest coordinate's link-error budget.
+      pass_fraction<-min(fraction,32L)
+      approximation$quantization_target<-approximation$tolerance*sqrt(m$mass*min(scale))/4
+    }
+    if(kind=="information"&&!is.null(information_budget)) {
       approximation$quantization_target<-information_budget/(4*length(design))
-    z<-.vert_score_pass(base,beta,kind,data,conns,fraction,approximation)
+      # Its first accumulation can use the same adaptive budget. Any failed
+      # certificate buys subsequent information at the full base precision.
+      if(!precise&&is.null(attr(m,"raw.error"))&&information_passes==1L)
+        pass_fraction<-min(fraction,32L)
+    }
+    z<-.vert_score_pass(base,beta,kind,data,conns,pass_fraction,approximation)
     if(precise&&length(conns)!=3L) {
       derivatives<-ifelse(names(z$function_error)=="softplus",1,.25)
       z$function_error<-z$function_error+derivatives*approximation$predictor_error
