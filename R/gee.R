@@ -124,10 +124,15 @@
   move<-norm(z$eA)+delta*norm(crossprod(aS,aS*slope))
   if(z$nA*move>=1)return(fail)
   interval<-z$nA/(1-z$nA*move)
-  # D bounds |beta*(a)-beta| on the interval: |dbeta/da| <= ||A^-1|| ||S'W'R||
-  # with |R*_c(a)| <= |R_c|+eR0_c+||S*_c||_1 D, so D <= (db+delta a)/(1-delta b).
-  a<-interval*max(drop(crossprod(aS,slope*(abs(z$R)+z$eR0))))
-  b<-interval*max(drop(crossprod(aS,slope*rowSums(aS))))
+  # D bounds |beta*(a)-beta| on the interval: |dbeta/da| <= ||A^-1|| ||S'W'R||,
+  # where S'W'R is the computed one at alpha plus its moves (released errors,
+  # w' within delta |w''|, |R*_c(a)-R_c| <= eR0_c+||S*_c||_1 D), so
+  # D <= (db+delta a)/(1-delta b).
+  wp<-1/(1+(nc-1)*alpha)^2;wpp<-if(delta>0)2*abs(nc-1)/(1+(nc-1)*(alpha-delta))^3 else 0*nc
+  Rb<-abs(z$R)+z$eR0
+  a<-interval*(max(abs(drop(crossprod(S,wp*z$R))))+max(drop(crossprod(eS,slope*Rb)))+
+    delta*max(drop(crossprod(abs(S),wpp*Rb)))+max(drop(crossprod(abs(S),wp*z$eR0))))
+  b<-interval*max(drop(crossprod(aS,(slope+delta*wpp)*rowSums(aS))))
   if(delta*b>=1)return(fail)
   D<-(z$db+delta*a)/(1-delta*b)
   # The exact rss stays positive on the interval, so the map is continuous.
