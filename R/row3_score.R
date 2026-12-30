@@ -10,7 +10,7 @@
 .vert_row3_score_pass <- function(base,coefficients,kind,data,conns,fraction,approximation) {
   model<-paste0("pass-",paste(format(openssl::rand_bytes(16)),collapse=""))
   on.exit(try(.vert_model_call(conns,data,model,"close"),silent=TRUE),add=TRUE)
-  request<-c(list(model=model,kind=kind,coefficients=as.list(coefficients),producer="row"),approximation)
+  request<-c(list(model=model,kind=kind,coefficients=as.list(coefficients),producer="row",adaptive_outputs=TRUE),approximation)
   started<-proc.time()[3]
   if(nzchar(Sys.getenv("DSVERT_ROW_TRACE")))message(sprintf("row3 %.2f pass request %d",started,nchar(.vert_token(request))))
   prepared<-.vert_model_call(conns,data,base$model,"pass",request)
@@ -85,6 +85,14 @@
   distribute<-function(replies,action,category)for(from in names(replies))for(key in names(replies[[from]]$messages))
     relay(replies[[from]],from,keysites[[key]],action,category)
   begun<-setNames(lapply(sites,function(s)invoke(s,"begin",list(fraction=fraction))),sites)
+  adjusted<-lapply(begun,`[[`,"groups")
+  if(any(lengths(adjusted)>0L)) {
+    if(any(lengths(adjusted)==0L)||!all(vapply(adjusted,identical,logical(1),y=adjusted[[1L]])))
+      stop("Owners received different output subdivisions",call.=FALSE)
+    if(!identical(.vert_row3_group_totals(groups),.vert_row3_group_totals(adjusted[[1L]])))
+      stop("Output subdivision changed the requested totals",call.=FALSE)
+    groups<-adjusted[[1L]]
+  }
   distribute(begun,"confirm","replies")
   for(lane in seq_len(begun[[1]]$key_lanes)) {
     k<-setNames(lapply(sites,function(s)invoke(s,"keys")),sites);distribute(k,"accept-keys","keys")
@@ -146,6 +154,9 @@
   list(value=unname(values[order]),error=unname(errors[order]),function_error=fe$error,function_rounding=fe$rounding,
     profiles=profiles,traffic=metrics,preparation_seconds=unname(preparation))
 }
+
+.vert_row3_group_totals <- function(groups)
+  unlist(lapply(groups,function(g)paste(g$combo,g$owner,unlist(g$outputs),sep="/")),use.names=FALSE)
 
 .vert_row3_function_error <- function(prepared,sites,funs) {
   A<-sites[1];B<-sites[2];C<-sites[3]

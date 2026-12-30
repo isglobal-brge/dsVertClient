@@ -11,3 +11,10 @@ test_that("packed-node product bounds agree with exact rational arithmetic", {
   a<-c(1,1/8,1/64);b<-c(1/4,1/16,1/128);c<-1/2
   expect_lte(sum(.vert_row3_product_error(a,b,c,2^-49)),3*.vert_row3_product_error(max(a),max(b),c,2^-49))
 })
+test_that('output subdivisions retain the exact client total sequence', {
+  original<-list(list(combo=1L,owner='A',outputs=1:4),list(combo=2L,owner='C',outputs=c(7L,9L)))
+  split<-list(list(combo=1L,owner='A',outputs=list(1L,2L)),list(combo=1L,owner='A',outputs=list(3L,4L)),original[[2]])
+  expect_identical(.vert_row3_group_totals(original),.vert_row3_group_totals(split))
+  split[[2]]$combo<-2L
+  expect_false(identical(.vert_row3_group_totals(original),.vert_row3_group_totals(split)))
+})
