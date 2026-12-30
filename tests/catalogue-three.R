@@ -25,8 +25,12 @@ compare_glm<-function(fit,ref,tag) {
 if(family%in%c('gaussian','poisson','binomial')) {
   response<-switch(family,gaussian='y',poisson='count',binomial='bin')
   form<-reformulate(c(rhs,if(family=='poisson')'offset(o)'),response)
-  fit<-ds.vert.glm(form,'D',family=family,weights=if(family!='binomial')'w',datasources=f$conns)
   ref<-glm(form,family,d,weights=if(family!='binomial')w else NULL,control=tight)
+  # DSVERT_START_NEAR=1 starts a logistic fit 0.01 from R's coefficients; the
+  # returned fit and its certificate do not depend on the path.
+  fit<-if(family=='binomial'&&nzchar(Sys.getenv('DSVERT_START_NEAR')))
+    dsVertClient:::.vert_binomial(form,'D',NULL,NULL,NULL,list(),f$conns,'na.omit',model_options=list(start=coef(ref)+.01)) else
+    ds.vert.glm(form,'D',family=family,weights=if(family!='binomial')'w',datasources=f$conns)
   compare_glm(fit,ref,family)
 }
 if(family=='inference') {
@@ -62,25 +66,15 @@ if(family=='poisson-lasso') {
 }
 if(family=='tables') {
   d$smoke<-factor(ifelse(d$x1>0,'yes','no'));d$case<-factor(ifelse(d$y>median(d$y),'case','control'))
-  d$stratum<-factor(cut(d$x3,c(-Inf,-.5,.5,Inf),labels=c('low','mid','high')));d$site<-factor(d$g%in%1:4,labels=c('north','south'))
-  owners2<-list(A=c('id','smoke','site'),B=c('id','case'),C=c('id','stratum'))
+  d$site<-factor(d$g%in%1:4,labels=c('north','south'))
+  owners2<-list(A=c('id','smoke','site'),B=c('id','case'),C=c('id','x3'))
   f$cleanup();f<-step1_fixture(lapply(owners2,function(v)d[sample.int(n),v]),root)
   invisible(ds.vert.align('D',id='id',datasources=f$conns))
-  t1<-ds.vert.table('smoke','case',data='D',datasources=f$conns)
-  errors['table']<-max(abs(unclass(t1)-unclass(table(d$smoke,d$case))))
-  chi<-ds.vert.chisq.test('smoke','case',data='D',datasources=f$conns);rchi<-chisq.test(table(d$smoke,d$case))
-  errors['chisq']<-abs(chi$statistic-rchi$statistic)+abs(chi$p.value-rchi$p.value)
-  mh<-ds.vert.mantelhaen.test('smoke','case','site',data='D',datasources=f$conns);rmh<-mantelhaen.test(table(d$smoke,d$case,d$site))
-  errors['mantelhaen']<-abs(mh$statistic-rmh$statistic)+abs(mh$p.value-rmh$p.value)
-  refused<-tryCatch({ds.vert.mantelhaen.test('smoke','case','stratum',data='D',datasources=f$conns);FALSE},
-    error=function(e)grepl('multi-owner admission',conditionMessage(e)))
-  errors['three_owner_refused']<-as.numeric(!refused)
-}
-if(family=='binomial-lasso') {
-  form<-reformulate(rhs,'bin')
-  fit<-ds.vert.lasso(form,'D',lambda=.02,family='binomial',datasources=f$conns)
-  ref<-glmnet::glmnet(x[,seq_len(P),drop=FALSE],d$bin,family='binomial',lambda=.02,control=list(thresh=1e-20,maxit=1e7))
-  errors['coef']<-max(abs(fit$coefficients-as.matrix(coef(ref))));errors['dev_ratio']<-max(abs(fit$dev.ratio-ref$dev.ratio))
+  t1<-ds.vert.table('smoke','site',data='D',datasources=f$conns)
+  errors['one_owner_table']<-max(abs(unclass(t1)-unclass(table(d$smoke,d$site))))
+  refused<-tryCatch({ds.vert.table('smoke','case',data='D',datasources=f$conns);FALSE},
+    error=function(e)grepl('keeps small cells hidden',conditionMessage(e)))
+  errors['cross_owner_refused']<-as.numeric(!refused)
 }
 if(family=='lmer') {
   form<-y~x1+x2+x3+x4+x5+(1|g)

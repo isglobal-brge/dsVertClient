@@ -2,6 +2,10 @@
 
 - With three or more owners, Gaussian and Poisson models (`ds.vert.glm`, and `ds.vert.cor`, `ds.vert.pca`, ridge and lasso on them) accept subsets, missing values (na.omit, na.exclude) and zero weights at any owner: the joint cohort is admitted on the keyed chain before any model share, and a refusal names the rule (`Joint model refused: nfilter.tab`). When every owner states a complete cohort, the complete aligned stage runs without admission. Logistic and the families built on it keep the complete aligned cohort for now; tables spanning three owners stay refused. Compared with plain R in `tests/multi-owner-admission.R`.
 
+# dsVert 2 tables across owners gated (development)
+
+- `ds.vert.table` and the tests built on it (`ds.vert.chisq.test`, `ds.vert.fisher.test`, `ds.vert.mantelhaen.test`, `ds.vert.epi2x2`, `ds.vert.standardize`) refuse a table whose variables span owners before any count is formed: tables across hospitals wait for the protected comparison that keeps small cells hidden. One-owner tables are unchanged.
+
 # dsVert 2 three owners (development; incomplete)
 
 - With three or more owners, weighted, offset, cross-owner interaction and total products run on the keyed chain (one local factor per owner and row, separate key parts) instead of being refused: weighted Gaussian and Poisson GLMs, inference on their fits, Gaussian GEE and the Poisson lasso work on the complete aligned cohort, compared with plain R in `tests/catalogue-three.R`. lmer already did.
