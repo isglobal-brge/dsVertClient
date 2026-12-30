@@ -1,0 +1,167 @@
+# Synthetic, independent test workers behind strict DSLite. The optional dealer
+# is a separate setup process; no DSI method starts it or receives its material.
+args <- commandArgs(TRUE)
+owners <- as.integer(args[1]); batch <- as.integer(args[2]); backend <- args[3]
+binary <- normalizePath(args[4]); root <- normalizePath(args[5], mustWork=FALSE)
+stopifnot(owners %in% 2:3, batch >= 1L, backend %in% c("dealer", "MASCOT"))
+library(DSI); library(DSLite)
+source("R/model_relay.R")
+source("R/align.R")
+dir.create(root, recursive=TRUE, mode="0700")
+sites <- LETTERS[seq_len(owners)]
+socket <- file.path(root,"dealer.sock")
+workers <- setNames(vector("list",owners),sites)
+dealer <- NULL
+cleanup <- function() {
+  for (p in workers) if (!is.null(p)) try(p$kill(),silent=TRUE)
+  if (!is.null(dealer)) try(dealer$kill(),silent=TRUE)
+}
+local({
+  on.exit(cleanup())
+  env <- c(DSVERT_P5_FIXTURE="owner-process", DSVERT_P5_OWNERS=as.character(owners),
+    DSVERT_P5_BATCH=as.character(batch), DSVERT_P5_BACKEND=backend,
+    DSVERT_P5_DEALER_SOCKET=socket, GOMAXPROCS="1")
+  if (backend == "dealer") {
+    dealer_env <- env; dealer_env["DSVERT_P5_FIXTURE"] <- "dealer-process"
+    dealer <<- processx::process$new(binary,"-test.run=^TestP5DealerProcess$",env=dealer_env,
+      stdin="|",stdout="|",stderr="|",cleanup=TRUE)
+    dealer$poll_io(10000L)
+    stopifnot(identical(dealer$read_output_lines(n=1),"P5_DEALER_READY"))
+  }
+  read <- function(p) {
+    deadline <- proc.time()[3]+30
+    repeat {
+      p$poll_io(1000L)
+      line <- p$read_output_lines(n=1)
+      if(length(line)) return(jsonlite::fromJSON(line,simplifyVector=FALSE))
+      if(!p$is_alive()) stop("Synthetic worker exited: ",paste(p$read_all_error_lines(),collapse=" "))
+      if(proc.time()[3]>deadline) stop("Synthetic worker response timed out")
+    }
+  }
+  call_worker <- function(site,request) {
+    p <- workers[[site]]
+    pending <- p$write_input(paste0(jsonlite::toJSON(request,auto_unbox=TRUE,null="null"),"\n"))
+    deadline <- proc.time()[3]+30
+    while(length(pending)) {
+      if(!p$is_alive()||proc.time()[3]>deadline)stop("Synthetic worker input stalled")
+      Sys.sleep(.001)
+      pending <- p$write_input(pending)
+    }
+    read(p)
+  }
+  hellos <- lapply(sites,function(site) {
+    service_env <- c(env,DSVERT_P5_SERVICE_ROOT=file.path(root,site))
+    workers[[site]] <<- processx::process$new(binary,"-test.run=^TestP5OwnerProcess$",env=service_env,
+      stdin="|",stdout="|",stderr="|",cleanup=TRUE)
+    read(workers[[site]])$Hello
+  })
+  keys <- vapply(hellos,function(h)h$body$key,character(1))
+  confirms <- lapply(sites,function(site)call_worker(site,list(Action="bind",Hellos=hellos))$Messages)
+  for(i in seq_along(sites)) {
+    incoming <- setNames(lapply(setdiff(seq_along(sites),i),function(j)confirms[[j]][[keys[i]]]),keys[-i])
+    call_worker(sites[i],list(Action="start",Messages=incoming))
+  }
+  # Setup functions are never registered. The sole test method can move
+  # envelopes, poll an already-running synthetic batch, or terminate it.
+  buffers <- setNames(lapply(sites,function(s)new.env(parent=emptyenv())),sites)
+  test_method <- function(action="poll",value="",number=0L) {
+    site <- Sys.getenv("DSVERT_P5_SITE"); buffer <- buffers[[site]]
+    if(!action %in% c("poll","put","feed","abort")) stop("Only an existing synthetic online batch is available")
+    if(action=="put") {
+      if(number!=length(buffer$parts)+1L) stop("Invalid fragment number")
+      buffer$parts <- c(buffer$parts,value)
+      return(list(Phase="buffered"))
+    }
+    if(action=="feed") {
+      text <- paste0(c(buffer$parts,value),collapse="");buffer$parts <- NULL
+      incoming <- .vert_untoken(text)
+      return(call_worker(site,list(Action="feed",Messages=incoming)))
+    }
+    call_worker(site,list(Action=action))
+  }
+  assign("p5_online_method",test_method,envir=.GlobalEnv)
+  on.exit(rm("p5_online_method",envir=.GlobalEnv),add=TRUE)
+  config <- DSLite::defaultDSConfiguration(include=character())
+  server <- DSLite::newDSLiteServer(tables=setNames(rep(list(data.frame(id=1:10)),owners),sites),
+    config=config,strict=TRUE,home=file.path(root,"dslite"))
+  server$aggregateMethod("p5OnlineDS","p5_online_method")
+  assign("p5_engine_server",server,envir=.GlobalEnv)
+  on.exit(rm("p5_engine_server",envir=.GlobalEnv),add=TRUE)
+  builder <- DSI::newDSLoginBuilder()
+  for(site in sites)builder$append(server=site,url="p5_engine_server",table=site,driver="DSLiteDriver")
+  conns <- DSI::datashield.login(builder$build(),assign=TRUE,symbol="D")
+  on.exit(DSI::datashield.logout(conns),add=TRUE)
+  records <- list(); phase <- setNames(rep("startup",owners),sites)
+  invoke <- function(site,action="poll",value="",number=0L) {
+    expr <- .vert_call_text(as.call(c(list(as.name("p5OnlineDS"),action=action),
+      if(nzchar(value))list(value=value),if(number>0L)list(number=as.integer(number)))))
+    before <- proc.time()
+    result <- withr::with_envvar(c(DSVERT_P5_SITE=site),{
+      res <- DSI::dsAggregate(conns[[site]],expr,async=FALSE)
+      DSI::dsFetch(res)
+    })
+    if(!is.null(result$Error)&&nzchar(result$Error))stop(result$Error)
+    if(identical(result$Phase,"failed"))stop("Synthetic engine batch failed")
+    if(identical(result$Phase,"round")) {
+      phase[[site]] <<- if(grepl("/prep/triples/",result$Step,fixed=TRUE))"triples" else
+        if(grepl("/prep/input/",result$Step,fixed=TRUE))"input-masks" else "online"
+    }
+    elapsed <- proc.time()-before
+    records[[length(records)+1L]] <<- list(site=site,action=action,phase=phase[[site]],
+      request_bytes=length(serialize(expr,NULL)),reply_bytes=length(serialize(result,NULL)),
+      wall_seconds=unname(elapsed[3]),client_core_seconds=unname(sum(elapsed[1:2])))
+    result
+  }
+  # A method cannot select, start or access dealer setup.
+  forbidden <- try(withr::with_envvar(c(DSVERT_P5_SITE=sites[1]),{
+    r <- DSI::dsAggregate(conns[[1]],'p5OnlineDS(action="bind")',async=FALSE);DSI::dsFetch(r)
+  }),silent=TRUE)
+  stopifnot(inherits(forbidden,"try-error"))
+  start <- proc.time(); rounds <- 0L; messages <- 0L
+  replies <- setNames(rep(list(NULL),owners),sites)
+  repeat {
+    for(site in sites) if(is.null(replies[[site]])||identical(replies[[site]]$Phase,"waiting"))
+      replies[[site]] <- invoke(site)
+    states <- vapply(replies,function(x)x$Phase,character(1))
+    if(all(states=="complete"))break
+    if(all(states=="round")) {
+      steps <- vapply(replies,`[[`,character(1),"Step")
+      stopifnot(length(unique(steps))==1L)
+      rounds <- rounds+1L
+      for(i in seq_along(sites)) {
+        site <- sites[i]
+        incoming <- setNames(lapply(setdiff(seq_along(sites),i),function(j)replies[[sites[j]]]$Messages[[keys[i]]]),keys[-i])
+        messages <- messages+length(incoming)
+        text <- .vert_token(incoming)
+        .vert_relay_frame(list(message=as.character(text)),identity,
+          put=function(number,value)invoke(site,"put",value,number),
+          consume=function(tail)invoke(site,"feed",tail),width=786432L)
+      }
+      replies <- setNames(rep(list(NULL),owners),sites)
+    }
+    if(proc.time()[3]-start[3]>850)stop("Synthetic benchmark exceeded its time budget")
+    if(any(states=="waiting"))Sys.sleep(.001)
+  }
+  prime <- openssl::bignum("115792089237316195423570985008687907853269984665640564039457584007913129639747")
+  for(h in seq_len(batch)) {
+    value <- openssl::bignum("0")
+    for(site in sites)value <- (value+openssl::bignum(jsonlite::base64_dec(replies[[site]]$Shares[[h]])))%%prime
+    stopifnot(value==prime-openssl::bignum("91"))
+  }
+  sums <- function(part) {
+    r <- Filter(function(x)x$phase==part,records)
+    fields <- c("request_bytes","reply_bytes","wall_seconds","client_core_seconds")
+    c(list(calls=length(r)),setNames(lapply(fields,function(f)sum(vapply(r,`[[`,numeric(1),f))),fields))
+  }
+  result <- list(primitive="input-multiply-check-release",backend=backend,owners=owners,batch=batch,
+    scope="strict-DSLite-test-workers",mode="inclusive",status="completed",field_bits=256,fraction=0,
+    mask_bits=64,check_bits=40,ot_bits=128,rounds=rounds,messages=messages,
+    wall_seconds=unname((proc.time()-start)[3]),
+    raw_payload_bytes=sum(vapply(replies,function(x)x$RawBytes,numeric(1))),
+    envelope_text_bytes=sum(vapply(replies,function(x)x$EnvelopeBytes,numeric(1))),
+    phases=setNames(lapply(c("triples","input-masks","online","startup"),sums),c("triples","input-masks","online","startup")),
+    excluded=c("service-key and federation setup","dealer setup outside relay"),
+    expected_result=-91,units=batch,worker_pids=vapply(workers,function(p)p$get_pid(),integer(1)))
+  jsonlite::write_json(result,file.path(root,"measurement.json"),auto_unbox=TRUE,pretty=TRUE)
+  cat("P5_ENGINE ",jsonlite::toJSON(result,auto_unbox=TRUE),"\n",sep="")
+})
