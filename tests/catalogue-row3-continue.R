@@ -20,7 +20,7 @@ stopifnot(is.finite(last))
 wrapper<-c(
 "  original_pass<-getFromNamespace('.vert_score_pass','dsVertClient');passes<-list();pass_number<-0L;new_passes<-0L;new_pieces<-0L;piece_number<-0L;piece_records<-list()",
 "  dataset<-digest::digest(list(d=d,owners=owners),algo='sha256')",
-"  files<-c(system.file('R/dsVert.rdb',package='dsVert'),system.file('R/dsVertClient.rdb',package='dsVertClient'),Sys.getenv('DSVERT_MPC_BINARY'))",
+"  files<-c(system.file('R/dsVert.rdb',package='dsVert'),system.file('R/dsVertClient.rdb',package='dsVertClient'),dsVert:::.findMpcBinary())",
 "  implementation<-digest::digest(list(vapply(files,function(path)digest::digest(file=path,algo='sha256'),character(1)),body(dsVert:::.model_row3_pass),fixture_source))",
 "  same_request<-function(a,b)identical(a,b)",
 "  original_model_call<-getFromNamespace('.vert_model_call','dsVertClient')",
