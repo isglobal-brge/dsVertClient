@@ -468,7 +468,8 @@
     sum(vapply(locals,function(x)if(is.null(x$log_weights))0 else x$log_weights,numeric(1)))
   attr(moments,"weight_min")<-min(vapply(locals,function(x)if(is.null(x$weight_min))1 else x$weight_min,numeric(1)))
   attr(moments,"cohort")<-cohort;attr(moments,"columns")<-columns;attr(moments,"prepared")<-prepared
-  attr(moments,"stage")<-if(joint)"joint admission (draft 3, steps 12-16)" else "complete aligned cohort (draft 3, step 17)"
+  attr(moments,"stage")<-if(joint&&multi)"multi-owner joint admission (draft 1, steps 1-8)" else
+    if(joint)"joint admission (draft 3, steps 12-16)" else "complete aligned cohort (draft 3, step 17)"
   if(!is.null(ipw)) {
     attr(moments,"ipw.design.radius")<-sqrt(sum(vapply(locals,`[[`,numeric(1),"ipw_design_radius")^2))
     attr(moments,"ipw.error")<-sum(vapply(locals,`[[`,numeric(1),"ipw_error"))
