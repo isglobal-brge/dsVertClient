@@ -42,9 +42,7 @@
   gram<-m$scatter[predictors,predictors,drop=FALSE]+m$mass*outer(m$center[predictors],m$center[predictors])
   gram_bound<-diag(gram)
   if(!is.null(attr(m,"raw.error")))gram_bound<-gram_bound+diag(attr(m,"raw.error")$second[predictors,predictors,drop=FALSE])
-  # Three owners: the score's series error sums over a person's k periods and
-  # sets the coefficient radius, so the series start k times tighter.
-  traffic<-attr(m,"traffic");profiles<-list(attr(m,"profiles"));tolerance<-if(three)1e-11/k else 1e-14
+  traffic<-attr(m,"traffic");profiles<-list(attr(m,"profiles"));tolerance<-if(three)1e-11 else 1e-14
   evaluations<-iterations<-information_passes<-0L;row_bound<-0;coefficient_goal<-1e-11;last_inverse<-NULL
   # Lipschitz constants of each link function in t, for the local predictor error.
   lipschitz<-if(cloglog)c(cmean=.5,cinformation=1,csoftplus=1) else c(mean=.25,information=.25,softplus=1)
@@ -156,7 +154,8 @@
     # cloglog one by exp(max(1, q(e^T)-2)|dt|) with q(u)=u/(1-exp(-u)), |t|<=T.
     certificate<-if(cloglog).vert_cloglog_certificate(h,covariance,opt$evaluation$gradient,opt$evaluation$error[-1],e,
       sqrt(row_bound^2+1)*max(rowSums(mass_matrix()))) else
-      .vert_ordinal_certificate(h,covariance,opt$evaluation$gradient,opt$evaluation$error[-1],e,sqrt(row_bound^2+1),Inf)
+      .vert_survival_sharpen(.vert_ordinal_certificate(h,covariance,opt$evaluation$gradient,opt$evaluation$error[-1],e,
+        sqrt(row_bound^2+1),Inf),h,covariance,e,sqrt(row_bound^2+1))
     # Bounds for the reported (contrast) coefficients: |t'd| <= ||t||_1 ||d||_2 and
     # |t'(C-C*)t| <= ||t||_1^2 ||C-C*||_inf.
     reported<-.vert_survival_reported(b,covariance,certificate,p,k,parsed$intercept)
@@ -245,6 +244,24 @@
   objective(fit$coefficients)
 }
 
+# Logit survival: every person-period's mu(1-mu) changes by a factor within
+# exp(+-|dt|), |dt| <= sqrt(R^2+1) times the coefficient radius, so the exact
+# covariance lies between exp(-t) and exp(t) times the same-point covariance in
+# Loewner order. Keep the same-point inversion error separately (as the GLM
+# certificate does); the reported standard errors then use both.
+.vert_survival_sharpen <- function(certificate,h,inverse,information_error,L) {
+  n<-nrow(h);eps<-.Machine$double.eps
+  residual<-max(rowSums(abs(diag(1,n)-h%*%inverse)))+n*eps/(1-n*eps)*max(rowSums(abs(h)%*%abs(inverse)))
+  norm<-if(residual<1)max(rowSums(abs(inverse)))/(1-residual) else Inf
+  error<-max(rowSums(information_error))
+  certificate$same<-if(is.finite(norm)&&norm*error<1)norm^2*error/(1-norm*error)+norm*residual else Inf
+  certificate$exponent<-L*certificate$coef
+  # The coefficient ball conditions stay; the reported standard errors (crude
+  # or sharp, whichever is smaller) are then checked against 1e-8.
+  certificate$valid<-isTRUE(certificate$coef<=1e-8&&certificate$exponent<=log(2))
+  certificate
+}
+
 # glm(event ~ factor(period) + terms) on survSplit rows: the intercept is the
 # first period and later periods are contrasts with it; slopes follow.
 .vert_survival_reported <- function(b,covariance,certificate,p,k,intercept) {
@@ -255,6 +272,15 @@
   vcov<-transform%*%covariance%*%t(transform);norm<-rowSums(abs(transform))
   variance<-diag(vcov);delta<-norm^2*certificate$covariance
   se<-if(is.finite(certificate$covariance))max(ifelse(variance>delta,delta/(sqrt(variance)+sqrt(pmax(0,variance-delta))),sqrt(delta))) else Inf
+  if(!is.null(certificate$same)&&is.finite(certificate$same)&&is.finite(certificate$exponent)) {
+    # |t'(C-C(b))t| <= ||t||_1^2 same; C(b*) within exp(+-exponent) C(b).
+    same<-norm^2*certificate$same;x<-certificate$exponent
+    if(all(variance>same)) {
+      up<-expm1(x)*variance+exp(x)*same;down<- -expm1(-x)*variance+exp(-x)*same
+      sharp<-max(up/(sqrt(variance+up)+sqrt(variance)),down/(sqrt(variance)+sqrt(pmax(0,variance-down))))*(1+64*.Machine$double.eps)
+      se<-min(se,sharp)
+    }
+  }
   list(coefficients=drop(transform%*%b),covariance=vcov,coef=max(norm)*certificate$coef,se=se)
 }
 

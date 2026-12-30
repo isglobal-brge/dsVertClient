@@ -20,7 +20,7 @@ b<-c(slopes,alpha);p<-3L;size<-p+1L
 base<-ns$.vert_protected_moments(event~x1+x2+x3+offset(o),'D',f$conns,NULL,fraction=48L,family='survival',weights='w',
   mode='score-gram',retain=TRUE,na.action='na.omit',survival=list(time='time',breaks=breaks))
 stopifnot(identical(as.integer(base$plan$periods),k))
-row_bound<-0;tolerance<-1e-11/k;fraction<-48L
+row_bound<-0;tolerance<-1e-11;fraction<-48L
 run<-function(b,kind) {
   coefficients<-c(0,b[seq_len(p)]);alpha<-b[p+seq_len(k)];approximation<-NULL
   if(kind!='constants') {
@@ -73,7 +73,8 @@ iv<-matrix(info$value[np+seq_len(size*k)],size,k);ie<-matrix(info$error[np+seq_l
 h[seq_len(p),p+seq_len(k)]<-iv[-1,];h[p+seq_len(k),seq_len(p)]<-t(iv[-1,]);ce<-ie[-1,]+sqrt(outer(gram_bound,rk))*ib
 he[seq_len(p),p+seq_len(k)]<-ce;he[p+seq_len(k),seq_len(p)]<-t(ce);h[p+seq_len(k),p+seq_len(k)]<-diag(iv[1,]);he[p+seq_len(k),p+seq_len(k)]<-diag(ie[1,]+rk*ib)
 covariance<-ns$.vert_inverse(h)
-certificate<-ns$.vert_ordinal_certificate(h,covariance,gradient,gradient_error,he,sqrt(row_bound^2+1),Inf)
+certificate<-ns$.vert_survival_sharpen(ns$.vert_ordinal_certificate(h,covariance,gradient,gradient_error,he,sqrt(row_bound^2+1),Inf),
+  h,covariance,he,sqrt(row_bound^2+1))
 reported<-ns$.vert_survival_reported(b,covariance,certificate,p,k,TRUE)
 o<-run(b,'objective');yoffset<-sum(tail(constants$value,3L));lap('objective')
 objective<-unname(sum(o$value)-sum(alpha*events)-sum(slopes*linear[-1])-yoffset)
