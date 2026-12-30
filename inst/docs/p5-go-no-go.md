@@ -117,9 +117,13 @@ half the container allowance; the per-owner runtime worker cap is unchanged.
 | product | dealer | 2 | 1 | 1 | 256 | 0 | 1 | 2.61829 | 0.03697 | 0.719 | 9 | 153.8 | d9552afd68 / original |
 | product | dealer | 2 | 1 | 1 | 256 | 0 | 3 | 2.05202 | 0.04275 | 0.581 | 9 | 147.1 | 4c9c191eba / single-literal |
 | product | dealer | 2 | 64 | 1 | 256 | 0 | 3 | 0.03734 | 0.00157 | 0.690 | 9 | 149.7 | 4c9c191eba / single-literal |
+| product | dealer | 2 | 1024 | 1 | 256 | 0 | 3 | 0.00219 | 0.00096 | 0.822 | 9 | 175.7 | 4c9c191eba / single-literal |
+| product | dealer | 2 | 16384 | 1 | 256 | 0 | 3 | 0.00054 | 0.00092 | 6.642 | 9 | 462.1 | 4c9c191eba / single-literal |
 | product | dealer | 3 | 1 | 1 | 256 | 0 | 1 | 2.17808 | 0.08514 | 0.582 | 9 | 162.3 | d9552afd68 / original |
 | product | dealer | 3 | 1 | 1 | 256 | 0 | 3 | 2.26221 | 0.09466 | 0.648 | 9 | 165.1 | 4c9c191eba / single-literal |
 | product | dealer | 3 | 64 | 1 | 256 | 0 | 3 | 0.03880 | 0.00403 | 0.771 | 9 | 169.5 | 4c9c191eba / single-literal |
+| product | dealer | 3 | 1024 | 1 | 256 | 0 | 3 | 0.00247 | 0.00266 | 1.102 | 9 | 224.4 | 4c9c191eba / single-literal |
+| product | dealer | 3 | 16384 | 1 | 256 | 0 | 3 | 0.00082 | 0.00258 | 11.178 | 9 | 641.4 | 4c9c191eba / single-literal |
 | truncpr | MASCOT | 2 | 1 | 1 | 256 | 0 | 1 | 25.81721 | 96.35651 | 25.127 | 94 | 526.9 | b995d35efd / original |
 | truncpr | MASCOT | 2 | 1 | 1 | 256 | 0 | 3 | 25.22225 | 96.61284 | 24.766 | 129 | 458.6 | ce99acce1a / original |
 | truncpr | MASCOT | 2 | 1 | 1 | 256 | 0 | 3 | 30.28151 | 96.72585 | 31.337 | 129 | 491.4 | 4c9c191eba / payload-last |
@@ -206,6 +210,7 @@ not final totals or completed unit prices:
 | bench-v11-warm-mascot-2-1-w1-c1-rsingle-literal-1 | censored-time | 852.85 | 891.7 | 3243.037 |
 | bench-v11-warm-mascot-3-1-w1-c0-rsingle-literal-1 | censored-time | 853.00 | 832.7 | 2040.287 |
 | bench-v11-warm-mascot-3-1-w1-c1-rsingle-literal-1 | censored-time | 854.87 | 1269.0 | 3329.088 |
+| bench-v12-cold-mascot-3-1-w1-c0-rsingle-literal-m512-1 | censored-time | 854.07 | 1399.0 | 2848.971 |
 | bench-v5-cold-mascot-3-1 | harness-failure-after-completed-engine | 691.69 | 1617.8 | unavailable |
 
 The first 1,024-item MASCOT batch exceeded the memory watchdog. Later binaries
