@@ -9,8 +9,15 @@ stopifnot(change %in% c(-4L,-1L,0L,1L,4L),change==0L||primitive=="warm")
 stopifnot(owners %in% 2:3, batch >= 1L, backend %in% c("dealer", "MASCOT"))
 stopifnot(primitive %in% c("product","truncpr","compare","cold","warm"))
 library(DSI); library(DSLite)
-source("R/model_relay.R")
-source("R/align.R")
+harness_sources <- list()
+for(name in c("model_relay","align")) {
+  path <- paste0("R/",name,".R")
+  code <- readBin(path,"raw",n=file.info(path)$size)
+  harness_sources[[paste0(name,"_sha256")]] <- digest::digest(code,algo="sha256",serialize=FALSE)
+  stream <- textConnection(rawToChar(code))
+  tryCatch(source(stream),finally=close(stream))
+}
+rm(name,path,code,stream)
 dir.create(root, recursive=TRUE, mode="0700")
 sites <- LETTERS[seq_len(owners)]
 socket <- file.path(root,"dealer.sock")
@@ -204,8 +211,8 @@ local({
     owner_backend_costs=lapply(replies,function(x)x$BackendCosts),
     versions=list(R=as.character(getRversion()),DSI=as.character(utils::packageVersion("DSI")),
       DSLite=as.character(utils::packageVersion("DSLite")),processx=as.character(utils::packageVersion("processx")),
-      model_relay_sha256=digest::digest(file="R/model_relay.R",algo="sha256"),
-      align_sha256=digest::digest(file="R/align.R",algo="sha256")),
+      model_relay_sha256=harness_sources$model_relay_sha256,
+      align_sha256=harness_sources$align_sha256),
     numerical_schedule=if(primitive%in%c("cold","warm"))list(cold_steps=4L,
       warm_steps=if(primitive=="warm")if(is.null(replies[[1]]$WarmSteps))1L else replies[[1]]$WarmSteps else 0L,
       denominator_change=change,public_predictor_change_band=abs(change)) else NULL,
