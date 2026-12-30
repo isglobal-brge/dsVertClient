@@ -65,6 +65,18 @@
   evaluate<-function(b) {
     if(any(diff(b[p+seq_len(k)])<=0))return(list(value=Inf,gradient=rep(Inf,dimension),error=rep(0,dimension+1L)))
     evaluations<<-evaluations+1L;message("Ordinal score evaluation ",evaluations,".")
+    if(three&&evaluations==1L&&k==2L&&all(b[seq_len(p)]==0)&&
+       !is.null(base$plan$offsets)&&!length(base$plan$offsets)&&is.null(base$plan$weight)) {
+      # For three categories, the already admitted YX and upper-category X
+      # totals determine both active-category X totals at the null model.
+      # This initializes the optimizer only; an infinite error and accurate=FALSE
+      # force a protected score before any stopping certificate can be accepted.
+      response<-base$columns[[1]]$name
+      first<-m$mass*m$center[predictors]
+      xy<-m$scatter[predictors,response]+first*m$center[response]
+      gradient<-.vert_ordinal_null_gradient(first,xy,counts,linear,b[p+seq_len(k)])
+      return(list(value=NA_real_,gradient=gradient,error=rep(Inf,dimension+1L),accurate=FALSE))
+    }
     z<-run(b,"gradient");v<-matrix(z$value,size,k);e<-matrix(z$error,size,k);gap<-gap_terms(b[p+seq_len(k)])
     gradient<-c(linear[-1]-rowSums(v[-1,,drop=FALSE]),v[1,]-counts[seq_len(k)]+gap$gradient)
     bound<-max(z$function_error)
@@ -83,6 +95,17 @@
     initial<-matrix(0,dimension,dimension)
     if(p)initial[seq_len(p),seq_len(p)]<-2*.vert_inverse(gram)
     initial[p+seq_len(k),p+seq_len(k)]<-.vert_inverse(diag((counts[seq_len(k)]+counts[1L+seq_len(k)])*q*(1-q),k)+gap_terms(cuts)$hessian)
+    if(three) {
+      curvature<-(counts[seq_len(k)]+counts[1L+seq_len(k)])*q*(1-q)
+      expected<-matrix(0,dimension,dimension)
+      if(p) {
+        expected[seq_len(p),seq_len(p)]<-gram*sum(curvature)/mass
+        expected[seq_len(p),p+seq_len(k)]<- -outer(m$mass*m$center[predictors],curvature/mass)
+        expected[p+seq_len(k),seq_len(p)]<-t(expected[seq_len(p),p+seq_len(k),drop=FALSE])
+      }
+      expected[p+seq_len(k),p+seq_len(k)]<-diag(curvature,k)+gap_terms(cuts)$hessian
+      initial<-.vert_inverse(expected)
+    }
     if(!is.null(last_inverse))initial<-last_inverse
     opt<-.vert_bfgs(evaluate,start,scale,maxit=maxit,initial_inverse=initial,slope_only=TRUE,
       stop_test=function(b,z,h)isTRUE(z$accurate)&&(2*max(rowSums(abs(h)))*sqrt(sum(z$gradient^2))<=coefficient_goal||
@@ -128,6 +151,12 @@
     score.error=certificate$coef,se.error=certificate$se,deviance.error=2*objective_error,
     error.scope="Analytic link approximation, protected quantization and optimizer residual; local floating point is not fully certified")
   class(fit)<-c("dsvert_polr","polr");fit
+}
+
+.vert_ordinal_null_gradient <- function(first,xy,counts,linear,cuts) {
+  q<-plogis(cuts);gap<-diff(cuts);r<-exp(-gap)
+  cut<-q*(counts[1:2]+counts[2:3])-counts[1:2]+counts[2]*r/(-expm1(-gap))*c(1,-1)
+  c((1-sum(q))*linear[-1]-q[2]*xy+2*q[2]*first,cut)
 }
 
 .vert_ordinal_certificate <- function(h,inverse,gradient,gradient_error,information_error,L,gap) {

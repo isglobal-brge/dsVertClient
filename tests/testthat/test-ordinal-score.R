@@ -50,3 +50,13 @@ test_that("joint ordinal slopes, every cutpoint and inference agree with polr", 
   expect_equal(fit$df.residual,ref$df.residual,tolerance=1e-8)
   expect_equal(nobs(fit),nobs(ref),tolerance=1e-8)
 })
+test_that('three-category null gradients follow from admitted moments', {
+  set.seed(1182);n<-160L;x<-matrix(rnorm(n*4),n,4);y<-sample(1:3,n,TRUE)
+  counts<-tabulate(y,3);linear<-drop(crossprod(cbind(1,x),y<=2));xy<-drop(crossprod(x,y))
+  for(cuts in list(c(-.8,1.3),c(-2,-.4),c(.3,.4))) {
+    q<-plogis(cuts);active<-sapply(1:2,function(j)y==j|y==j+1)
+    slopes<-drop(crossprod(x,(y<=2)-drop(active%*%q)))
+    r<-exp(-diff(cuts));cut<-colSums(active)*q-counts[1:2]+counts[2]*r/(1-r)*c(1,-1)
+    expect_equal(unname(.vert_ordinal_null_gradient(colSums(x),xy,counts,linear,cuts)),unname(c(slopes,cut)),tolerance=1e-12)
+  }
+})
