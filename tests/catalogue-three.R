@@ -124,7 +124,7 @@ if(family=='lmer') {
   }
 }
 elapsed<-proc.time()[3]-start
-result<-data.frame(family=paste('three',family),n=n,p=p,seconds=elapsed,bytes=f$metrics$bytes,calls=f$metrics$calls,t(errors),
-  if(length(bounds))t(bounds))
+result<-data.frame(family=paste('three',family),n=n,p=p,seconds=elapsed,bytes=f$metrics$bytes,calls=f$metrics$calls,t(errors))
+if(length(bounds))result<-cbind(result,as.data.frame(t(bounds)))
 write.csv(result,file.path(root,'result.csv'),row.names=FALSE);print(result)
 stopifnot(length(errors)>0,all(errors<=1e-8));f$cleanup();cat('PASS: three-owner',family,'against R\n')
