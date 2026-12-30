@@ -212,10 +212,7 @@ ds.vert.ipw <- function(outcome,treatment,data=NULL,family=stats::gaussian(),est
   # Weighted likelihood outcomes propagate the propensity radius through their
   # curvature as well, so they start from a tighter propensity target, one that
   # a single precise round usually reaches; a refit tightens it when needed.
-  goal<-if(!is.null(control$propensity_goal))control$propensity_goal else if(kind=="gaussian identity")1e-11 else if(stacked)3e-13 else 3e-12
-  # Stacked errors carry the outcome radius through the cross derivatives,
-  # whose row terms are not relative: certify the outcome more tightly.
-  if(stacked&&is.null(control$certificate_goal))control$certificate_goal<-1e-12
+  goal<-if(!is.null(control$propensity_goal))control$propensity_goal else if(kind=="gaussian identity")1e-11 else 3e-12
   options<-list(precise=TRUE,auxiliary=outcome)
   for(attempt in 1:3) {
     message("Fitting the propensity model.")

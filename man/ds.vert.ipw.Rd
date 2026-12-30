@@ -22,7 +22,8 @@ outcome uses \code{weights * ipw}, as sampling weights in WeightIt.}
 Gaussian or Poisson outcome its meat is the released Gram of the columns
 \code{w r x_j}, each built from one local expression per owner at the public
 propensity and outcome coefficients. For a binary outcome the meat is one
-protected pass of \code{w^2 (y - mu)^2 x x'} and the standard errors are
+protected pass of the outer products of the design rows weighted by
+\eqn{w^2 (y - \mu)^2}{w^2 (y - mu)^2}, and the standard errors are
 certified within 1e-8 (\code{robust.se.error}). \code{vcov(fit, type = "robust")}
 returns it.}
 \item{subset}{A server expression or named list of local subset expressions, for both models.}
