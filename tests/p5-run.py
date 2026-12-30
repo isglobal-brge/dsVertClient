@@ -34,6 +34,17 @@ workers = int(os.environ.get("DSVERT_P5_WORKERS", "1"))
 if workers not in (1, 2, 4) or workers > max(1, len(allowed) // 2):
     raise SystemExit("requested process-tree CPUs exceed the half-container budget")
 affinity = allowed[:workers]
+def cpu_snapshot():
+    # Public host counters describe contention; busy ticks include this job.
+    counters = {}
+    for line in Path("/proc/stat").read_text().splitlines():
+        parts = line.split()
+        if parts and parts[0] in {"cpu"} | {"cpu"+str(i) for i in affinity}:
+            ticks = list(map(int, parts[1:9]))
+            counters[parts[0]] = (sum(ticks), sum(ticks)-ticks[3]-ticks[4])
+    return counters
+host_before = cpu_snapshot()
+load_before = os.getloadavg()
 env = os.environ.copy()
 for name in ("GOMAXPROCS", "OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
     env[name] = "1"
@@ -72,11 +83,18 @@ with (root / "run.log").open("w") as log:
             break
         time.sleep(.1)
 after = resource.getrusage(resource.RUSAGE_CHILDREN)
+host_after = cpu_snapshot()
+busy_fraction = {}
+for name, (total, busy) in host_after.items():
+    previous_total, previous_busy = host_before[name]
+    busy_fraction[name] = (busy-previous_busy)/max(1,total-previous_total)
 if status == "completed" and process.returncode:
     status = "censored-time" if "P5_CENSORED_TIME:" in (root / "run.log").read_text() else "failed"
 result = dict(status=status, exit_code=process.returncode, command=command, affinity=affinity, workers=workers,
               cpu_scope="whole process tree; each synthetic owner has one Go thread",
               machine=platform.machine(),kernel=platform.release(),available_cpus=len(allowed),
+              contention=dict(load_average_before=load_before, load_average_after=os.getloadavg(),
+                  busy_fraction=busy_fraction, note="shared host; counters include this job and do not isolate competing work"),
               nice=10,
               script_sha256=script_sha256,
               wall_seconds=time.monotonic() - start,
