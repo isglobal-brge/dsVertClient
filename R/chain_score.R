@@ -46,16 +46,20 @@
   link<-new.env(parent=emptyenv())
   link$metrics<-list(keys=0,inputs=0,replies=0,relay_legs=0);link$profiles<-list()
   keysites<-setNames(names(conns),unlist(plan$keys))
+  raw_final<-identical(prefix,"chain-")
   link$invoke<-function(site,action,request=list(),number=0L)
     .vert_model_call(conns[site],data,model,paste0(prefix,action),c(id,request),number)[[site]]
   link$relay<-function(reply,from,to,action,category) {
     key<-plan$keys[[to]];frame<-reply$messages[[key]]
     if(is.null(frame))stop("Missing planned chain message",call.=FALSE)
+    width<-if(inherits(conns[[to]],"DSLiteConnection"))786432L else 131072L
     run<-.vert_relay_frame(frame,
       get=function(b)link$invoke(from,"get",list(peer=key),b)$value,
       put=function(number,value).vert_model_call(conns[to],data,model,paste0(prefix,"put-raw"),number=number,value=value),
-      consume=function(tail)link$invoke(to,action,list(peer=plan$keys[[from]],message=tail)),
-      width=if(inherits(conns[[to]],"DSLiteConnection"))786432L else 131072L)
+      consume=function(tail)if(raw_final).vert_model_call(conns[to],data,model,paste0(prefix,action,"-last"),
+        number=match(from,names(conns)),value=tail)[[to]] else
+        link$invoke(to,action,list(peer=plan$keys[[from]],message=tail)),
+      width=width,tail_size=if(raw_final)width else 131072L)
     link$metrics[[category]]<-link$metrics[[category]]+run$envelope_text_bytes
     link$metrics$relay_legs<-link$metrics$relay_legs+run$relay_leg_bytes
     run$reply
@@ -102,20 +106,25 @@
 # returns their totals by output id, with the bound from fixed-point factors.
 .vert_chain_groups <- function(model,groups,scales,conns,data,plan,fraction) {
   metrics<-list(keys=0,inputs=0,replies=0,relay_legs=0);profiles<-list();values<-errors<-numeric()
+  group_scales<-vapply(seq_along(groups),function(g)prod(vapply(scales,function(x)x[[g]],numeric(1))),numeric(1))
+  if(any(!is.finite(group_scales)|group_scales<=0))stop("Chain reconstruction exceeds numerical range",call.=FALSE)
+  precision<-pmax(fraction,ceiling(log2(vapply(groups,function(g)length(g$route),integer(1)))+log2(group_scales))+42L)
+  # Nearby normalizations share one key profile for the whole pass. Raise
+  # precision only; retain per-group choices for widely separated scales.
+  if(length(precision)&&diff(range(precision))<=8L)precision[]<-max(precision)
   for(group in seq_along(groups)) {
     g<-groups[[group]];route<-unlist(g$route);outputs<-unlist(g$outputs)
-    scale<-prod(vapply(scales,function(x)x[[group]],numeric(1)))
+    scale<-group_scales[group]
     if(!is.finite(scale)||scale<=0)stop("Chain reconstruction exceeds numerical range",call.=FALSE)
     # Preflight the public normalization instead of repeating an entire fit
     # because a product of dyadic scales magnified the initial rounding unit.
     # The final model certificate still decides whether this is sufficient.
-    precision<-max(fraction,ceiling(log2(length(route))+log2(scale))+42L)
     link<-.vert_chain_link(conns,data,model,plan,"chain-",list(group=group))
-    begun<-link$start(list(fraction=precision))
+    begun<-link$start(list(fraction=precision[group]))
     link$rows(route,begun[[1]]$blocks)
     value<-link$check(tail(route,1))
     metrics<-Map(`+`,metrics,link$metrics);profiles<-c(profiles,link$profiles)
-    m<-length(route);unit<-2^(-precision-1L)
+    m<-length(route);unit<-2^(-precision[group]-1L)
     # Telescoping the product of m independently rounded factors, each <=1.
     error<-plan$n*m*unit*(1+unit)^(m-1L)*scale
     values[as.character(outputs)]<-value*scale

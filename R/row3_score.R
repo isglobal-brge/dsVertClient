@@ -1,3 +1,10 @@
+.vert_row3_product_error <- function(a,b,c,u) {
+  # Stable expansion of (a+u)(b+u)(c+u)(1+u)-abc. A zero band
+  # denotes an exactly zero factor, whose quantization error is also zero.
+  ua<-ifelse(a==0,0,u);ub<-ifelse(b==0,0,u);uc<-ifelse(c==0,0,u)
+  ua*(b+ub)*(c+uc)*(1+u)+a*ub*(c+uc)*(1+u)+a*b*uc*(1+u)+a*b*c*u
+}
+
 # Three-owner protected-row relay (row spec 2, route C, B, A). No model rows or
 # local columns enter this process; only planned totals are opened here.
 .vert_row3_score_pass <- function(base,coefficients,kind,data,conns,fraction,approximation) {
@@ -26,16 +33,16 @@
       metrics$relay_legs<<-metrics$relay_legs+2*nchar(value,type="bytes")
       width<-if(inherits(conns[[to]],"DSLiteConnection"))786432L else 131072L
       size<-nchar(value);at<-1L
-      # The final fragment travels inside an encoded request: keep it small.
-      while(size-at+1L>if(last)131072L else 0L) {
-        take<-min(width,size-at+1L-if(last)131072L else 0L);number<<-number+1L
+      while(size-at+1L>if(last)width else 0L) {
+        take<-min(width,size-at+1L-if(last)width else 0L);number<<-number+1L
         .vert_model_call(conns[to],data,model,"row-put-raw",number=number,value=substr(value,at,at+take-1L));at<-at+take
       }
       if(last)tail<<-substr(value,at,size)
     }
     if(!is.null(frame$blocks))for(k in seq_len(frame$blocks))send(invoke(from,"get",list(peer=keys[[to]]),k)$value,k==frame$blocks)
     else send(frame$message,TRUE)
-    invoke(to,action,list(peer=keys[[from]],message=tail))
+    .vert_model_call(conns[to],data,model,paste0("row-",action,"-last"),
+        number=match(from,sites),value=tail)[[to]]
   }
   distribute<-function(replies,action,category)for(from in names(replies))for(key in names(replies[[from]]$messages))
     relay(replies[[from]],from,keysites[[key]],action,category)
@@ -82,18 +89,21 @@
     bscale<-prepared[[B]]$branch_scales[[members[1]]]
     scale<-prepared[[C]]$input_scale*bscale*prepared[[A]]$combo_scales[[g$combo]]*unlist(prepared[[g$owner]]$output_scales)[indices]
     if(any(!is.finite(scale)|scale<=0))stop("Protected-row reconstruction exceeds numerical range",call.=FALSE)
-    # (aA+u)(aB+u)(aC+u)(1+u) - aA aB aC for every node and inner term, with the
-    # owners' dyadic magnitude bands of each normalized factor.
-    # Per slot (a person's inner term) and node, with the owners' dyadic bands.
-    # Per slot: A's band of the node group, B's and C's bands of the inner term.
-    aA<-unlist(prepared[[A]]$combo_bands[[g$combo]]);term<-0
+    term<-0;count<-0L
+    nodes<-!is.null(prepared[[A]]$combo_node_bands)&&!is.null(prepared[[B]]$branch_node_bands)
     for(j in seq_along(members)) {
-      br<-branches[[members[j]]];aB<-unlist(prepared[[B]]$branch_bands[[members[j]]]);aC<-unlist(prepared[[C]]$input_bands[[unlist(br$inputs)]])
-      if(length(aB)!=length(aC)||any(!is.finite(c(aA[j],aB,aC))|c(aA[j],aB,aC)<0|c(aA[j],aB,aC)>1))
+      br<-branches[[members[j]]];aC<-unlist(prepared[[C]]$input_bands[[unlist(br$inputs)]])
+      aA<-if(nodes)unlist(prepared[[A]]$combo_node_bands[[g$combo]][[j]]) else unlist(prepared[[A]]$combo_bands[[g$combo]])[j]
+      aB<-if(nodes)unlist(prepared[[B]]$branch_node_bands[[members[j]]]) else unlist(prepared[[B]]$branch_bands[[members[j]]])
+      if((nodes&&length(aA)!=prepared[[A]]$positions)||length(aB)!=length(aC)*length(aA)||any(!is.finite(c(aA,aB,aC))|c(aA,aB,aC)<0|c(aA,aB,aC)>1))
         stop("Invalid protected-factor magnitude bands",call.=FALSE)
-      term<-term+sum((aA[j]+u)*(aB+u)*(aC+u)*(1+u)-aA[j]*aB*aC)
+      term<-term+sum(.vert_row3_product_error(rep(aA,each=length(aC)),aB,rep(aC,length(aA)),u))
+      count<-count+length(aB)
     }
-    slots<-base$plan$n*prepared[[A]]$positions
+    # Each node/inner-term slot is counted once. Old servers supply group
+    # maxima, which still need the conservative position multiplier.
+    slots<-base$plan$n*if(nodes)1 else prepared[[A]]$positions
+    term<-term*(1+64*.Machine$double.eps*max(1,count))
     values[as.character(indices)]<-value*scale
     errors[as.character(indices)]<-slots*term*scale+32*.Machine$double.eps*abs(value*scale)
   }
