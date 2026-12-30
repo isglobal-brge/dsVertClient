@@ -15,8 +15,9 @@ ds.vert.pca(data, variables = NULL, center = TRUE, scale. = FALSE,
   datasources = NULL, subset = NULL, na.action = NULL)
 ds.vert.ridge(formula, data = NULL, lambda, standardize = TRUE,
   datasources = NULL, ...)
-ds.vert.lasso(formula, data = NULL, lambda, standardize = TRUE,
-  datasources = NULL, ...)
+ds.vert.lasso(formula, data = NULL, lambda, family = stats::gaussian(),
+  standardize = TRUE, weights = NULL, subset = NULL, na.action = NULL,
+  offset = NULL, control = list(), datasources = NULL, ...)
 }
 \arguments{
 \item{formula}{A formula, formula string, or previously fitted protected Gaussian model.}
@@ -39,7 +40,13 @@ support factors, local transformations, cross-owner interactions, positive
 weights and offsets, with private complete-case and subset masks. The Gaussian ridge objective
 is RSS/(2*n) + lambda*sum(theta^2)/2, with an unpenalized intercept. The lasso
 counterpart uses lambda*sum(abs(theta)). A supplied protected Gaussian fit
-reuses its released moments without new protected computation.}
+reuses its released moments without new protected computation. The binomial
+(logit) and Poisson (log) lasso minimize glmnet's objective,
+-loglik/sum(w) + lambda*sum(sd_j*abs(beta_j)) with an unpenalized intercept and
+weighted population standard deviations sd_j, by proximal Newton steps on
+protected scores and information; each lambda is returned only after a certified
+KKT residual bounds its coefficients within 1e-8. Results carry glmnet's a0, beta,
+df, lambda, dev.ratio and nulldev.}
 \value{GLM returns a model summary with coefficients, covariance, deviance,
 convergence information and measured relay traffic. Correlation returns a
 matrix; PCA returns loadings and component deviations; ridge and lasso return
