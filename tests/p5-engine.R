@@ -6,7 +6,7 @@ binary <- normalizePath(args[4]); root <- normalizePath(args[5], mustWork=FALSE)
 primitive <- if(length(args)>=6L)args[6] else "product"
 change <- if(length(args)>=7L)as.integer(args[7]) else 0L
 relay_profile <- if(length(args)>=8L)args[8] else "payload-last"
-stopifnot(relay_profile %in% c("original","payload-last"))
+stopifnot(relay_profile %in% c("original","payload-last","single-literal"))
 stopifnot(change %in% c(-4L,-1L,0L,1L,4L),change==0L||primitive=="warm")
 stopifnot(owners %in% 2:3, batch >= 1L, backend %in% c("dealer", "MASCOT"))
 stopifnot(primitive %in% c("product","truncpr","compare","cold","warm"))
@@ -80,6 +80,18 @@ local({
   # envelopes, poll an already-running synthetic batch, or terminate it.
   buffers <- setNames(lapply(sites,function(s)new.env(parent=emptyenv())),sites)
   test_method <- function(action="poll",value="",number=0L) {
+    # Mirror the merged model relay's eight-digit header length and one
+    # opaque literal. This test adapter still only moves an existing fixture.
+    if(grepl("^[0-9]{8}",action)) {
+      packet <- action; size <- as.integer(substr(packet,1L,8L))
+      stopifnot(size>=1L,size<=8192L,nchar(packet,type="bytes")>=8L+size)
+      header <- .vert_untoken(substr(packet,9L,8L+size))
+      stopifnot(identical(names(header),c("data","model","action","number")),
+        identical(header$data,"D"),identical(header$model,"p5-benchmark"),
+        header$action %in% c("put","feed"))
+      action <- header$action; number <- header$number
+      value <- substr(packet,9L+size,nchar(packet,type="bytes"))
+    }
     site <- Sys.getenv("DSVERT_P5_SITE"); buffer <- buffers[[site]]
     if(!action %in% c("poll","put","feed","abort")) stop("Only an existing synthetic online batch is available")
     if(action=="put") {
@@ -111,8 +123,11 @@ local({
   invoke <- function(site,action="poll",value="",number=0L) {
     payload <- if(nzchar(value))list(value=value) else list()
     control <- if(number>0L)list(number=as.integer(number)) else list()
-    expr <- .vert_call_text(as.call(c(list(as.name("p5OnlineDS"),action=action),
-      if(relay_profile=="payload-last")c(control,payload) else c(payload,control))))
+    if(relay_profile=="single-literal"&&nchar(value,type="bytes")>1024L) {
+      header <- .vert_token(list(data="D",model="p5-benchmark",action=action,number=as.integer(number)))
+      expr <- .vert_call_text(call("p5OnlineDS",paste0(sprintf("%08d",nchar(header,type="bytes")),header,value)))
+    } else expr <- .vert_call_text(as.call(c(list(as.name("p5OnlineDS"),action=action),
+      if(relay_profile!="original")c(control,payload) else c(payload,control))))
     before <- proc.time()
     result <- withr::with_envvar(c(DSVERT_P5_SITE=site),{
       res <- DSI::dsAggregate(conns[[site]],expr,async=FALSE)

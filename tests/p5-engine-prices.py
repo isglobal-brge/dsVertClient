@@ -78,6 +78,8 @@ for path in sorted(root.glob("bench-*/resources.json")):
         record["nice"] = "changed to 10 during the run"
     if path.parent.name == "bench-cold-mascot-2-1" or path.parent.name.startswith("bench-truncpr-dealer-"):
         record["wall_timing_note"] = "brief overlap with another one-core fixture; prefer core-seconds and later isolated trials"
+    if record["status"] != "completed":
+        record["cpu_accounting_note"] = "partial observation: stopped descendants may not have been reaped; not a completed CPU price"
     records.append(record)
 
 summaries = []
@@ -104,7 +106,7 @@ for r in records:
         count = units.pop()
         data = [r["phases"][name] for name in ("triples", "arithmetic-bits")]
         components.append(dict(source=r["id"], version=r["version"], owners=r["owners"],
-            primitive="arithmetic-bit", batch=count, workers=r["workers"], field_bits=256,
+            primitive="arithmetic-bit", batch=count, workers=r["workers"], field_bits=256, relay_profile=r["relay_profile"],
             mode="measured-component-not-flattened-fit-price", scope=r["scope"],
             dsi_bytes_per_unit=sum(p["request_bytes"]+p["reply_bytes"] for p in data)/count,
             client_method_core_seconds_per_unit=sum(p["client_core_seconds"] for p in data)/count,
@@ -122,7 +124,7 @@ for r in records:
         label = "preprocess-ahead" if phase == "triples" else "input-mask"
         detail = [owner[label] for owner in costs.values()] if costs else []
         components.append(dict(source=r["id"], version=r["version"], owners=r["owners"],
-            primitive=primitive, batch=count, workers=r["workers"], field_bits=256,
+            primitive=primitive, batch=count, workers=r["workers"], field_bits=256, relay_profile=r["relay_profile"],
             mode="measured-component-not-flattened-fit-price", scope=r["scope"],
             dsi_bytes_per_unit=(data["request_bytes"]+data["reply_bytes"])/count,
             client_method_core_seconds_per_unit=data["client_core_seconds"]/count,
