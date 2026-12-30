@@ -112,8 +112,11 @@
   site<-names(conn);stream<-paste0(tokens,collapse="")
   if(nzchar(stream)) {
     starts<-seq.int(1,nchar(stream),by=131072L)
-    for(i in seq_along(starts)) .vert_request(conn,call("vertAlignDS",session=session,
-      mode="put",number=as.integer(i),value=substr(stream,starts[i],starts[i]+131071L)))
+    for(i in seq_along(starts)) {
+      header<-.vert_token(list(session=session,number=as.integer(i)))
+      .vert_request(conn,call("vertAlignDS",paste0(sprintf("%08d",nchar(header)),header,
+        substr(stream,starts[i],starts[i]+131071L))))
+    }
   }
   request<-list(Action=action,Lengths=as.list(nchar(tokens)),Budget=budget)
   result<-.vert_request(conn,call("vertAlignDS",session=session,value=.vert_token(request)))[[site]]
