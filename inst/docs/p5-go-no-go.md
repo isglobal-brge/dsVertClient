@@ -72,55 +72,64 @@ Each owner has one Go thread; CPUs=2 permits owner processes to overlap. New run
 use nice=10 and an immutable R harness. Whole-process CPU allocations stay within
 half the container allowance; the per-owner runtime worker cap is unchanged.
 
-| Primitive | Backend | Owners | Batch | CPUs | Change | Trials | CPU s/unit | DSI MB/unit | Batch wall s | Rounds/batch | Peak MB | Binary hash / relay |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| cold | MASCOT | 2 | 1 | 1 | 0 | 3 | 265.22917 | 1065.17955 | 273.663 | 1222 | 551.6 | 4c9c191eba / original |
-| cold | MASCOT | 2 | 1 | 1 | 0 | 1 | 231.47853 | 1105.12933 | 246.699 | 907 | 870.7 | feddbfc43e / original |
-| cold | dealer | 2 | 1 | 1 | 0 | 3 | 1.94759 | 0.09155 | 0.708 | 21 | 162.0 | b995d35efd / original |
-| cold | dealer | 2 | 1 | 1 | 0 | 1 | 2.09473 | 0.09155 | 0.817 | 21 | 161.9 | feddbfc43e / original |
-| cold | dealer | 3 | 1 | 1 | 0 | 3 | 2.39243 | 0.21896 | 1.046 | 21 | 173.6 | b995d35efd / original |
-| compare | MASCOT | 2 | 1 | 1 | 0 | 3 | 55.72889 | 121.20599 | 75.428 | 345 | 465.3 | 4c9c191eba / original |
-| compare | MASCOT | 2 | 1 | 1 | 0 | 1 | 143.72484 | 136.08691 | 538.749 | 3005 | 488.0 | ce99acce1a / original |
-| compare | MASCOT | 2 | 1 | 1 | 0 | 3 | 49.41261 | 121.14826 | 50.854 | 345 | 481.0 | 4c9c191eba / payload-last |
-| compare | MASCOT | 3 | 1 | 1 | 0 | 3 | 91.60898 | 362.81202 | 93.267 | 444 | 713.8 | 4c9c191eba / original |
-| compare | MASCOT | 3 | 1 | 1 | 0 | 3 | 110.14122 | 362.85621 | 114.912 | 444 | 709.6 | 4c9c191eba / payload-last |
-| compare | dealer | 2 | 1 | 1 | 0 | 3 | 1.89835 | 0.12035 | 0.611 | 14 | 158.1 | b995d35efd / original |
-| compare | dealer | 3 | 1 | 1 | 0 | 3 | 2.02632 | 0.32369 | 0.760 | 14 | 171.5 | b995d35efd / original |
-| product | MASCOT | 2 | 1 | 1 | 0 | 1 | 3.60868 | 1.25087 | 2.373 | 82 | 171.0 | d9552afd68 / original |
-| product | MASCOT | 2 | 64 | 1 | 0 | 3 | 0.24231 | 0.61054 | 14.788 | 82 | 358.8 | 4c9c191eba / original |
-| product | MASCOT | 2 | 64 | 1 | 0 | 3 | 0.22857 | 0.60946 | 13.106 | 82 | 348.7 | b1a1160188 / original |
-| product | MASCOT | 2 | 64 | 1 | 0 | 3 | 0.17339 | 0.60923 | 10.093 | 82 | 350.0 | d9552afd68 / original |
-| product | MASCOT | 2 | 64 | 1 | 0 | 3 | 0.19589 | 0.61049 | 11.755 | 82 | 357.7 | 4c9c191eba / payload-last |
-| product | MASCOT | 2 | 64 | 2 | 0 | 3 | 0.28954 | 0.60980 | 15.218 | 82 | 341.3 | b1a1160188 / original |
-| product | MASCOT | 2 | 64 | 2 | 0 | 3 | 0.24090 | 0.61048 | 12.267 | 82 | 372.6 | 4c9c191eba / payload-last |
-| product | MASCOT | 2 | 64 | 4 | 0 | 3 | 0.27005 | 0.61107 | 14.442 | 82 | 369.0 | 4c9c191eba / payload-last |
-| product | MASCOT | 2 | 1024 | 1 | 0 | 3 | 0.19846 | 0.60221 | 208.458 | 432 | 519.2 | a5fa1aa735 / original |
-| product | MASCOT | 3 | 1 | 1 | 0 | 1 | 6.49601 | 3.53822 | 4.785 | 93 | 213.6 | d9552afd68 / original |
-| product | MASCOT | 3 | 64 | 1 | 0 | 3 | 0.61045 | 1.82535 | 41.017 | 93 | 570.2 | 4c9c191eba / original |
-| product | MASCOT | 3 | 64 | 1 | 0 | 3 | 0.68858 | 1.82409 | 42.821 | 93 | 539.5 | b1a1160188 / original |
-| product | MASCOT | 3 | 64 | 1 | 0 | 3 | 0.41521 | 1.82248 | 25.765 | 93 | 543.9 | d9552afd68 / original |
-| product | MASCOT | 3 | 64 | 1 | 0 | 3 | 0.52257 | 1.82512 | 34.092 | 93 | 550.6 | 4c9c191eba / payload-last |
-| product | MASCOT | 3 | 64 | 2 | 0 | 3 | 0.70875 | 1.82384 | 39.993 | 93 | 547.1 | b1a1160188 / original |
-| product | MASCOT | 3 | 64 | 2 | 0 | 3 | 0.55419 | 1.82533 | 29.397 | 93 | 551.4 | 4c9c191eba / payload-last |
-| product | MASCOT | 3 | 64 | 4 | 0 | 3 | 0.60927 | 1.82609 | 32.247 | 93 | 552.4 | 4c9c191eba / payload-last |
-| product | MASCOT | 3 | 1024 | 1 | 0 | 3 | 0.39313 | 1.80404 | 412.857 | 599 | 793.9 | a5fa1aa735 / original |
-| product | dealer | 2 | 1 | 1 | 0 | 1 | 2.61829 | 0.03697 | 0.719 | 9 | 153.8 | d9552afd68 / original |
-| product | dealer | 3 | 1 | 1 | 0 | 1 | 2.17808 | 0.08514 | 0.582 | 9 | 162.3 | d9552afd68 / original |
-| truncpr | MASCOT | 2 | 1 | 1 | 0 | 1 | 25.81721 | 96.35651 | 25.127 | 94 | 526.9 | b995d35efd / original |
-| truncpr | MASCOT | 2 | 1 | 1 | 0 | 3 | 25.22225 | 96.61284 | 24.766 | 129 | 458.6 | ce99acce1a / original |
-| truncpr | MASCOT | 2 | 1 | 1 | 0 | 3 | 30.28151 | 96.72585 | 31.337 | 129 | 491.4 | 4c9c191eba / payload-last |
-| truncpr | MASCOT | 3 | 1 | 1 | 0 | 3 | 75.88564 | 289.59875 | 131.850 | 162 | 691.7 | ce99acce1a / original |
-| truncpr | MASCOT | 3 | 1 | 1 | 0 | 3 | 89.57777 | 289.79544 | 95.021 | 162 | 686.9 | 4c9c191eba / payload-last |
-| truncpr | dealer | 2 | 1 | 1 | 0 | 3 | 1.74687 | 0.03246 | 0.464 | 8 | 155.1 | b995d35efd / original |
-| truncpr | dealer | 3 | 1 | 1 | 0 | 3 | 1.83410 | 0.07550 | 0.561 | 8 | 163.9 | b995d35efd / original |
-| warm | dealer | 2 | 1 | 1 | 0 | 3 | 2.29521 | 0.10893 | 0.915 | 25 | 163.7 | b995d35efd / original |
-| warm | dealer | 3 | 1 | 1 | 0 | 3 | 2.88724 | 0.26082 | 1.235 | 25 | 175.9 | b995d35efd / original |
+| Primitive | Backend | Owners | Batch | CPUs | Working MiB/owner | Change | Trials | CPU s/unit | DSI MB/unit | Batch wall s | Rounds/batch | Peak MB | Binary hash / relay |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| cold | MASCOT | 2 | 1 | 1 | 256 | 0 | 3 | 265.22917 | 1065.17955 | 273.663 | 1222 | 551.6 | 4c9c191eba / original |
+| cold | MASCOT | 2 | 1 | 1 | 256 | 0 | 1 | 231.47853 | 1105.12933 | 246.699 | 907 | 870.7 | feddbfc43e / original |
+| cold | MASCOT | 2 | 1 | 1 | 256 | 0 | 3 | 362.93409 | 1065.68625 | 406.470 | 1222 | 526.4 | 4c9c191eba / payload-last |
+| cold | MASCOT | 2 | 1 | 1 | 256 | 0 | 3 | 245.15297 | 1065.22024 | 262.465 | 1222 | 546.1 | 4c9c191eba / single-literal |
+| cold | dealer | 2 | 1 | 1 | 256 | 0 | 3 | 1.94759 | 0.09155 | 0.708 | 21 | 162.0 | b995d35efd / original |
+| cold | dealer | 2 | 1 | 1 | 256 | 0 | 1 | 2.09473 | 0.09155 | 0.817 | 21 | 161.9 | feddbfc43e / original |
+| cold | dealer | 3 | 1 | 1 | 256 | 0 | 3 | 2.39243 | 0.21896 | 1.046 | 21 | 173.6 | b995d35efd / original |
+| compare | MASCOT | 2 | 1 | 1 | 256 | 0 | 3 | 55.72889 | 121.20599 | 75.428 | 345 | 465.3 | 4c9c191eba / original |
+| compare | MASCOT | 2 | 1 | 1 | 256 | 0 | 1 | 143.72484 | 136.08691 | 538.749 | 3005 | 488.0 | ce99acce1a / original |
+| compare | MASCOT | 2 | 1 | 1 | 256 | 0 | 3 | 49.41261 | 121.14826 | 50.854 | 345 | 481.0 | 4c9c191eba / payload-last |
+| compare | MASCOT | 3 | 1 | 1 | 256 | 0 | 3 | 91.60898 | 362.81202 | 93.267 | 444 | 713.8 | 4c9c191eba / original |
+| compare | MASCOT | 3 | 1 | 1 | 256 | 0 | 3 | 110.14122 | 362.85621 | 114.912 | 444 | 709.6 | 4c9c191eba / payload-last |
+| compare | dealer | 2 | 1 | 1 | 256 | 0 | 3 | 1.89835 | 0.12035 | 0.611 | 14 | 158.1 | b995d35efd / original |
+| compare | dealer | 3 | 1 | 1 | 256 | 0 | 3 | 2.02632 | 0.32369 | 0.760 | 14 | 171.5 | b995d35efd / original |
+| product | MASCOT | 2 | 1 | 1 | 256 | 0 | 1 | 3.60868 | 1.25087 | 2.373 | 82 | 171.0 | d9552afd68 / original |
+| product | MASCOT | 2 | 64 | 1 | 256 | 0 | 3 | 0.24231 | 0.61054 | 14.788 | 82 | 358.8 | 4c9c191eba / original |
+| product | MASCOT | 2 | 64 | 1 | 256 | 0 | 3 | 0.22857 | 0.60946 | 13.106 | 82 | 348.7 | b1a1160188 / original |
+| product | MASCOT | 2 | 64 | 1 | 256 | 0 | 3 | 0.17339 | 0.60923 | 10.093 | 82 | 350.0 | d9552afd68 / original |
+| product | MASCOT | 2 | 64 | 1 | 256 | 0 | 3 | 0.19589 | 0.61049 | 11.755 | 82 | 357.7 | 4c9c191eba / payload-last |
+| product | MASCOT | 2 | 64 | 1 | 256 | 0 | 3 | 0.19873 | 0.61041 | 11.788 | 82 | 361.8 | 4c9c191eba / single-literal |
+| product | MASCOT | 2 | 64 | 2 | 256 | 0 | 3 | 0.28954 | 0.60980 | 15.218 | 82 | 341.3 | b1a1160188 / original |
+| product | MASCOT | 2 | 64 | 2 | 256 | 0 | 3 | 0.24090 | 0.61048 | 12.267 | 82 | 372.6 | 4c9c191eba / payload-last |
+| product | MASCOT | 2 | 64 | 4 | 256 | 0 | 3 | 0.27005 | 0.61107 | 14.442 | 82 | 369.0 | 4c9c191eba / payload-last |
+| product | MASCOT | 2 | 1024 | 1 | 256 | 0 | 3 | 0.19846 | 0.60221 | 208.458 | 432 | 519.2 | a5fa1aa735 / original |
+| product | MASCOT | 3 | 1 | 1 | 256 | 0 | 1 | 6.49601 | 3.53822 | 4.785 | 93 | 213.6 | d9552afd68 / original |
+| product | MASCOT | 3 | 64 | 1 | 256 | 0 | 3 | 0.61045 | 1.82535 | 41.017 | 93 | 570.2 | 4c9c191eba / original |
+| product | MASCOT | 3 | 64 | 1 | 256 | 0 | 3 | 0.68858 | 1.82409 | 42.821 | 93 | 539.5 | b1a1160188 / original |
+| product | MASCOT | 3 | 64 | 1 | 256 | 0 | 3 | 0.41521 | 1.82248 | 25.765 | 93 | 543.9 | d9552afd68 / original |
+| product | MASCOT | 3 | 64 | 1 | 256 | 0 | 3 | 0.52257 | 1.82512 | 34.092 | 93 | 550.6 | 4c9c191eba / payload-last |
+| product | MASCOT | 3 | 64 | 1 | 256 | 0 | 3 | 0.37974 | 1.82548 | 24.199 | 93 | 573.9 | 4c9c191eba / single-literal |
+| product | MASCOT | 3 | 64 | 2 | 256 | 0 | 3 | 0.70875 | 1.82384 | 39.993 | 93 | 547.1 | b1a1160188 / original |
+| product | MASCOT | 3 | 64 | 2 | 256 | 0 | 3 | 0.55419 | 1.82533 | 29.397 | 93 | 551.4 | 4c9c191eba / payload-last |
+| product | MASCOT | 3 | 64 | 4 | 256 | 0 | 3 | 0.60927 | 1.82609 | 32.247 | 93 | 552.4 | 4c9c191eba / payload-last |
+| product | MASCOT | 3 | 1024 | 1 | 256 | 0 | 3 | 0.39313 | 1.80404 | 412.857 | 599 | 793.9 | a5fa1aa735 / original |
+| product | dealer | 2 | 1 | 1 | 256 | 0 | 1 | 2.61829 | 0.03697 | 0.719 | 9 | 153.8 | d9552afd68 / original |
+| product | dealer | 3 | 1 | 1 | 256 | 0 | 1 | 2.17808 | 0.08514 | 0.582 | 9 | 162.3 | d9552afd68 / original |
+| truncpr | MASCOT | 2 | 1 | 1 | 256 | 0 | 1 | 25.81721 | 96.35651 | 25.127 | 94 | 526.9 | b995d35efd / original |
+| truncpr | MASCOT | 2 | 1 | 1 | 256 | 0 | 3 | 25.22225 | 96.61284 | 24.766 | 129 | 458.6 | ce99acce1a / original |
+| truncpr | MASCOT | 2 | 1 | 1 | 256 | 0 | 3 | 30.28151 | 96.72585 | 31.337 | 129 | 491.4 | 4c9c191eba / payload-last |
+| truncpr | MASCOT | 3 | 1 | 1 | 256 | 0 | 3 | 75.88564 | 289.59875 | 131.850 | 162 | 691.7 | ce99acce1a / original |
+| truncpr | MASCOT | 3 | 1 | 1 | 256 | 0 | 3 | 89.57777 | 289.79544 | 95.021 | 162 | 686.9 | 4c9c191eba / payload-last |
+| truncpr | dealer | 2 | 1 | 1 | 256 | 0 | 3 | 1.74687 | 0.03246 | 0.464 | 8 | 155.1 | b995d35efd / original |
+| truncpr | dealer | 3 | 1 | 1 | 256 | 0 | 3 | 1.83410 | 0.07550 | 0.561 | 8 | 163.9 | b995d35efd / original |
+| warm | MASCOT | 2 | 1 | 1 | 256 | 0 | 1 | 353.19607 | 1260.00682 | 387.988 | 1496 | 557.8 | 4c9c191eba / single-literal |
+| warm | dealer | 2 | 1 | 1 | 256 | 0 | 3 | 2.29521 | 0.10893 | 0.915 | 25 | 163.7 | b995d35efd / original |
+| warm | dealer | 3 | 1 | 1 | 256 | 0 | 3 | 2.88724 | 0.26082 | 1.235 | 25 | 175.9 | b995d35efd / original |
 
 Instrumented reciprocal stages (nested within the inclusive results above):
 
-| Backend | Owners | Fixture | Stage | Change | Trials | DSI MB | Owner CPU s | Max owner-observed wall s | Binary hash / relay |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| MASCOT | 2 | cold | cold | 0 | 3 | 1064.8150 | 64.7007 | 272.5586 | 4c9c191eba / original |
+| Backend | Owners | Fixture | Stage | Working MiB/owner | Change | Trials | DSI MB | Owner CPU s | Max owner-observed wall s | Binary hash / relay |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| MASCOT | 2 | cold | cold | 256 | 0 | 3 | 1064.8150 | 64.7007 | 272.5586 | 4c9c191eba / original |
+| MASCOT | 2 | cold | cold | 256 | 0 | 3 | 1065.3225 | 88.3762 | 405.3479 | 4c9c191eba / payload-last |
+| MASCOT | 2 | cold | cold | 256 | 0 | 3 | 1064.8574 | 65.6891 | 261.3028 | 4c9c191eba / single-literal |
+| MASCOT | 2 | warm | cold | 256 | 0 | 1 | 1065.1437 | 77.0833 | 307.6385 | 4c9c191eba / single-literal |
+| MASCOT | 2 | warm | warm | 256 | 0 | 1 | 194.5020 | 18.5983 | 78.5821 | 4c9c191eba / single-literal |
 
 Common input setup and the final echo/MAC/release remain separately recorded in
 reciprocal_stage_records. Owner CPU omits client work. These nested stages must not
@@ -135,7 +144,9 @@ The current baseline uses arithmetic PRandBit/PRandM, not Escudero edaBits.
 
 The payload-last relay profile follows the merged model-call encoder: the opaque
 literal ends the named-argument list, reducing strict parsing work. The original
-profile and its prices remain separate; protocol messages and checks are identical.
+profile and its prices remain separate. The single-literal profile mirrors the
+later model envelope: an eight-digit header length, routing header and opaque
+payload in one literal. Protocol messages and checks are identical in all profiles.
 
 Component observations in engine_components retain usable-triple and input-mask
 DSI bytes, owner CPU and idle-to-ready intervals where instrumented. Component CPU
@@ -154,6 +165,8 @@ not final totals or completed unit prices:
 | bench-truncpr-dealer-2-3 | failed | 3.49 | 154.4 | unavailable |
 | bench-truncpr-dealer-3-1 | failed | 3.50 | 162.8 | unavailable |
 | bench-truncpr-dealer-3-2 | failed | 3.60 | 162.3 | unavailable |
+| bench-v11-cold-mascot-3-1-w1-c0-rpayload-last-1 | censored-time | 855.32 | 850.4 | 2711.929 |
+| bench-v11-cold-mascot-3-1-w1-c0-rsingle-literal-1 | censored-time | 851.91 | 821.3 | 3152.343 |
 | bench-v5-cold-mascot-3-1 | harness-failure-after-completed-engine | 691.69 | 1617.8 | unavailable |
 
 The first 1,024-item MASCOT batch exceeded the memory watchdog. Later binaries
@@ -190,8 +203,10 @@ framing, field correlations, federation envelopes and DSI requests/replies.
 | Speed lever | Evidence / status |
 | --- | --- |
 | Batch 1/64/1,024/16,384 | Full native grid; DSI completed/censored points above, without extrapolating censored trials |
+| Working memory | Per-owner generation allowances remain separate from sampled whole-process RSS. The larger-budget experiment retains the same decimal 2 GB watchdog |
 | Numerical product levels | Independent carry-tree/reciprocal products share a preprocessing batch, with sacrifice unchanged. The two-owner comparison baseline used 3,005 rounds; batched fixtures use 345. Binary hashes keep their prices separate |
 | Opaque payload last | Relay profiles distinguish the merged strict-parser improvement from the original argument order; counts and checks are unchanged |
+| Single-literal relay envelope | Separate profile for the later merged operation envelope; measured independently, without changing native messages |
 | Process-tree CPUs 1/2/4 | DSI product observations above; each owner has one thread, so four CPUs permit client plus three owners to overlap. Native per-owner kernels remain capped at two |
 | Base-seed reuse | First/reused native timings and MASCOT same-session COPE/ROT setup; never reused across sessions |
 | Preprocess ahead | In-session triple prefill measured as idle-to-ready; later fetch consumes each item once; total bytes remain charged |
