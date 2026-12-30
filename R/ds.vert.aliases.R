@@ -111,36 +111,26 @@ ds.vert.desc <- function(data_name, datasources = NULL, ...) {
 
 #' @rdname ds.vert.aliases
 #' @export
-ds.vert.chisq <- function(data_name, var1, var2,
+ds.vert.chisq <- function(data_name, var1, var2, correct = TRUE,
                           datasources = NULL, ...) {
-  datasources <- .dsvert_datasources(datasources)
-  out <- ds.vertChisq(data_name = data_name, var1 = var1, var2 = var2,
-                      datasources = datasources, ...)
-  .dsvert_set_frontdoor(out, "ds.vert.chisq", "ds.vertChisq",
-                        length(datasources))
+  ds.vert.chisq.test(var1, var2, data = data_name, correct = correct,
+                     datasources = datasources, ...)
 }
 
 #' @rdname ds.vert.aliases
 #' @export
 ds.vert.fisher <- function(data_name, var1, var2,
                            datasources = NULL, ...) {
-  datasources <- .dsvert_datasources(datasources)
-  out <- ds.vertFisher(data_name = data_name, var1 = var1, var2 = var2,
-                       datasources = datasources, ...)
-  .dsvert_set_frontdoor(out, "ds.vert.fisher", "ds.vertFisher",
-                        length(datasources))
+  ds.vert.fisher.test(var1, var2, data = data_name,
+                      datasources = datasources, ...)
 }
 
 #' @rdname ds.vert.aliases
 #' @export
-ds.vert.chisq_cross <- function(data, var1, var2,
+ds.vert.chisq_cross <- function(data, var1, var2, correct = TRUE,
                                 datasources = NULL, ...) {
-  stop("This family requires the new dsVert computation core; alignment and saved row orders are available now", call. = FALSE)
-  datasources <- .dsvert_datasources(datasources)
-  out <- ds.vertChisqCross(data = data, var1 = var1, var2 = var2,
-                           datasources = datasources, ...)
-  .dsvert_set_frontdoor(out, "ds.vert.chisq_cross", "ds.vertChisqCross",
-                        length(datasources))
+  ds.vert.chisq.test(var1, var2, data = data, correct = correct,
+                     datasources = datasources, ...)
 }
 
 #' @rdname ds.vert.aliases

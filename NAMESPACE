@@ -134,3 +134,8 @@ S3method(summary,dsvert_ipw)
 
 export(ds.vert.survglm)
 S3method(print,dsvert_survglm)
+
+export(ds.vert.table)
+export(ds.vert.chisq.test)
+export(ds.vert.fisher.test)
+export(ds.vert.standardize)
