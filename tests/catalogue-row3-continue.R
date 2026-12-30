@@ -4,6 +4,7 @@
 # Benchmark-only continuation: replay only exactly matching, already released
 # pass totals. Each invocation repeats admission and starts the optimizer from
 # its ordinary initial point. No pooled-R coefficient enters the optimizer.
+invocation_started<-proc.time()[3]
 cache_root<-Sys.getenv('DSVERT_BENCH_CACHE');stopifnot(nzchar(cache_root),!nzchar(Sys.getenv('DSVERT_START_NEAR')))
 dir.create(cache_root,recursive=TRUE,showWarnings=FALSE)
 stopifnot(identical(commandArgs(TRUE)[1L],'binomial'))
@@ -12,7 +13,7 @@ fixture_source<-digest::digest(code,algo='sha256')
 code<-sub('if(now-checkpoint>=10)','if(now-checkpoint>=0)',code,fixed=TRUE)
 code<-sub("f<-step1_fixture(lapply(owners,function(v)d[sample.int(n),v]),root)","f<-step1_fixture(lapply(owners,function(v)d[sample.int(n),v]),file.path(cache_root,'services'))",code,fixed=TRUE)
 code<-sub("invisible(ds.vert.align('D',id='id',datasources=f$conns))",
-  "alignment_path<-file.path(cache_root,'alignment.rds');aligned<-if(file.exists(alignment_path))ds.vert.align(readRDS(alignment_path),datasources=f$conns) else ds.vert.align('D',id='id',datasources=f$conns);saveRDS(aligned,alignment_path)",code,fixed=TRUE)
+  "alignment_path<-file.path(cache_root,'alignment.rds');aligned<-if(file.exists(alignment_path))ds.vert.align(readRDS(alignment_path),datasources=f$conns) else ds.vert.align('D',id='id',datasources=f$conns);saveRDS(aligned,alignment_path);if(identical(Sys.getenv('DSVERT_BENCH_ALIGN_ONLY'),'1'))stop(structure(list(message='Completed alignment-only benchmark segment',call=NULL),class=c('benchmark_checkpoint','error','condition')))",code,fixed=TRUE)
 first<-grep("  original_pass<-",code,fixed=TRUE)
 stopifnot(length(first)==1L)
 last<-which(seq_along(code)>first & code=='}')[1]
@@ -88,9 +89,13 @@ code<-c(code[seq_len(first-1L)],wrapper,code[last:length(code)])
 tryCatch(eval(parse(text=code),envir=globalenv()),benchmark_checkpoint=function(e)message(conditionMessage(e)),
   finally={
     if(exists('f',envir=globalenv())) {
-      if(exists('start')&&exists('new_passes')) {
+      if(exists('start',inherits=FALSE)&&exists('new_passes',inherits=FALSE)) {
         summary<-list(seconds=unname(proc.time()[3]-start),bytes=f$metrics$bytes,calls=f$metrics$calls,
           new_passes=new_passes,new_information_pieces=new_pieces,cached_passes=sum(vapply(passes,function(z)z$cached,logical(1))),completed=file.exists(file.path(root,'fit.rds')))
+        writeLines(jsonlite::toJSON(summary,auto_unbox=TRUE,pretty=TRUE),file.path(root,'segment.json'))
+      } else {
+        summary<-list(seconds=unname(proc.time()[3]-invocation_started),bytes=f$metrics$bytes,
+          calls=f$metrics$calls,alignment_only=TRUE,completed=FALSE)
         writeLines(jsonlite::toJSON(summary,auto_unbox=TRUE,pretty=TRUE),file.path(root,'segment.json'))
       }
       try(f$cleanup(),silent=TRUE)
