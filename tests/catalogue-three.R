@@ -57,6 +57,9 @@ if(family%in%c('gaussian','poisson','binomial')) {
   compare_glm(fit,ref,family)
   if(family=='binomial') {
     stopifnot(fit$score.error<=1e-8,fit$se.error<=1e-8,fit$deviance.error<=1e-8*max(1,abs(fit$deviance)))
+    stopifnot(errors['binomial_coef']<=fit$score.error,errors['binomial_se']<=fit$se.error,
+      abs(fit$deviance-deviance(ref))<=fit$deviance.error)
+    if(n==200L&&P==5L&&!nzchar(Sys.getenv('DSVERT_START_NEAR')))stopifnot(fit$information.passes==1L)
     saveRDS(fit,file.path(root,'fit.rds'))
     print(c(coefficient_bound=fit$score.error,se_bound=fit$se.error,deviance_bound=fit$deviance.error,
       score_evaluations=fit$score.evaluations,information_passes=fit$information.passes))
