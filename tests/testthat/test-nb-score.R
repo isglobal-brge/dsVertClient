@@ -132,3 +132,18 @@ test_that('saturated NB likelihood drift is bounded on the log-dispersion interv
     expect_lte(difference,sum(w*y)*abs(delta)+1e-10)
   }
 })
+test_that('joint NB information charges every dispersion multiplier', {
+  for(p in c(1L,3L,5L))for(theta in c(.01,2,1e4)) {
+    np<-p*(p+1L)/2L;k<-2L*np
+    e<-numeric(k+2L*p+3L);e[k+seq_len(p)]<-seq_len(p)
+    bound<-.vert_nb_information_error(e,p,theta,0,0,1,c(mean=0,information=0),0,0)
+    perturbation<-matrix(0,p+1L,p+1L)
+    perturbation[p+1L,seq_len(p)]<-theta*seq_len(p)
+    perturbation[seq_len(p),p+1L]<-theta*seq_len(p)
+    expect_lte(max(rowSums(abs(perturbation))),bound)
+    e[]<-0;e[k+2L*p+2L]<-1
+    expect_gte(.vert_nb_information_error(e,p,theta,0,0,1,c(mean=0,information=0),0,0),2*theta)
+    e[]<-0;e[k+2L*p+3L]<-1
+    expect_gte(.vert_nb_information_error(e,p,theta,0,0,1,c(mean=0,information=0),0,0),theta^2)
+  }
+})

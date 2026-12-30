@@ -87,8 +87,8 @@
     score0<-opt$evaluation
     htheta<-htheta+score0$score_intercept
     h<-rbind(cbind(hbeta,cross),c(cross,htheta));inverse<-.vert_inverse(h)
-    information_error<-(p+1)*max(e)+(p+1)*(ysum+theta*mass)*max(1,row_bound)^2*
-      max(z$function_error)+8*theta^2*e[length(e)]+score0$error[p+2L]+score0$intercept_error
+    information_error<-.vert_nb_information_error(e,p,theta,ysum+theta*mass,mass,max(1,row_bound),
+      z$function_error,score0$error[p+2L],score0$intercept_error)
     inverse_error<-inverse_bound(h,inverse)
     lower<-1/inverse_error$norm-information_error
     g<-sqrt(sum((abs(score0$gradient)+score0$error[-1])^2));radius<-2*g/lower
@@ -170,6 +170,16 @@
     error.scope="Analytic link approximation, protected quantization and optimizer residual; local floating point is not fully certified")
   fit<-lapply(fit,function(value)if(is.numeric(value)&&length(value)==1L&&!is.matrix(value))unname(value) else value)
   class(fit)<-c("dsvert_negbin","dsvert_glm","negbin","glm","lm");fit
+}
+
+.vert_nb_information_error <- function(error,p,theta,response_mass,mass,row_bound,function_error,score_error,intercept_error) {
+  np<-p*(p+1L)/2L;k<-2L*np
+  beta<-max(error[seq_len(np)])+response_mass*row_bound^2*function_error['information']
+  cross<-max(theta*error[k+seq_len(p)]+error[k+p+seq_len(p)])+
+    row_bound*(theta*mass*function_error['mean']+response_mass*function_error['information'])
+  dispersion<-error[k+2L*p+1L]+2*theta*error[k+2L*p+2L]+theta^2*error[k+2L*p+3L]+
+    score_error+intercept_error+response_mass*function_error['information']+2*theta*mass*function_error['mean']
+  max(p*beta+cross,p*cross+dispersion)*(1+64*.Machine$double.eps*(p+1L))
 }
 
 .vert_nb_parameter_error <- function(h,inverse,gradient,gradient_error,information_error,lipschitz,radius) {
