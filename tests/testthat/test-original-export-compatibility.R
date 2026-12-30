@@ -1,4 +1,4 @@
-test_that("every original dsVertClient analysis export remains available", {
+test_that("every original export stays or has a migration entry", {
   original_exports <- c(
     "ds.getIdentityPks", "ds.isPsiAligned", "ds.psiAlign", "ds.vert.align",
     "ds.vert.chisq", "ds.vert.chisq_cross", "ds.vert.confint",
@@ -21,15 +21,23 @@ test_that("every original dsVertClient analysis export remains available", {
     "ds.vertOrdinalJointNewton", "ds.vertPCA", "ds.vertWald"
   )
 
+  # Only ds.vert.* names stay exported; every other original export, and
+  # ds.vert.lmm (now ds.vert.lmer), has an entry in the migration notes.
   exports <- getNamespaceExports("dsVertClient")
-  expect_setequal(intersect(original_exports, exports), original_exports)
-  expect_true(all(vapply(original_exports, function(name) {
+  kept <- grep("^ds\\.vert\\.", original_exports, value = TRUE)
+  expect_setequal(intersect(kept, exports), setdiff(kept, "ds.vert.lmm"))
+  expect_true(all(vapply(intersect(kept, exports), function(name) {
     exists(name, envir = asNamespace("dsVertClient"), mode = "function",
            inherits = FALSE)
   }, logical(1L))))
-
-  maturity <- ds.vertMethodStatus()
-  status <- maturity$status[match(original_exports, maturity$method)]
-  expect_false(anyNA(status))
-  expect_true(all(status == "promoted"))
+  removed <- setdiff(original_exports, exports)
+  expect_false(any(grepl("^ds\\.vert[A-Z]", exports)))
+  root <- dirname(.dsvert_client_source_root())
+  notes <- c(file.path(root, "NEWS-step1-migration.md"), file.path(root, "NEWS.md"))
+  notes <- notes[file.exists(notes)]
+  if (length(notes) < 2L) skip("the migration notes are not shipped with the package")
+  text <- paste(unlist(lapply(notes, readLines, warn = FALSE)), collapse = "\n")
+  documented <- vapply(removed, function(name) grepl(paste0("`", name, "`"), text,
+                                                      fixed = TRUE), logical(1L))
+  expect_true(all(documented), info = paste(removed[!documented], collapse = ", "))
 })

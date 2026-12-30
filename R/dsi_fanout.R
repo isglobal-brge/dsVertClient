@@ -32,7 +32,6 @@
     class = c("dsvert_phase_not_ready", "error", "condition"))
 }
 
-
 .dsvert_client_has_other_bracketed_typed_token <- function(message, token) {
   if (!is.character(message) || length(message) != 1L || is.na(message)) {
     return(FALSE)
@@ -68,16 +67,6 @@
       "[dsvert_resource_oversize:v1] A pinned server rejected a payload ",
       "that cannot fit its fixed public resource policy."),
     scope = "pinned server transport")
-}
-
-.dsvert_client_remote_contract_failure <- function(operation) {
-  structure(list(
-    message = paste0(
-      "A pinned server returned a terminal negative outcome during '",
-      operation, "'; no transport retry was attempted."),
-    call = NULL, code = "remote_contract_failure", retryable = FALSE,
-    operation = operation),
-    class = c("dsvert_remote_contract_failure", "error", "condition"))
 }
 
 #' Portable upper bound for one deparsed DSI expression (internal)
@@ -218,6 +207,28 @@
 # silently replaying on an ambiguous lifecycle.
 .dsvert_dsi_job_state <- new.env(parent = emptyenv())
 .dsvert_dsi_job_state$poisoned <- new.env(hash = TRUE, parent = emptyenv())
+
+# The login a non-Armadillo connector holds: DSOpal's session id, the opal
+# request id, or a session field of its handle. NULL when none is exposed.
+.dsvert_dsi_connection_session <- function(connection) {
+  scalar <- function(value) {
+    if (is.character(value) && length(value) == 1L && !is.na(value) &&
+        nzchar(value)) return(value)
+    if (is.numeric(value) && length(value) == 1L && !is.na(value) &&
+        is.finite(value)) return(format(value, scientific = FALSE, trim = TRUE))
+    NULL
+  }
+  direct <- scalar(.dsvert_dsi_member(connection, "sid"))
+  if (!is.null(direct)) return(paste0("sid:", direct))
+  rid <- scalar(.dsvert_dsi_member(.dsvert_dsi_member(connection, "opal"), "rid"))
+  if (!is.null(rid)) return(paste0("rid:", rid))
+  handle <- .dsvert_dsi_member(connection, "handle")
+  for (field in c("session_id", "session", "sid", "rid", "id")) {
+    value <- scalar(.dsvert_dsi_member(handle, field))
+    if (!is.null(value)) return(paste0(field, ":", value))
+  }
+  NULL
+}
 
 .dsvert_dsi_job_session_key <- function(connection) {
   details <- tryCatch(

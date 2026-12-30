@@ -241,9 +241,11 @@
   multi<-length(conns)>2L
   if(multi) {
     chainable<-mode=="gram"||(mode%in%c("score-base","score-gram")&&family=="poisson")||(mode%in%c("totals","score-base")&&family=="gaussian")||
-      (length(conns)==3L&&mode=="score-gram"&&family=="binomial")
+      (length(conns)==3L&&mode=="score-gram"&&family%in%c("binomial","survival"))
     if(!chainable)stop("This iterative model needs the multi-owner separable-link producer",call.=FALSE)
-    joint<-joint&&family%in%c("gaussian","poisson")&&na.action%in%c("na.omit","na.exclude")&&is.null(ipw)&&is.null(auxiliary)&&is.null(survival)
+    # Survival always admits its period counts jointly, whatever the cohort.
+    joint<-if(identical(family,"survival"))TRUE else
+      joint&&family%in%c("gaussian","poisson")&&na.action%in%c("na.omit","na.exclude")&&is.null(ipw)&&is.null(auxiliary)&&is.null(survival)
   }
   if(!is.character(data)||length(data)!=1L)stop("Supply the aligned table name with data=",call.=FALSE)
   model<-paste0("model-",paste(format(openssl::rand_bytes(16)),collapse=""))
@@ -293,7 +295,7 @@
         subset=if(joint)subsets[[s]] else subset,family=family,na.action=na.action),
         if(!is.null(survival))list(breaks=as.list(survival$breaks)))))),names(conns))
   prepared<-.vert_request(conns,preparation)
-  if(multi&&joint&&all(vapply(prepared,function(z)isTRUE(z$complete),logical(1)))) {
+  if(multi&&joint&&!identical(family,"survival")&&all(vapply(prepared,function(z)isTRUE(z$complete),logical(1)))) {
     # Every owner states that its eligibility covers every aligned row: the
     # joint cohort is the aligned cohort, so no admission is needed (step 17).
     try(.vert_model_call(conns,data,model,"close"),silent=TRUE)
@@ -329,7 +331,7 @@
       columns=columns,parameters=p,formula=paste(deparse(recipe$formula),collapse=""),mode=mode)
     if(family=="ordinal")p1$levels<-prepared[[recipe$expressions[[1]]$site]]$expressions$e1$levels
     p1$family<-family;p1$precise<-isTRUE(precise);p1$revisions<-lapply(prepared,`[[`,"revision")
-    if(family=="survival"){p1$breaks<-as.list(survival$breaks);p1$periods<-periods}
+    if(family=="survival"){p1$breaks<-as.list(survival$breaks);p1$periods<-periods;if(!is.null(survival$link))p1$link<-survival$link}
     if(joint) {
       p1$metadata<-do.call(c,unname(lapply(prepared,`[[`,"expressions")))
       p1$expressions<-unname(recipe$expressions);p1$subsets<-subsets;p1$na.action<-na.action
@@ -502,7 +504,7 @@
 .vert_score_pass <- function(base,coefficients,kind,data,conns,fraction,approximation=NULL) {
   # Amortize cold packing keys over at least one minimum-size row block and
   # a sufficiently wide information matrix. Small passes retain their producer.
-  row_information<-base$plan$family%in%c("binomial","negative.binomial","ordinal","survival")&&is.null(base$plan$ipw)&&length(conns)==2L&&identical(kind,"information")&&base$plan$n>=8192L&&
+  row_information<-base$plan$family%in%c("binomial","negative.binomial","ordinal","survival")&&is.null(base$plan$ipw)&&length(conns)==2L&&isTRUE(kind%in%c("information","observed"))&&base$plan$n>=8192L&&
     length(coefficients)*(length(coefficients)+1)/2>=128L
   if(row_information&&!is.null(approximation))return(.vert_row_score_pass(base,coefficients,kind,data,conns,fraction,approximation))
   if(length(conns)==3L&&!identical(base$plan$family,"poisson")&&!identical(kind,"constants"))

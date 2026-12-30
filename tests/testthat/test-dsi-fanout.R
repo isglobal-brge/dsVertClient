@@ -110,16 +110,25 @@ test_that("direct async fan-out stops polling at a monotonic deadline", {
 })
 
 test_that("remote jobs have no automatic wall-clock cutoff by default", {
-  withr::local_options(list(dsvert.dsi.job_timeout_seconds = NULL))
   expect_identical(.dsvert_dsi_job_timeout_seconds(), Inf)
-
+  # The former dsvert.dsi.job_timeout_seconds option no longer exists.
   withr::local_options(list(dsvert.dsi.job_timeout_seconds = 7200))
-  expect_identical(.dsvert_dsi_job_timeout_seconds(), 7200)
+  expect_identical(.dsvert_dsi_job_timeout_seconds(), Inf)
+})
 
-  for (invalid in list(0, -1, NA_real_, NaN)) {
-    withr::local_options(list(dsvert.dsi.job_timeout_seconds = invalid))
-    expect_error(.dsvert_dsi_job_timeout_seconds(), "positive or Inf")
-  }
+test_that("asynchronous Opal-style logins have a stable session key", {
+  # Regression: the key lookup called a helper removed with the size probe,
+  # so every asynchronous non-Armadillo fan-out stopped before launching.
+  key <- .dsvert_dsi_job_session_key
+  by_sid <- key(list(sid = "opal-session-1"))
+  expect_true(is.character(by_sid) && length(by_sid) == 1L && nzchar(by_sid))
+  expect_identical(key(list(sid = "opal-session-1")), by_sid)
+  expect_false(identical(key(list(sid = "opal-session-2")), by_sid))
+  by_rid <- key(list(opal = list(rid = 42)))
+  expect_true(is.character(by_rid) && nzchar(by_rid))
+  expect_false(identical(by_rid, by_sid))
+  expect_true(nzchar(key(list(handle = list(session_id = "h1")))))
+  expect_null(key(list()))
 })
 
 test_that("an unresolved async job poisons only that authenticated session", {
@@ -846,7 +855,7 @@ test_that("oversize is terminal in one-cycle and assignment transports", {
   expect_false(assigned$retryable)
 })
 
-test_that("only tagged backpressure retries an explicit idempotent endpoint", {
+test_that("resource tags parse only with their fixed public tag", {
   tag <- paste0(
     "[dsvert_resource_backpressure:v1] resource_backpressure: ",
     "relay session spool capacity is currently full")
@@ -857,31 +866,6 @@ test_that("only tagged backpressure retries an explicit idempotent endpoint", {
   expect_null(.dsvert_client_parse_resource_backpressure(
     "resource_backpressure without the fixed public tag"))
 
-  conns <- list(s1 = list())
-  expr <- call(
-    "psiPaddedRelayExchangeDS", request_json = "frozen",
-    session_id = "12345678-1234-4234-9234-123456789abc",
-    outbound_operation_id = "op_11111111111111111111111111111111",
-    terminal_receipt_b64url = "")
-  calls <- 0L
-  aggregate <- function(conns, expr, async, error, errors.print) {
-    calls <<- calls + 1L
-    if (calls == 1L) {
-      error("s1", tag)
-      return(list(s1 = NULL))
-    }
-    list(s1 = list(ok = TRUE))
-  }
-  result <- testthat::with_mocked_bindings(
-    .dsvert_aggregate_strict(
-      conns, expr, operation = "idempotent padded relay",
-      .aggregate = aggregate),
-    .dsvert_retry_sleep = function(...) NULL,
-    .dsvert_retry_jitter = function() 1,
-    .package = "dsVertClient")
-  expect_identical(result, list(s1 = list(ok = TRUE)))
-  expect_identical(calls, 2L)
-
   oversize_tag <- paste0(
     "[dsvert_resource_oversize:v1] resource_oversize: ",
     "relay payload cannot fit its fixed policy")
@@ -891,33 +875,6 @@ test_that("only tagged backpressure retries an explicit idempotent endpoint", {
   expect_false(parsed_oversize$retryable)
   expect_null(.dsvert_client_parse_resource_oversize(
     "resource_oversize without the fixed public tag"))
-
-  for (failure_message in "signature or pinned contract mismatch") {
-    calls <- 0L
-    contract_failure <- function(conns, expr, async, error, errors.print) {
-      calls <<- calls + 1L
-      error("s1", failure_message)
-      list(s1 = NULL)
-    }
-    expect_error(.dsvert_aggregate_strict(
-      conns, expr, operation = "idempotent padded relay",
-      .aggregate = contract_failure), "transport failed")
-    expect_identical(calls, 1L, info = failure_message)
-  }
-
-  calls <- 0L
-  terminal_oversize <- function(conns, expr, async, error, errors.print) {
-    calls <<- calls + 1L
-    error("s1", oversize_tag)
-    list(s1 = NULL)
-  }
-  condition <- tryCatch(.dsvert_aggregate_strict(
-    conns, expr, operation = "idempotent padded relay",
-    .aggregate = terminal_oversize), error = identity)
-  expect_s3_class(condition, "dsvert_resource_oversize")
-  expect_identical(condition$code, "resource_oversize")
-  expect_false(condition$retryable)
-  expect_identical(calls, 1L)
 })
 
 test_that("oversized DSI expressions fail locally before connector side effects", {
@@ -927,12 +884,10 @@ test_that("oversized DSI expressions fail locally before connector side effects"
     calls <<- calls + 1L
     list(s1 = TRUE)
   }
-  withr::local_options(list(dsvert.dsi_max_expression_bytes = 32 * 1024L))
-
   condition <- tryCatch(
     dsVertClient:::.dsvert_aggregate_strict(
       conns, call("phaseDS", payload = strrep("A", 40 * 1024L)),
-      .aggregate = aggregate),
+      .aggregate = aggregate, .expression_capacity_bytes = 32 * 1024L),
     error = identity)
   expect_s3_class(condition, "dsvert_resource_oversize")
   expect_identical(condition$code, "resource_oversize")
@@ -942,7 +897,8 @@ test_that("oversized DSI expressions fail locally before connector side effects"
   expect_identical(
     dsVertClient:::.dsvert_aggregate_strict(
       conns, call("phaseDS", payload = strrep("A", 24 * 1024L)),
-      result_contract = "logical_true", .aggregate = aggregate),
+      result_contract = "logical_true", .aggregate = aggregate,
+      .expression_capacity_bytes = 32 * 1024L),
     list(s1 = TRUE))
   expect_identical(calls, 1L)
 })

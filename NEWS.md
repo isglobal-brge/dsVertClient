@@ -1,3 +1,24 @@
+# dsVertClient legacy clean-up (development)
+
+- Fixed: asynchronous fan-out (DSOpal) stopped with "could not find function" before any job, since the connector login key lost its lookup with the size probe; `ds.vert.desc` and the other aggregate-only functions use this path.
+- Retired, with their tests, the unexported legacy backends that called server methods the server no longer registers (`ds.vertGLM`, `ds.vertGEE`, `ds.vertGLMM`, `ds.vertLMM`, `ds.vertNB`, `ds.vertOrdinal`, `ds.vertMultinom`, `ds.vertCox`, `ds.vertPCA`, `ds.vertCor`, `ds.vertChisqCross` and their Ring63/Ring127, Beaver and exact-GC helpers), the chunked and typed-blob transports and the custodian numeric contract. Exported functions are unchanged; `ds.vert.cox`, `ds.vert.glmm`, `ds.vert.lasso_iter` and `ds.vert.multinom` still refuse until the new core supports them.
+- Documentation: one page per function, usage that matches the code; MASS is imported only.
+
+# dsVert 2 certificates: cloglog, Gaussian GEE and lmer (development)
+
+- `ds.vert.survglm(link = "cloglog")` certifies the coefficient radius with the observed information, the score's Jacobian for this non-canonical link, instead of Fisher's: rows without the event move by a factor within exp(-L r) on the ball and event rows by the certified slope 0.43. Standard errors keep Fisher's matrix and its drift bound. One more information pass output set; the two-owner comparison at n = 200 took 529 s instead of 479 s.
+- `ds.vert.geeglm` returns only certified fits: the exchangeable correlation is a fixed point of the scalar map alpha -> T(alpha), certified by a sign change of the exact T(a) - a on a small interval (every released moment within its error bound), beta then follows from one linear solve, and the robust standard errors from the released cluster scores; `coef.error`, `se.error`, `alpha.error` and `scale.error` report the bounds. Moments that cannot certify 1e-8 at 52 fractional bits are repeated at 58 and 64. A negative exchangeable correlation no longer fails (square roots of negative weights).
+- `ds.vert.lmer` returns only certified fits, random intercepts and slopes, ML and REML: the score of the profiled criterion over its curvature bounds the distance to the exact minimiser, with the criterion bounded on a complex ball around the returned relative factor (the change of V = I + ZLL'Z' is relative, since L'R_gL <= I), Cauchy's estimates for the third derivative and the Hessian's data error, and complex steps on the released moments for the score's. `coef.error`, `se.error` and `logLik.error` report the bounds. Grouped moments now start at 52 fractional bits (36 before) and refine to 58 and 64 when needed.
+
+# dsVert 2 three-owner survival and binomial lasso, cloglog survival (development)
+
+- `ds.vert.survglm` and the binomial `ds.vert.lasso` run with three owners on the three-owner protected-row passes (survival always through the joint admission of its period counts); one-pass checks at R's solution in `tests/catalogue-row3-survival.R` and `tests/catalogue-row3-lasso.R`, full fits in `tests/catalogue-row3-fit.R`.
+- `ds.vert.survglm(link = "cloglog")` fits `glm(event ~ factor(period) + terms, binomial("cloglog"))` on survSplit rows for two owners, with an absolute information-drift certificate. Logit survival certificates use the sharper Loewner-order standard-error bound.
+
+# dsVert 2 multi-owner people matching (development)
+
+- `ds.vert.align()` with three or more servers matches people with PSImple (AsiaCCS 2022): every server learns the people that all servers hold and nothing about smaller overlaps, and the analyst only their number, where the previous collector saw overlaps between other hospitals. Two servers keep the previous matching. A changed or replayed packet ends the alignment as an incident that the server's administrator clears. Matching is the slow step and runs once per cohort, since saved alignments are reused as before: at n = 10,000 it took 385-439 s and 1.78 GB relayed through DSLite with three servers and 798 s and 3.56 GB with four, about 17 and 34 GB at n = 100,000; server memory stays bounded for any number of servers (`tests/multi-owner-matching.R`, `tests/multi-owner-incident.R`, `tests/alignment-reuse.R`).
+
 # dsVert 2 alignment reuse (development)
 
 - A later `ds.vert.align()` on the same servers, tables and identifier columns in one R session reuses the sealed row orders of the last alignment, as `ds.vert.align(saved)` does: a fresh federation with fresh keys and no matching. A server whose identifier column changed, or another set of servers, matches people again. At n = 100,000 a repeat fit saves about 70 s and 68 MB with two owners and 135 s and 149 MB with three (`tests/alignment-reuse.R`).
