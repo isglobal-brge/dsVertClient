@@ -140,13 +140,18 @@
     to<-bykey[[out$to[[i]]]];queue[[to]]<<-c(queue[[to]],out$packets[[i]])
   }
   for(s in sites) {out<-.vert_relay_call(conns[s],f$session,"multi",character(),budget);route(out);status[[s]]<-out$status}
+  moved_bytes<-0;shown<-proc.time()[[3]]
   repeat {
+    if(proc.time()[[3]]-shown>60) {
+      message(sprintf("Matching people: %.0f MB relayed so far.",moved_bytes/1e6));shown<-proc.time()[[3]]
+    }
     moved<-FALSE
     for(s in sites) {
       if(identical(status[[s]],"done")&&!length(queue[[s]]))next
       take<-max(1L,sum(cumsum(nchar(queue[[s]]))<=budget));take<-min(take,length(queue[[s]]))
       tokens<-queue[[s]][seq_len(take)];queue[[s]]<-queue[[s]][-seq_len(take)]
       out<-.vert_relay_call(conns[s],f$session,"relay",tokens,budget)
+      moved_bytes<-moved_bytes+sum(nchar(tokens))+sum(nchar(out$packets))
       route(out);status[[s]]<-out$status
       moved<-moved||take>0L||length(out$packets)>0L
     }
