@@ -1,5 +1,16 @@
 # dsVert 2 catalogue A (development; comparisons in progress)
 
+- Add `ds.vert.ipw(outcome, treatment, data, family, estimand, stabilize, subset, na.action, control, datasources)`: a protected propensity logistic fit, weights formed inside the servers from its public coefficients (ATE, ATT, ATC, stabilized ATE) and the weighted gaussian, binomial or Poisson outcome, shaped like `glm(outcome, weights = w)` on the pooled rows. Both models share one admitted cohort. The propensity certificate is propagated into the outcome bounds; when it limits them, the propensity is refitted with a tighter certificate. A binomial outcome returns no AIC, because R rounds non-integer binomial weights in its AIC. Outcome standard errors are glm's model-based ones.
+- Add `ds.vert.survglm(Surv(time, event) ~ terms, data, breaks, ...)`: discrete-time logistic survival, the model of `glm(event ~ factor(period) + terms, binomial)` on `survival::survSplit(..., cut = breaks)` rows, fitted without forming those rows. Coefficients, covariance, deviance, null deviance (with offsets), AIC and person-period degrees of freedom follow glm; weighted events and people at risk per period are returned.
+- `ds.vert.lasso` gains `family = binomial()` and `poisson()`: glmnet's objective and standardization with an unpenalized intercept, proximal Newton steps on protected scores and information, and a certified KKT residual that bounds each lambda's coefficients within 1e-8. Results carry glmnet's `a0`, `beta`, `df`, `lambda`, `dev.ratio` and `nulldev`; supply `lambda`.
+- The logistic fit accepts an optional tighter coefficient goal as a target (accepting the smallest radius reachable when more precision stops helping) and stops after repeated precision increases instead of looping.
+
+| Previous function | Current function |
+| --- | --- |
+| `ds.vert.ipw(outcome_formula, propensity_formula, ..., precision)`, `ds.vertIPW(..., weights_column)` | `ds.vert.ipw(outcome, treatment, ...)`; weights are formed from the propensity fit, no server weight column |
+| `ds.vert.cox(method = "discrete")`, `ds.vertCoxDiscreteNonDisclosive(J, bin_breaks)` | `ds.vert.survglm(Surv(time, event) ~ terms, breaks = ...)` |
+| `ds.vert.lasso_iter(family = ...)` for binomial and Poisson | `ds.vert.lasso(..., family = ...)` |
+
 - Add the two-owner negative-binomial score consumer on admitted separable factors, with full-Gram BFGS initialization, final information checks, theta and SE.theta. `ds.vert.glm.nb` follows the R counterpart's name; `ds.vert.nb` uses the same implementation. The former method selector is replaced by ordinary model arguments.
 - Return expected beta covariance, conditional observed theta information, deviance, log-likelihood and AIC. The inherited numerical scope excludes some local floating-point arithmetic. See the server catalogue design note for the tight plain-R theta-information reference and the scenario register for completion status.
 
