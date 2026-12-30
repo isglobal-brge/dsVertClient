@@ -324,7 +324,7 @@
       columns=columns,parameters=p,formula=paste(deparse(recipe$formula),collapse=""),mode=mode)
     if(family=="ordinal")p1$levels<-prepared[[recipe$expressions[[1]]$site]]$expressions$e1$levels
     p1$family<-family;p1$precise<-isTRUE(precise);p1$revisions<-lapply(prepared,`[[`,"revision")
-    if(family=="survival"){p1$breaks<-as.list(survival$breaks);p1$periods<-periods}
+    if(family=="survival"){p1$breaks<-as.list(survival$breaks);p1$periods<-periods;if(!is.null(survival$link))p1$link<-survival$link}
     if(joint) {
       p1$metadata<-do.call(c,unname(lapply(prepared,`[[`,"expressions")))
       p1$expressions<-unname(recipe$expressions);p1$subsets<-subsets;p1$na.action<-na.action

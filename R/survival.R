@@ -16,13 +16,17 @@
   list(formula=f,time=paste(deparse(time),collapse=""),intercept=intercept)
 }
 
-.vert_survival <- function(formula,data,breaks,weights,subset,offset,control,datasources,na.action) {
+.vert_survival <- function(formula,data,breaks,weights,subset,offset,control,datasources,na.action,link="logit") {
   conns<-.dsvert_datasources(datasources);parsed<-.vert_surv_formula(formula)
+  if(!link%in%c("logit","cloglog"))stop("Use the logit or complementary log-log link",call.=FALSE)
+  cloglog<-link=="cloglog"
+  if(cloglog&&length(conns)!=2L)stop("The complementary log-log link needs two owners for now",call.=FALSE)
   if(!length(conns)%in%2:3)stop("Discrete-time survival needs two or three owners",call.=FALSE)
   if(!is.numeric(breaks)||!length(breaks)||any(!is.finite(breaks))||any(breaks<=0)||any(diff(breaks)<=0))
     stop("Supply positive increasing breaks, as the cut points of survival::survSplit",call.=FALSE)
   prepare<-function(fraction).vert_protected_moments(parsed$formula,data,conns,subset,fraction=fraction,family="survival",
-    weights=weights,offset=offset,mode="score-gram",retain=TRUE,na.action=na.action,survival=list(time=parsed$time,breaks=breaks))
+    weights=weights,offset=offset,mode="score-gram",retain=TRUE,na.action=na.action,
+    survival=list(time=parsed$time,breaks=breaks,link=if(cloglog)"cloglog"))
   # Three owners: the certified three-owner series and four quantized factors
   # start coarser, as for the logistic; the certificate refines both.
   three<-length(conns)==3L
@@ -39,7 +43,9 @@
   gram_bound<-diag(gram)
   if(!is.null(attr(m,"raw.error")))gram_bound<-gram_bound+diag(attr(m,"raw.error")$second[predictors,predictors,drop=FALSE])
   traffic<-attr(m,"traffic");profiles<-list(attr(m,"profiles"));tolerance<-if(three)1e-11 else 1e-14
-  evaluations<-iterations<-information_passes<-0L;row_bound<-0;coefficient_goal<-1e-11;last_inverse<-NULL
+  evaluations<-iterations<-information_passes<-0L;row_bound<-0;coefficient_goal<-1e-11;last_inverse<-NULL;predictor_band<-0
+  # Lipschitz constants of each link function in t, for the local predictor error.
+  lipschitz<-if(cloglog)c(cmean=.5,cinformation=1,csoftplus=1) else c(mean=.25,information=.25,softplus=1)
   maxit<-if(is.null(control$maxit))100L else control$maxit
   run<-function(b,kind) {
     coefficients<-c(0,b[seq_len(p)]);alpha<-b[p+seq_len(k)];approximation<-NULL
@@ -47,6 +53,7 @@
       args<-list(coefficients=as.list(unname(coefficients)),periods=as.list(unname(alpha)))
       bands<-.vert_model_call(conns,data,base$model,"bands",args)
       row_bound<<-sqrt(sum(vapply(bands,function(x)x$design_radius^2,numeric(1))))
+      predictor_band<<-max(Reduce(`+`,lapply(bands,function(x)unlist(x$radius))))
       # One rectangle for every period lets the other owner keep one vector per
       # factor in score passes; it covers each period's shifted predictor.
       common<-lapply(bands,function(x)max(unlist(x$radius)))
@@ -58,9 +65,9 @@
     z<-.vert_score_pass(base,unname(coefficients),kind,data,conns,fraction,approximation)
     if(kind!="constants")for(j in seq_len(k)) {
       error<-sum(vapply(bands,function(x)x$predictor_error[[j]],numeric(1)))
-      for(fun in c("mean","information","softplus")) {
+      for(fun in names(lipschitz)) {
         label<-paste0(fun,j)
-        if(label%in%names(z$function_error))z$function_error[label]<-z$function_error[label]+if(fun=="softplus")error else error/4
+        if(label%in%names(z$function_error))z$function_error[label]<-z$function_error[label]+lipschitz[[fun]]*error
       }
     }
     traffic<<-Map(`+`,traffic,z$traffic);profiles[[length(profiles)+1L]]<<-z$profiles;z
@@ -79,13 +86,22 @@
   constants()
   hazard<-events/risk
   if(any(!is.finite(hazard))||any(hazard<=0|hazard>=1))stop("Every survival period needs events and survivors",call.=FALSE)
-  start<-setNames(c(rep(0,p),stats::qlogis(hazard)),labels)
+  start<-setNames(c(rep(0,p),if(cloglog)log(-log1p(-hazard)) else stats::qlogis(hazard)),labels)
   mass_bound<-sum(risk)+sum(risk_error)
   evaluate<-function(b) {
     evaluations<<-evaluations+1L;message("Survival score evaluation ",evaluations,".")
-    z<-run(b,"gradient");v<-matrix(z$value,size,k);e<-matrix(z$error,size,k)
+    z<-run(b,"gradient");bound<-max(z$function_error)
+    if(cloglog) {
+      # Exact exponentials of the at-risk rows without an event, minus the
+      # event rows' certified u/expm1(u) totals; no linear term.
+      v<-matrix(z$value[seq_len(size*k)],size,k)-matrix(z$value[size*k+seq_len(size*k)],size,k)
+      e<-matrix(z$error[seq_len(size*k)],size,k)+matrix(z$error[size*k+seq_len(size*k)],size,k)
+      gradient<-c(rowSums(v[-1,,drop=FALSE]),v[1,])
+      error<-c(rowSums(e[-1,,drop=FALSE])+sqrt(k*mass_bound*gram_bound)*bound,e[1,]+(events+events_error)*bound)
+      return(list(value=NA_real_,gradient=gradient,error=c(0,error)))
+    }
+    v<-matrix(z$value,size,k);e<-matrix(z$error,size,k)
     gradient<-c(rowSums(v[-1,,drop=FALSE])-linear[-1],v[1,]-events)
-    bound<-max(z$function_error)
     # Each person is at risk in at most k periods: sum over rows and periods of
     # w*|x| is at most sqrt(k * person-period mass * sum(w*x^2)).
     error<-c(rowSums(e[-1,,drop=FALSE])+linear_error[-1]+sqrt(k*mass_bound*gram_bound)*bound,
@@ -126,17 +142,21 @@
     info<-run(b,"information");information_passes<-information_passes+1L
     assembled<-assemble(info);h<-assembled$h;e<-assembled$e
     covariance<-.vert_inverse(h)
-    # A period predictor moves by at most sqrt(||x||^2+1) times the coefficient change.
+    # A period predictor moves by at most sqrt(||x||^2+1) times the coefficient
+    # change; the logistic information changes by at most exp(|dt|), the
+    # cloglog one by exp(max(1, q(e^T)-2)|dt|) with q(u)=u/(1-exp(-u)), |t|<=T.
+    curvature<-if(cloglog){u<-exp(predictor_band+1e-6);(1+1e-12)*max(1,u/(-expm1(-u))-2)} else 1
     certificate<-.vert_ordinal_certificate(h,covariance,opt$evaluation$gradient,opt$evaluation$error[-1],e,
-      sqrt(row_bound^2+1),Inf)
+      sqrt(row_bound^2+1)*curvature,Inf)
     # Bounds for the reported (contrast) coefficients: |t'd| <= ||t||_1 ||d||_2 and
     # |t'(C-C*)t| <= ||t||_1^2 ||C-C*||_inf.
     reported<-.vert_survival_reported(b,covariance,certificate,p,k,parsed$intercept)
     certificate$valid<-certificate$valid&&reported$coef<=1e-8&&reported$se<=1e-8
     if(certificate$valid) {
       z<-run(b,"objective");alpha<-b[p+seq_len(k)]
-      objective<-unname(sum(z$value)-sum(alpha*events)-sum(b[seq_len(p)]*linear[-1])-yoffset)
-      objective_error<-sum(z$error)+mass_bound*max(z$function_error)+sum(abs(alpha)*events_error)+
+      objective<-if(cloglog)unname(sum(z$value)) else unname(sum(z$value)-sum(alpha*events)-sum(b[seq_len(p)]*linear[-1])-yoffset)
+      objective_error<-if(cloglog)sum(z$error)+(sum(events)+sum(events_error))*max(z$function_error)+certificate$score*certificate$coef else
+        sum(z$error)+mass_bound*max(z$function_error)+sum(abs(alpha)*events_error)+
         sum(abs(b[seq_len(p)])*linear_error[-1])+offset_error+certificate$score*certificate$coef
       if(objective_error<=1e-8*max(1,abs(objective)))break
     }
@@ -156,11 +176,11 @@
   coefficients<-setNames(reported$coefficients,names)
   vcov<-reported$covariance;dimnames(vcov)<-list(names,names)
   null<-.vert_survival_null(run,events,risk,yoffset,p,k,parsed$intercept,
-    c(attr(base$recipe$terms,"offset"),base$recipe$offset),maxit)
+    c(attr(base$recipe$terms,"offset"),base$recipe$offset),maxit,link)
   fit<-list(coefficients=coefficients,covariance=vcov,se=sqrt(diag(vcov)),deviance=2*objective,
     null.deviance=null,aic=2*objective+2*dimension,dispersion=1,rank=dimension,
     df.residual=person_periods-dimension,df.null=person_periods-as.integer(parsed$intercept),nobs=person_periods,
-    family=stats::binomial(),formula=formula,terms=base$recipe$terms,breaks=breaks,periods=k,
+    family=stats::binomial(link),formula=formula,terms=base$recipe$terms,breaks=breaks,periods=k,
     events=setNames(events,paste0("period",seq_len(k))),at.risk=setNames(risk,paste0("period",seq_len(k))),
     persons=m$n,converged=TRUE,iter=iterations,score.evaluations=evaluations,information.passes=information_passes,
     traffic=traffic,profiles=profiles,score.error=reported$coef,se.error=reported$se,deviance.error=2*objective_error,
@@ -171,20 +191,28 @@
 
 # glm's null deviance: the intercept (or nothing) plus any offset. Without an
 # offset it has a closed form; with one, a one-dimensional protected score fit.
-.vert_survival_null <- function(run,events,risk,yoffset,p,k,intercept,offsets,maxit) {
-  total<-sum(risk);deaths<-sum(events)
+.vert_survival_null <- function(run,events,risk,yoffset,p,k,intercept,offsets,maxit,link="logit") {
+  total<-sum(risk);deaths<-sum(events);cloglog<-identical(link,"cloglog")
   if(!length(offsets)) {
-    if(!intercept)return(2*total*log(2))
+    # One constant hazard, the same for either link. Without an intercept the
+    # predictor is zero: cloglog's hazard is then 1-exp(-1) in every period.
+    if(!intercept)return(if(cloglog)2*(total-deaths*log(expm1(1))) else 2*total*log(2))
     mean<-deaths/total;return(unname(-2*(deaths*log(mean)+(total-deaths)*log1p(-mean))))
   }
-  objective<-function(a){z<-run(c(rep(0,p),rep(a,k)),"objective");unname(2*(sum(z$value)-a*deaths-yoffset))}
+  objective<-function(a){z<-run(c(rep(0,p),rep(a,k)),"objective");unname(2*(if(cloglog)sum(z$value) else sum(z$value)-a*deaths-yoffset))}
   if(!intercept)return(objective(0))
   evaluate<-function(a) {
-    z<-run(c(rep(0,p),rep(a,k)),"gradient");v<-matrix(z$value,p+1L,k);e<-matrix(z$error,p+1L,k)
+    z<-run(c(rep(0,p),rep(a,k)),"gradient");size<-p+1L
+    if(cloglog) {
+      v<-matrix(z$value[seq_len(size*k)],size,k)-matrix(z$value[size*k+seq_len(size*k)],size,k)
+      e<-matrix(z$error[seq_len(size*k)],size,k)+matrix(z$error[size*k+seq_len(size*k)],size,k)
+      return(list(value=NA_real_,gradient=sum(v[1,]),error=c(0,sum(e[1,])+total*max(z$function_error))))
+    }
+    v<-matrix(z$value,size,k);e<-matrix(z$error,size,k)
     list(value=NA_real_,gradient=sum(v[1,])-deaths,error=c(0,sum(e[1,])+total*max(z$function_error)))
   }
   q<-deaths/total
-  fit<-.vert_bfgs(evaluate,stats::qlogis(q),total,maxit=maxit,curvature=q*(1-q),slope_only=TRUE,
+  fit<-.vert_bfgs(evaluate,if(cloglog)log(-log1p(-q)) else stats::qlogis(q),total,maxit=maxit,curvature=q*(1-q),slope_only=TRUE,
     stop_test=function(b,z,h)abs(z$gradient)<=max(1e-10*deaths,2*z$error[2]))
   if(!fit$converged)stop("The protected survival null model did not converge",call.=FALSE)
   objective(fit$coefficients)
@@ -217,11 +245,13 @@
 #' @param weights,offset Optional server expressions for person weights and offset.
 #' @param subset,na.action Row selection and missing-value action.
 #' @param control Optimizer controls, including maxit.
-#' @param datasources DataSHIELD connections (two owners).
+#' @param datasources DataSHIELD connections (two or three owners).
+#' @param link \code{"logit"} (default) or \code{"cloglog"}, the complementary
+#'   log-log link of \code{binomial(link = "cloglog")} (two owners).
 #' @export
 ds.vert.survglm <- function(formula,data=NULL,breaks,weights=NULL,subset=NULL,na.action=NULL,
-                            offset=NULL,control=list(),datasources=NULL) {
-  out<-.vert_survival(formula,data,breaks,weights,subset,offset,control,datasources,.vert_na_action(na.action))
+                            offset=NULL,control=list(),datasources=NULL,link=c("logit","cloglog")) {
+  out<-.vert_survival(formula,data,breaks,weights,subset,offset,control,datasources,.vert_na_action(na.action),match.arg(link))
   out$call<-match.call();out
 }
 
