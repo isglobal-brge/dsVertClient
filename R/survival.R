@@ -44,7 +44,10 @@
       args<-list(coefficients=as.list(unname(coefficients)),periods=as.list(unname(alpha)))
       bands<-.vert_model_call(conns,data,base$model,"bands",args)
       row_bound<<-sqrt(sum(vapply(bands,function(x)x$design_radius^2,numeric(1))))
-      radius<-lapply(seq_len(k),function(j)lapply(bands,function(x)x$radius[[j]]))
+      # One rectangle for every period lets the other owner keep one vector per
+      # factor in score passes; it covers each period's shifted predictor.
+      common<-lapply(bands,function(x)max(unlist(x$radius)))
+      radius<-rep(list(common),k)
       args<-c(args,list(kind=kind,radius=radius,tolerance=tolerance))
       series<-.vert_model_call(conns[1],data,base$model,"series",args)[[1]]$series
       approximation<-list(periods=as.list(unname(alpha)),radius=radius,tolerance=tolerance,series=series)
