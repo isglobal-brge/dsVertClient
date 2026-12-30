@@ -120,8 +120,20 @@
     # sum(w*|y-mu|*||x||) <= row_bound*(sum(w*y)+sum(w*mu)).
     residual_mass<-if(weight_error>0)row_bound*(m$mass*m$center[response]+opt$evaluation$mu+opt$evaluation$error[1]+
       if(is.null(attr(m,"raw.error")))0 else attr(m,"raw.error")$first[response]) else 0
+    shift<-NULL
+    if(weight_error>0) {
+      # A residual pass gives sum(w*(y-mu)^2); the first-order weight shift is
+      # then radius*sqrt(sum(w*||x_ps||^2))*row_bound*sqrt(that) (Cauchy-Schwarz).
+      z<-.vert_score_pass(base,opt$coefficients,"residual",data,conns,fraction)
+      traffic<-Map(`+`,traffic,z$traffic);profiles[[length(profiles)+1L]]<-z$profiles
+      raw<-attr(m,"raw.error");y2<-m$scatter[response,response]+m$mass*m$center[response]^2
+      y2_error<-if(is.null(raw))0 else raw$second[response,response]
+      rss<-max(0,y2-2*z$value[1]+z$value[2])+y2_error+2*z$error[1]+z$error[2]
+      shift<-.vert_ipw_poisson_shift(m,model_options$ipw,row_bound,rss,residual_mass,weight_error)
+    }
     certificate<-.vert_glm_certificate(m,h,inverse,opt$evaluation$gradient,opt$evaluation$error[-1],
-      info$error,response,predictors,intercept,row_bound,weight_error=weight_error,residual_mass=unname(residual_mass))
+      info$error,response,predictors,intercept,row_bound,weight_error=weight_error,residual_mass=unname(residual_mass),
+      weight_score=shift)
     if(!certificate$valid&&weight_error>0) {
       plain<-.vert_glm_certificate(m,h,inverse,opt$evaluation$gradient,opt$evaluation$error[-1],
         info$error,response,predictors,intercept,row_bound)

@@ -1,9 +1,12 @@
 .vert_binomial <- function(formula,data,weights,subset,offset,control,datasources,na.action="na.omit",model_options=list()) {
   conns<-.dsvert_datasources(datasources)
+  # fraction, tolerance and start tune a precise fit (a propensity score or its
+  # warm restart); the remaining options describe the protected model.
+  moment_options<-model_options[setdiff(names(model_options),c("fraction","tolerance","start"))]
   prepare<-function(fraction)do.call(.vert_protected_moments,c(list(formula=formula,data=data,datasources=conns,
-    subset=subset,fraction=fraction,family="binomial",weights=weights,offset=offset,mode="score-gram",retain=TRUE,na.action=na.action),model_options))
+    subset=subset,fraction=fraction,family="binomial",weights=weights,offset=offset,mode="score-gram",retain=TRUE,na.action=na.action),moment_options))
   precise<-isTRUE(model_options$precise);ipw<-model_options$ipw
-  fraction<-if(precise)56L else 40L
+  fraction<-if(!is.null(model_options$fraction))as.integer(model_options$fraction) else if(precise)56L else 40L
   base<-prepare(fraction);weight_error<-.vert_ipw_error(base$moments,ipw)
   on.exit(try(.vert_model_call(conns,data,base$model,"close"),silent=TRUE),add=TRUE)
   on.exit(try(.vert_request(conns,call("vertCloseDS",session=base$plan$session)),silent=TRUE),add=TRUE)
@@ -14,7 +17,8 @@
   if(intercept)xy<-c("(Intercept)"=unname(m$mass*m$center[response]),xy)
   scale<-setNames(vapply(design,function(name)if(name=="(Intercept)")m$mass else
     m$scatter[name,name]+m$mass*m$center[name]^2,numeric(1)),design)
-  traffic<-attr(m,"traffic");tolerance<-if(precise)1e-14 else 1e-12;evaluations<-0L;row_bound<-NULL
+  traffic<-attr(m,"traffic");evaluations<-0L;row_bound<-NULL
+  tolerance<-if(!is.null(model_options$tolerance))model_options$tolerance else if(precise)1e-14 else 1e-12
   # A starting proposal only: standard errors usually scale as n^(-1/2),
   # while the matrix error bound grows with dimension. The certificate below
   # independently decides whether this proposal is sufficient.
@@ -82,6 +86,7 @@
   if(length(offsets))constants()
   start<-setNames(rep(0,length(design)),design)
   if(intercept)start[1]<-qlogis(m$center[response])
+  if(!is.null(model_options$start)&&identical(names(model_options$start),design))start[]<-model_options$start
   if(any(!is.finite(start)))stop("A constant binomial outcome has no finite intercept estimate",call.=FALSE)
   epsilon<-if(is.null(control$epsilon))1e-10 else control$epsilon
   maxit<-if(is.null(control$maxit))100L else control$maxit
@@ -204,7 +209,7 @@
     score.error=certificate$coef,se.error=certificate$se,deviance.error=deviance_error,
     error.scope="Analytic link approximation, protected quantization and optimizer residual; local moment arithmetic is not fully certified",
     stage=attr(m,"stage"))
-  if(precise)fit$revisions<-lapply(base$prepared,`[[`,"revision")
+  if(precise){fit$revisions<-lapply(base$prepared,`[[`,"revision");fit$fraction<-fraction;fit$tolerance<-tolerance}
   if(precise)fit$response.share<-.vert_response_share(m,response)
   if(!is.null(ipw)) {
     fit$revisions<-lapply(base$prepared,`[[`,"revision");fit$weight.error<-weight_error

@@ -36,6 +36,18 @@
     sqrt(trace)/(1-error)
 }
 
+# Poisson residuals are unbounded: the first-order shift uses the weighted
+# residual sum of squares, the coefficient-free rest the L1 residual mass.
+.vert_ipw_poisson_shift <- function(moments,ipw,row_bound,rss,residual_mass,error) {
+  square<-attr(moments,"ipw.square");radius<-attr(moments,"ipw.design.radius");local<-attr(moments,"ipw.error")
+  if(is.null(square)||is.null(local))return(NULL)
+  rho<-local+16*.Machine$double.eps
+  if(!is.null(ipw$share))rho<-rho+ipw$share_error/(min(ipw$share,1-ipw$share)-ipw$share_error)
+  tau<-radius*ipw$radius+rho
+  unname((1+1e-6)*(ipw$radius*sqrt(square[["value"]]+square[["error"]])*row_bound*sqrt(rss)+
+    (tau^2*exp(tau)/2+rho)*residual_mass)/(1-error))
+}
+
 .vert_ipw_precision <- function(factor)
   stop(structure(class=c("dsvert_ipw_precision","error","condition"),
     list(message="The propensity certificate limits the outcome error bound",call=NULL,factor=factor)))
@@ -180,12 +192,13 @@ ds.vert.ipw <- function(outcome,treatment,data=NULL,family=stats::gaussian(),est
   outcome<-stats::as.formula(outcome);treatment<-stats::as.formula(treatment)
   if(attr(stats::terms(treatment),"response")!=1L)stop("The treatment formula needs the treatment as response",call.=FALSE)
   # Weighted likelihood outcomes propagate the propensity radius through their
-  # curvature as well, so they start from a tighter propensity certificate.
-  goal<-if(!is.null(control$propensity_goal))control$propensity_goal else if(kind=="gaussian identity")1e-11 else 1e-13
+  # curvature as well, so they start from a tighter propensity certificate. A
+  # 1e-16 link tolerance reaches the local predictor floor in one precise round.
+  goal<-if(!is.null(control$propensity_goal))control$propensity_goal else if(kind=="gaussian identity")1e-11 else 3e-13
+  options<-list(precise=TRUE,auxiliary=outcome,tolerance=if(kind=="gaussian identity")1e-14 else 1e-16)
   for(attempt in 1:3) {
     message("Fitting the propensity model.")
-    ps<-.vert_binomial(treatment,data,NULL,subset,NULL,list(certificate_goal=goal),conns,na.action,
-      model_options=list(precise=TRUE,auxiliary=outcome))
+    ps<-.vert_binomial(treatment,data,NULL,subset,NULL,list(certificate_goal=goal),conns,na.action,model_options=options)
     ipw<-list(formula=treatment,coefficients=ps$coefficients,estimand=estimand,radius=ps$score.error)
     if(stabilize) {
       s<-ps$response.share
@@ -201,6 +214,8 @@ ds.vert.ipw <- function(outcome,treatment,data=NULL,family=stats::gaussian(),est
     if(!inherits(fit,"dsvert_ipw_precision"))break
     if(attempt==3L)stop("The propensity certificate could not support the outcome error bound",call.=FALSE)
     goal<-min(goal/10,ps$score.error*fit$factor)
+    # Warm restart at the reached precision from the fitted coefficients.
+    options$fraction<-ps$fraction;options$tolerance<-ps$tolerance/16;options$start<-ps$coefficients
     message("Refitting the propensity model with a tighter certificate for the outcome weights.")
   }
   if(!identical(fit$revisions,ps$revisions))stop("Model data changed between the propensity and outcome fits; restart the analysis",call.=FALSE)

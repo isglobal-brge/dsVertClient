@@ -70,3 +70,18 @@ test_that("the sharper weighted score shift covers a propensity coefficient erro
   expect_lte(shift,bound)
   expect_lt(bound,e*sqrt(sum(used)*sum(used*rowSums(x^2))))
 })
+
+test_that("the Poisson weighted score shift covers a propensity coefficient error", {
+  set.seed(54);n<-400L;z<-cbind(1,matrix(rnorm(2*n),n));t<-rbinom(n,1,plogis(drop(z%*%c(-.2,.6,-.5))))
+  y<-rpois(n,exp(.2+.4*t+.3*z[,2]));x<-cbind(1,t,z[,2])
+  alpha<-c(-.2,.6,-.5);delta<-c(-2e-9,3e-9,4e-9);radius<-sqrt(sum(delta^2))
+  weights<-function(a){e<-plogis(drop(z%*%a));ifelse(t==1,1,e/(1-e))}
+  exact<-weights(alpha);used<-weights(alpha+delta);beta<-c(.15,.35,.25);mu<-exp(drop(x%*%beta))
+  shift<-sqrt(sum(colSums((exact-used)*(y-mu)*x)^2))
+  m<-ipw_moments(cbind(y=y,t=t,z1=z[,2]),used);row<-max(sqrt(rowSums(x^2)))
+  attr(m,"ipw.square")<-c(value=sum(used*rowSums(z^2)),error=0);attr(m,"ipw.design.radius")<-max(sqrt(rowSums(z^2)))
+  attr(m,"ipw.error")<-0;e<-.vert_ipw_error(m,list(radius=radius))
+  mass<-row*(sum(used*y)+sum(used*mu))
+  bound<-.vert_ipw_poisson_shift(m,list(radius=radius),row,sum(used*(y-mu)^2),mass,e)
+  expect_lte(shift,bound);expect_lt(bound,e/(1-e)*mass)
+})
