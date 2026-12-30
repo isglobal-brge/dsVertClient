@@ -39,6 +39,9 @@ for path in sorted(root.glob("bench-*/resources.json")):
     for field in ("cpu_scope", "machine", "kernel", "available_cpus", "contention"):
         record[field] = resource.get(field)
     record["version"] = record["binary_sha256"]
+    checkpoint = path.parent / "fixture" / "progress.json"
+    if checkpoint.exists():
+        record["last_checkpoint"] = json.loads(checkpoint.read_text())
     if result:
         phases = result["phases"]
         request = sum(p["request_bytes"] for p in phases.values())

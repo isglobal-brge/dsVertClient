@@ -67,9 +67,11 @@ lines <- c(lines,"","Common input setup and the final echo/MAC/release remain se
   "DSI bytes, owner CPU and idle-to-ready intervals where instrumented. Component CPU",
   "does not include every R encoding operation, so no complete flattened CPU price is",
   "inferred. Inclusive arithmetic-bit/reciprocal work is never billed again as triples.","",
-  "Failures/censors are retained separately:","","| Trial | Status | Wall s | Peak MB |","| --- | --- | --- | --- |")
-for(r in prices$engine_records)if(r$status!="completed")lines <- c(lines,sprintf("| %s | %s | %.2f | %.1f |",
-  r$id,r$status,r$process_tree_wall_seconds,r$process_tree_peak_rss_bytes/1e6))
+  "Failures/censors are retained separately. Checkpoint bytes are partial observations,",
+  "not final totals or completed unit prices:","","| Trial | Status | Wall s | Peak MB | Last checkpoint DSI MB |","| --- | --- | --- | --- | --- |")
+for(r in prices$engine_records)if(r$status!="completed")lines <- c(lines,sprintf("| %s | %s | %.2f | %.1f | %s |",
+  r$id,r$status,r$process_tree_wall_seconds,r$process_tree_peak_rss_bytes/1e6,
+  if(is.null(r$last_checkpoint))"unavailable" else sprintf("%.3f",(r$last_checkpoint$request_bytes+r$last_checkpoint$reply_bytes)/1e6)))
 lines <- c(lines,"","The first 1,024-item MASCOT batch exceeded the memory watchdog. Later binaries",
   "tile generation before filling a one-use queue; the working reservation is not a",
   "whole-runtime memory proof. The first three-owner cold reciprocal saved a validated",

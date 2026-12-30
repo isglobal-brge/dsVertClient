@@ -132,6 +132,18 @@ local({
   }),silent=TRUE)
   stopifnot(inherits(forbidden,"try-error"))
   start <- proc.time(); rounds <- 0L; messages <- 0L
+  checkpoint <- function() {
+    # Only public counters survive a watchdog stop; no envelope or share is
+    # written here. A checkpoint is a partial observation, never a unit price.
+    fields <- c("request_bytes","reply_bytes","client_core_seconds")
+    totals <- setNames(lapply(fields,function(f)sum(vapply(records,`[[`,numeric(1),f))),fields)
+    value <- c(list(status="partial",rounds=rounds,messages=messages,
+      wall_seconds=unname((proc.time()-start)[3])),totals)
+    temporary <- file.path(root,"progress.tmp")
+    jsonlite::write_json(value,temporary,auto_unbox=TRUE,pretty=TRUE)
+    if(!file.rename(temporary,file.path(root,"progress.json")))stop("Cannot save public benchmark progress")
+  }
+  on.exit(checkpoint(),add=TRUE)
   next_progress <- start[3]+60
   replies <- setNames(rep(list(NULL),owners),sites)
   repeat {
@@ -156,6 +168,7 @@ local({
     }
     if(proc.time()[3]-start[3]>850)stop("P5_CENSORED_TIME: synthetic benchmark exceeded its time budget")
     if(proc.time()[3]>=next_progress) {
+      checkpoint()
       bytes <- sum(vapply(records,function(x)x$request_bytes+x$reply_bytes,numeric(1)))
       cat(sprintf("P5_PROGRESS elapsed=%.1f rounds=%d DSI_MB=%.3f\n",proc.time()[3]-start[3],rounds,bytes/1e6))
       next_progress <- proc.time()[3]+60
