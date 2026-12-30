@@ -94,9 +94,11 @@ half the container allowance; the per-owner runtime worker cap is unchanged.
 | compare | MASCOT | 2 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 55.72889 | 121.20599 | 75.428 | 345 | 465.3 | 4c9c191eba / original |
 | compare | MASCOT | 2 | 1 | 1 | 256 | 0 | 256 / arithmetic | 1 | 143.72484 | 136.08691 | 538.749 | 3005 | 488.0 | ce99acce1a / original |
 | compare | MASCOT | 2 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 49.41261 | 121.14826 | 50.854 | 345 | 481.0 | 4c9c191eba / payload-last |
+| compare | MASCOT | 2 | 1 | 1 | 256 | 0 | 128 / arithmetic | 3 | 27.44201 | 38.42801 | 29.040 | 310 | 291.5 | 724f0f54f8 / single-literal |
 | compare | MASCOT | 2 | 1 | 1 | 256 | 0 | 128 / arithmetic | 1 | 17.26420 | 38.40212 | 16.962 | 310 | 290.8 | b3ad9dfe5b / single-literal |
 | compare | MASCOT | 3 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 91.60898 | 362.81202 | 93.267 | 444 | 713.8 | 4c9c191eba / original |
 | compare | MASCOT | 3 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 110.14122 | 362.85621 | 114.912 | 444 | 709.6 | 4c9c191eba / payload-last |
+| compare | MASCOT | 3 | 1 | 1 | 256 | 0 | 128 / arithmetic | 3 | 49.84538 | 114.94473 | 52.684 | 398 | 428.5 | 724f0f54f8 / single-literal |
 | compare | MASCOT | 3 | 1 | 1 | 256 | 0 | 128 / arithmetic | 1 | 33.08517 | 114.89401 | 33.774 | 398 | 422.9 | b3ad9dfe5b / single-literal |
 | compare | dealer | 2 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 1.89835 | 0.12035 | 0.611 | 14 | 158.1 | b995d35efd / original |
 | compare | dealer | 3 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 2.02632 | 0.32369 | 0.760 | 14 | 171.5 | b995d35efd / original |
@@ -143,9 +145,11 @@ half the container allowance; the per-owner runtime worker cap is unchanged.
 | truncpr | MASCOT | 2 | 1 | 1 | 256 | 0 | 256 / arithmetic | 1 | 25.81721 | 96.35651 | 25.127 | 94 | 526.9 | b995d35efd / original |
 | truncpr | MASCOT | 2 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 25.22225 | 96.61284 | 24.766 | 129 | 458.6 | ce99acce1a / original |
 | truncpr | MASCOT | 2 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 30.28151 | 96.72585 | 31.337 | 129 | 491.4 | 4c9c191eba / payload-last |
+| truncpr | MASCOT | 2 | 1 | 1 | 256 | 0 | 152 / arithmetic | 3 | 21.37195 | 39.54082 | 30.174 | 94 | 368.2 | 724f0f54f8 / single-literal |
 | truncpr | MASCOT | 2 | 1 | 1 | 256 | 0 | 152 / arithmetic | 1 | 11.33990 | 39.53253 | 10.791 | 94 | 364.7 | b3ad9dfe5b / single-literal |
 | truncpr | MASCOT | 3 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 75.88564 | 289.59875 | 131.850 | 162 | 691.7 | ce99acce1a / original |
 | truncpr | MASCOT | 3 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 89.57777 | 289.79544 | 95.021 | 162 | 686.9 | 4c9c191eba / payload-last |
+| truncpr | MASCOT | 3 | 1 | 1 | 256 | 0 | 152 / arithmetic | 3 | 49.21089 | 118.43182 | 57.786 | 116 | 581.3 | 724f0f54f8 / single-literal |
 | truncpr | MASCOT | 3 | 1 | 1 | 256 | 0 | 152 / arithmetic | 1 | 30.35891 | 118.31509 | 30.549 | 116 | 574.3 | b3ad9dfe5b / single-literal |
 | truncpr | dealer | 2 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 1.74687 | 0.03246 | 0.464 | 8 | 155.1 | b995d35efd / original |
 | truncpr | dealer | 3 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 1.83410 | 0.07550 | 0.561 | 8 | 163.9 | b995d35efd / original |
@@ -229,6 +233,9 @@ not final totals or completed unit prices:
 | --- | --- | --- | --- | --- |
 | bench-c-product-literal-2-64-1 | harness-failure | 14.60 | 390.0 | 39.130 |
 | bench-c-truncpr-edabits-2-1-1 | censored-time | 854.79 | 537.4 | 2951.702 |
+| bench-c2-compare-edabits-2-1-1 | censored-time | 852.86 | 484.9 | 1765.445 |
+| bench-c2-compare-edabits-3-1-1 | censored-time | 853.59 | 663.8 | 1965.124 |
+| bench-c2-truncpr-edabits-3-1-1 | censored-time | 852.75 | 667.3 | 1772.249 |
 | bench-mascot-2-1024-1 | censored-memory | 43.65 | 2009.4 | unavailable |
 | bench-mascot-2-64-1 | harness-failure | 32.37 | 241.9 | unavailable |
 | bench-truncpr-dealer-2-1 | failed | 3.60 | 154.7 | unavailable |
@@ -288,7 +295,7 @@ framing, field correlations, federation envelopes and DSI requests/replies.
 | --- | --- |
 | Batch 1/64/1,024/16,384 | Full native grid; DSI completed/censored points above, without extrapolating censored trials |
 | Range-sized field | Complete public intermediate and mask bounds select the prime; measured product fixtures use 128 bits, truncation 152, comparison 128. No complete fit is assumed to fit 128 bits |
-| Tinier / edaBits | XOR shares and GF(2^128) MACs; literal minimum batch 1,024. Full two-owner native generation passes; cold DSI completion/censor is retained separately. Arithmetic bits remain a separate baseline |
+| Tinier / edaBits | XOR shares and GF(2^128) MACs; literal minimum batch 1,024 at each required width. Full two-owner native generation passes. Cold two/three-owner integer measurements retain censors separately; no amortized price is inferred. Arithmetic bits remain the measured default |
 | Working memory | Per-owner generation allowances remain separate from sampled whole-process RSS. The larger-budget experiment retains the same decimal 2 GB watchdog |
 | Numerical product levels | Independent carry-tree/reciprocal products share a preprocessing batch, with sacrifice unchanged. The two-owner comparison baseline used 3,005 rounds; batched fixtures use 345. Binary hashes keep their prices separate |
 | Opaque payload last | Relay profiles distinguish the merged strict-parser improvement from the original argument order; counts and checks are unchanged |
@@ -308,9 +315,12 @@ framing, field correlations, federation envelopes and DSI requests/replies.
 Tinier, checked daBits and Escudero edaBits are implemented in the synthetic engine;
 complete cold/amortized unit prices remain unfinished. Production entry is explicitly unpublished. Field-to-integer-chain exit
 and group release contracts remain pending. Secret exp/log graphs now carry complete
-scalar operation bounds with adaptive precision and reciprocal schedules. Whole-fit
-certificates remain incomplete. Scalar bounds and a linear
-conditioning certificate do not close those gaps. M stays inside the engine.
+scalar operation bounds with adaptive precision, reciprocal schedules and public
+coefficient refinement. Input uncertainty and owner quantization are propagated.
+Conditional nonlinear root, inverse, SE and objective bounds complement the linear
+certificate. Complete family Jacobian/curvature enclosures and the remaining fit
+contributions are still absent. These scalar and conditional bounds do not certify
+an actual protected fit. M stays inside the engine.
 
 The installed cost helper prints after admission and before model uploads, including
 cached fits. options(dsvert.cost.only=TRUE) stops there. Full cold/reused estimates,
