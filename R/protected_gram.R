@@ -228,7 +228,8 @@
   # Draft-3 step 17 is the conservative default until multi-owner private
   # admission has a specified lane for every key holder.
   if(length(conns)>2L) {
-    chainable<-mode=="gram"||(mode%in%c("score-base","score-gram")&&family=="poisson")||(mode%in%c("totals","score-base")&&family=="gaussian")
+    chainable<-mode=="gram"||(mode%in%c("score-base","score-gram")&&family=="poisson")||(mode%in%c("totals","score-base")&&family=="gaussian")||
+      (length(conns)==3L&&mode=="score-gram"&&family=="binomial")
     if(!chainable)stop("This iterative model needs the multi-owner separable-link producer",call.=FALSE)
     joint<-FALSE
   }
@@ -477,6 +478,8 @@
   row_information<-base$plan$family%in%c("binomial","negative.binomial","ordinal","survival")&&is.null(base$plan$ipw)&&length(conns)==2L&&identical(kind,"information")&&base$plan$n>=8192L&&
     length(coefficients)*(length(coefficients)+1)/2>=128L
   if(row_information&&!is.null(approximation))return(.vert_row_score_pass(base,coefficients,kind,data,conns,fraction,approximation))
+  if(length(conns)==3L&&!identical(base$plan$family,"poisson")&&!identical(kind,"constants"))
+    return(.vert_row3_score_pass(base,coefficients,kind,data,conns,fraction,approximation))
   if(length(conns)>2L)return(.vert_chain_score_pass(base,coefficients,kind,data,conns,fraction))
   model<-paste0("pass-",paste(format(openssl::rand_bytes(16)),collapse=""))
   on.exit(try(.vert_model_call(conns,data,model,"close"),silent=TRUE),add=TRUE)

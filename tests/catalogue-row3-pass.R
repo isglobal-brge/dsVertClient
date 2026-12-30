@@ -1,0 +1,25 @@
+# One three-owner protected-row score pass at glm coefficients against exact values: Rscript tests/catalogue-row3-pass.R 200 OUTPUT_DIRECTORY 1e-6
+args<-commandArgs(TRUE);n<-as.integer(args[1]);root<-args[2];budget<-as.numeric(args[3]);kind<-if(length(args)>3L)args[4] else 'score'
+dir.create(root,recursive=TRUE,showWarnings=FALSE);root<-normalizePath(root,mustWork=TRUE)
+source('tests/step1-fixture.R')
+set.seed(20261300+n)
+p<-5L;x<-matrix(rnorm(n*p),n,p)%*%chol(.5^abs(outer(seq_len(p),seq_len(p),'-')))
+colnames(x)<-paste0('x',seq_len(p));d<-data.frame(id=seq_len(n),x)
+eta<-.2+drop(x%*%c(.5,-.4,.3,0,.2));d$bin<-rbinom(n,1,plogis(eta-.2))
+owners<-list(A=c('id','bin','x1','x4'),B=c('id','x2','x5'),C=c('id','x3'))
+f<-step1_fixture(lapply(owners,function(v)d[sample.int(n),v]),root)
+invisible(ds.vert.align('D',id='id',datasources=f$conns))
+form<-bin~x1+x2+x3+x4+x5;ref<-glm(form,binomial,d);beta<-coef(ref)
+ns<-asNamespace('dsVertClient')
+base<-ns$.vert_protected_moments(form,'D',f$conns,NULL,fraction=40L,family='binomial',mode='score-gram',retain=TRUE,na.action='na.omit')
+bands<-ns$.vert_model_call(f$conns,'D',base$model,'bands',list(coefficients=as.list(unname(beta))))
+radius<-vapply(bands,`[[`,numeric(1),'radius');print(radius)
+series<-ns$.vert_model_call(f$conns[1],'D',base$model,'series',list(coefficients=as.list(unname(beta)),kind=kind,radius=as.list(radius),tolerance=budget))[[1]]$series
+approx<-list(radius=as.list(radius),tolerance=budget,series=series)
+t0<-proc.time()[3]
+z<-ns$.vert_row3_score_pass(base,unname(beta),kind,'D',f$conns,44L,approx)
+X<-model.matrix(ref);e<-drop(X%*%beta);mu<-plogis(e)
+exact<-if(kind=='information'){h<-crossprod(X*sqrt(mu*(1-mu)));h[lower.tri(h,TRUE)][order(row(h)[lower.tri(h,TRUE)])]} else c(sum(log1p(exp(e))),drop(crossprod(X,mu)))
+print(rbind(value=z$value,exact=exact,diff=z$value-exact,bound=z$error))
+print(z$function_error);cat('seconds',proc.time()[3]-t0,'\n');pr<-z$profiles[[length(z$profiles)]];cat('lanes',length(pr$t),'n',pr$n,'qbits',sapply(pr$q,function(q)nchar(q)),'fraction',pr$fraction,'\n')
+f$cleanup()

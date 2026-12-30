@@ -6,7 +6,9 @@
   prepare<-function(fraction)do.call(.vert_protected_moments,c(list(formula=formula,data=data,datasources=conns,
     subset=subset,fraction=fraction,family="binomial",weights=weights,offset=offset,mode="score-gram",retain=TRUE,na.action=na.action),moment_options))
   precise<-isTRUE(model_options$precise);ipw<-model_options$ipw
-  fraction<-if(!is.null(model_options$fraction))as.integer(model_options$fraction) else if(precise)56L else 40L
+  # Three owners multiply four quantized factors over many slots: start at the
+  # accumulation precision their first inference certificate needs.
+  fraction<-if(!is.null(model_options$fraction))as.integer(model_options$fraction) else if(precise)56L else if(length(conns)==3L)44L else 40L
   base<-prepare(fraction);weight_error<-.vert_ipw_error(base$moments,ipw)
   on.exit(try(.vert_model_call(conns,data,base$model,"close"),silent=TRUE),add=TRUE)
   on.exit(try(.vert_request(conns,call("vertCloseDS",session=base$plan$session)),silent=TRUE),add=TRUE)
@@ -18,7 +20,9 @@
   scale<-setNames(vapply(design,function(name)if(name=="(Intercept)")m$mass else
     m$scatter[name,name]+m$mass*m$center[name]^2,numeric(1)),design)
   traffic<-attr(m,"traffic");evaluations<-0L;row_bound<-NULL
-  tolerance<-if(!is.null(model_options$tolerance))model_options$tolerance else if(precise)1e-14 else 1e-12
+  # Three owners: certified series on wider rectangles cost much more; the
+  # coefficient certificate tightens this starting tolerance when it must.
+  tolerance<-if(!is.null(model_options$tolerance))model_options$tolerance else if(precise)1e-14 else if(length(conns)==3L)1e-11 else 1e-12
   # A starting proposal only: standard errors usually scale as n^(-1/2),
   # while the matrix error bound grows with dimension. The certificate below
   # independently decides whether this proposal is sufficient.
@@ -63,6 +67,8 @@
       gradient<-z$value[-1]-xy
       size<-max(abs(gradient)/pmax(scale,1))
       score_budget<<-max(tolerance,min(score_budget,10^(floor(log10(max(size,.Machine$double.xmin)))-2)))
+      # Three owners: each budget costs new certified series at every owner, so use two.
+      if(length(conns)==3L&&score_budget<1e-6)score_budget<<-tolerance
       # Never terminate on a coarse-gradient root. Tighten this same point
       # before BFGS can declare convergence; final certificates remain intact.
       resolved<-sqrt(sum(gradient^2))>2*sqrt(sum(error[-1]^2))
