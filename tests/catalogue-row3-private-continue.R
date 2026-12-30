@@ -10,7 +10,7 @@ code<-sub("invisible(ds.vert.align('D',id='id',datasources=f$conns))",
   "ticket<-file.path(cache_root,'alignment.rds');aligned<-if(file.exists(ticket))ds.vert.align(readRDS(ticket),datasources=f$conns) else ds.vert.align('D',id='id',datasources=f$conns);saveRDS(aligned,ticket)",code,fixed=TRUE)
 first<-grep("original<-getFromNamespace",code,fixed=TRUE);last<-grep("},.package='dsVertClient',.env=globalenv())",code,fixed=TRUE)
 stopifnot(length(first)==1L,length(last)==1L)
-code<-c(code[seq_len(first-1L)],"source('tests/row3-cache.R')",code[seq.int(last+1L,length(code))])
+code<-c(code[seq_len(first-1L)],readLines('tests/row3-cache.R'),code[seq.int(last+1L,length(code))])
 completed<-FALSE
 tryCatch({eval(parse(text=code),envir=globalenv());completed<-TRUE},benchmark_checkpoint=function(e)message(conditionMessage(e)),
   finally={if(exists('f',envir=globalenv())) {

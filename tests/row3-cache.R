@@ -2,7 +2,7 @@
 # owners, f, root and start. Save only completed, verified public results.
 ns<-asNamespace('dsVertClient');dataset<-digest::digest(list(d,owners),algo='sha256')
 files<-c(system.file('R/dsVert.rdb',package='dsVert'),system.file('R/dsVertClient.rdb',package='dsVertClient'),dsVert:::.findMpcBinary())
-implementation<-digest::digest(list(vapply(files,function(path)digest::digest(file=path,algo='sha256'),character(1)),readLines('tests/catalogue-row3-private.R'),readLines('tests/row3-cache.R')))
+implementation<-digest::digest(vapply(files,function(path)digest::digest(file=path,algo='sha256'),character(1)))
 binding<-list(dataset=dataset,implementation=implementation)
 limit<-as.numeric(Sys.getenv('DSVERT_SEGMENT_SECONDS','400'));stopifnot(is.finite(limit),limit>0,limit<=600)
 new_passes<-0L;pass_number<-0L;moment_number<-0L;records<-list();models<-list()
@@ -11,7 +11,7 @@ original_call<-ns$.vert_model_call
 original_moments<-ns$.vert_protected_moments
 original_pass<-ns$.vert_score_pass
 original_piece<-ns$.vert_row3_information_piece
-checkpoint<-function()if(proc.time()[3]-start>limit)
+segment_check<-function()if(proc.time()[3]-start>limit)
   stop(structure(list(message='Completed bounded benchmark segment',call=NULL),class=c('benchmark_checkpoint','error','condition')))
 replay<-function(signature,path,compute) {
   signature<-c(binding,signature)
@@ -46,7 +46,7 @@ testthat::local_mocked_bindings(.vert_model_call=function(conns,data,model,actio
     family=base$plan$family,moments=base$moments[c('n','mass','center','scatter')],columns=base$columns)
   path<-file.path(cache_root,sprintf('pass-%03d.rds',pass_number));cached<-file.exists(path)
   value<-replay(sig,path,function() {
-    checkpoint();message('Executing protected pass ',pass_number,' (',kind,').')
+    segment_check();message('Executing protected pass ',pass_number,' (',kind,').')
     value<-original_pass(base,coefficients,kind,data,conns,fraction,approximation);new_passes<<-new_passes+1L
     list(pass=value,seconds=proc.time()[3]-t0,bytes=f$metrics$bytes-bytes,calls=f$metrics$calls-calls)
   })
@@ -56,5 +56,7 @@ testthat::local_mocked_bindings(.vert_model_call=function(conns,data,model,actio
   sig<-list(pass=pass_number,coefficients=coefficients,fraction=fraction,approximation=approximation,outputs=outputs,
     moments=base$moments[c('n','mass','center','scatter')],columns=base$columns)
   path<-file.path(cache_root,paste0('piece-',digest::digest(c(binding,sig)),'.rds'))
-  replay(sig,path,function(){checkpoint();original_piece(base,coefficients,data,conns,fraction,approximation,outputs)})
+  replay(sig,path,function(){segment_check();original_piece(base,coefficients,data,conns,fraction,approximation,outputs)})
 },.package='dsVertClient',.env=globalenv())
+
+stopifnot(identical(environment(ns$.vert_score_pass),globalenv()),grepl("Checkpoint request or build changed",paste(deparse(body(replay)),collapse=" "),fixed=TRUE))

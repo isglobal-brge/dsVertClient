@@ -67,6 +67,7 @@ if(family!='lasso') {
   bounds<-c(bounds,coef=fit$score.error,se=fit$se.error,deviance=fit$deviance.error/max(1,abs(ref$deviance)))
   if(!family%in%c('survival','cloglog'))errors<-c(errors,rows=abs(fit$nobs-nrow(cc)))
 }
+bounds<-setNames(as.numeric(bounds),vapply(strsplit(names(bounds),'.',fixed=TRUE),`[[`,character(1),1L))
 result<-data.frame(family=family,n=n,admitted=nrow(cc),p=2,seconds=proc.time()[3]-start,bytes=f$metrics$bytes,calls=f$metrics$calls,
   t(errors),setNames(as.list(bounds),paste0('bound_',names(bounds))))
 print(result);write.csv(result,file.path(root,'result.csv'),row.names=FALSE)
