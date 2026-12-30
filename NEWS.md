@@ -4,6 +4,12 @@
 - `ds.vert.ipw(stacked = TRUE)` adds standard errors that account for the propensity fit: the outcome block of the M-estimation sandwich of the stacked propensity and weighted outcome scores (binary outcome, unstabilized ATE weights), certified within 1e-8 (`stacked.se`, `stacked.se.error`, `vcov(fit, type = "stacked")`). The propensity and outcome fits are certified to 3e-13 and 1e-12 for it.
 - `tests/catalogue-row3-fit.R survival 200 ROOT private`: three-owner survival on a private cohort (missing values and a subset at both covariate owners) against glm on survSplit rows.
 
+# dsVertClient legacy clean-up (development)
+
+- Fixed: asynchronous fan-out (DSOpal) stopped with "could not find function" before any job, since the connector login key lost its lookup with the size probe; `ds.vert.desc` and the other aggregate-only functions use this path.
+- Retired, with their tests, the unexported legacy backends that called server methods the server no longer registers (`ds.vertGLM`, `ds.vertGEE`, `ds.vertGLMM`, `ds.vertLMM`, `ds.vertNB`, `ds.vertOrdinal`, `ds.vertMultinom`, `ds.vertCox`, `ds.vertPCA`, `ds.vertCor`, `ds.vertChisqCross` and their Ring63/Ring127, Beaver and exact-GC helpers), the chunked and typed-blob transports and the custodian numeric contract. Exported functions are unchanged; `ds.vert.cox`, `ds.vert.glmm`, `ds.vert.lasso_iter` and `ds.vert.multinom` still refuse until the new core supports them.
+- Documentation: one page per function, usage that matches the code; MASS is imported only.
+
 # dsVert 2 certificates: cloglog, Gaussian GEE and lmer (development)
 
 - `ds.vert.survglm(link = "cloglog")` certifies the coefficient radius with the observed information, the score's Jacobian for this non-canonical link, instead of Fisher's: rows without the event move by a factor within exp(-L r) on the ball and event rows by the certified slope 0.43. Standard errors keep Fisher's matrix and its drift bound. One more information pass output set; the two-owner comparison at n = 200 took 529 s instead of 479 s.

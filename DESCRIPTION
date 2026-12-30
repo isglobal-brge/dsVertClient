@@ -44,7 +44,6 @@ Suggests:
     opalr,
     survival,
     lme4,
-    MASS,
     nnet,
     glmnet,
     geepack,

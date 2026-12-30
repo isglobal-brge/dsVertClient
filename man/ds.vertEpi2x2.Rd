@@ -2,7 +2,6 @@
 % Please edit documentation in R/ds.vertEpi2x2.R
 \name{ds.vertEpi2x2}
 \alias{ds.vertEpi2x2}
-\alias{ds.vert.epi2x2}
 \title{Epidemiological effect measures from a protected 2-by-2 table}
 \usage{
 ds.vertEpi2x2(

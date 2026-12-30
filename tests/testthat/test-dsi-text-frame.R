@@ -40,28 +40,13 @@ test_that("DSV1 package generations fail closed in both directions and mixed", {
   expect_false(protected_access_started)
 })
 
-test_that("DSI JSON framing declares only the retained relay field", {
-  expect_identical(names(.DSVERT_DSI_TEXT_REMOTE_FORMALS), "psiPaddedRelayExchangeDS")
-  expect_identical(.DSVERT_DSI_TEXT_REMOTE_FORMALS[[1L]], "request_json")
+test_that("DSI JSON framing promotes no remote field", {
+  # The padded matching relay, the last promoted endpoint, is retired.
+  expect_length(.DSVERT_DSI_TEXT_REMOTE_FORMALS, 0L)
   expect_false("exactGCExchangeDS" %in%
                  names(.DSVERT_DSI_TEXT_REMOTE_FORMALS))
   expect_false("psiPaddedFilterDS" %in%
                  names(.DSVERT_DSI_TEXT_REMOTE_FORMALS))
-
-  skip_if_not_installed("dsVert")
-  server <- asNamespace("dsVert")
-  if (!all(vapply(names(.DSVERT_DSI_TEXT_REMOTE_FORMALS), exists,
-                  logical(1L), envir = server, inherits = FALSE))) {
-    skip("requires the paired current dsVert source namespace")
-  }
-  for (method in names(.DSVERT_DSI_TEXT_REMOTE_FORMALS)) {
-    expect_true(exists(method, envir = server, inherits = FALSE),
-                info = method)
-    expect_setequal(
-      intersect(names(formals(get(method, envir = server))),
-                .DSVERT_DSI_TEXT_REMOTE_FORMALS[[method]]),
-      .DSVERT_DSI_TEXT_REMOTE_FORMALS[[method]])
-  }
 })
 
 test_that("rewriter frames only the explicit promoted arguments once", {
@@ -90,30 +75,4 @@ test_that("rewriter frames only the explicit promoted arguments once", {
   assign <- call("psiPaddedFilterDS", data = as.name("data"))
   expect_identical(.dsvert_dsi_text_frame_expressions(exact), exact)
   expect_identical(.dsvert_dsi_text_frame_expressions(assign), assign)
-})
-
-test_that("aggregate boundaries frame before validation and send", {
-  raw <- call(
-    "psiPaddedRelayExchangeDS",
-    request_json = "{\"routes\":[{\"peer\":\"p1\"}]}",
-    session_id = "session")
-  seen <- list()
-  aggregate <- function(conns, expr, ...) {
-    seen[[length(seen) + 1L]] <<- expr
-    stats::setNames(list(TRUE), names(conns))
-  }
-  result <- .dsvert_aggregate_strict(
-    list(site = list()), raw, result_contract = "logical_true",
-    .aggregate = aggregate)
-  expect_identical(result, list(site = TRUE))
-  expect_true(.dsvert_dsi_text_is_framed(seen[[1L]]$request_json))
-  expect_identical(
-    .dsvert_dsi_text_decode(seen[[1L]]$request_json), raw$request_json)
-
-  expect_error(
-    .dsvert_transport_aggregate(
-      aggregate, list(site = list()), raw, async = FALSE),
-    "Unframed promoted DSI call")
-
-
 })

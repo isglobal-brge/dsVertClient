@@ -32,9 +32,12 @@ be given as \code{x} instead.}
 \item{subset, na.action}{Row selection and missing-value action.}
 \item{correct, alternative, conf.int, conf.level, simulate.p.value, B, exact}{As in
 the R functions.}
-\item{exposed, event, level, zero_correction}{As for the released-table 2 by 2 measures.}
-\item{event, stratum, standard, method}{Binary event and stratum variables, the
-standard population (direct) or standard rates (indirect) named by stratum.}
+\item{exposed, level, zero_correction}{As for the released-table 2 by 2 measures.}
+\item{event}{For \code{ds.vert.epi2x2}, the outcome level counted as the event, as
+for the released-table 2 by 2 measures; for \code{ds.vert.standardize}, the
+binary event variable.}
+\item{stratum, standard, method}{The stratum variable, and the standard population
+(direct) or standard rates (indirect) named by stratum.}
 \item{datasources}{DataSHIELD connections (two owners).}
 \item{...}{Passed to the released-table calculation.}
 }
