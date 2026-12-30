@@ -158,6 +158,45 @@
 .vert_row3_group_totals <- function(groups)
   unlist(lapply(groups,function(g)paste(g$combo,g$owner,unlist(g$outputs),sep="/")),use.names=FALSE)
 
+# Keep only a small number of complete-cohort information accumulators live.
+# Group by the middle owner's pre-column so each batch shares forwarded rows.
+.vert_row3_information_groups <- function(base,sites,width=32L) {
+  cols<-base$columns[-1L]
+  if(attr(base$recipe$terms,"intercept"))cols<-c(list(list(site=sites[1L],factors=list())),cols)
+  owner<-vapply(cols,`[[`,character(1),"site")
+  real<-vapply(cols,function(col)length(col$factors)>0L,logical(1))
+  family<-unlist(lapply(seq_along(cols),function(i)vapply(seq_len(i),function(j) {
+    at<-c(i,j);at<-at[real[at]]
+    if(any(owner[at]==sites[3L])&&any(owner[at]==sites[2L]))at[owner[at]==sites[2L]][1L] else 0L
+  },integer(1))),use.names=FALSE)
+  unlist(lapply(split(seq_along(family),family),function(ids)
+    split(ids,(seq_along(ids)-1L)%/%width)),recursive=FALSE,use.names=FALSE)
+}
+
+.vert_row3_information_piece <- function(base,coefficients,data,conns,fraction,approximation,outputs) {
+  approximation$outputs<-as.list(outputs)
+  .vert_row3_score_pass(base,coefficients,"information",data,conns,fraction,approximation)
+}
+
+.vert_row3_information <- function(base,coefficients,data,conns,fraction,approximation) {
+  groups<-.vert_row3_information_groups(base,names(conns));count<-length(coefficients)*(length(coefficients)+1L)/2L
+  if(!identical(sort(unlist(groups,use.names=FALSE)),seq_len(count)))stop("Incomplete information plan",call.=FALSE)
+  values<-errors<-rep(NA_real_,count);profiles<-list();metrics<-list(keys=0,inputs=0,replies=0,relay_legs=0)
+  preparation<-0;fe<-fr<-NULL
+  for(k in seq_along(groups)) {
+    message("Information batch ",k," of ",length(groups),".")
+    ids<-groups[[k]]
+    z<-.vert_row3_information_piece(base,coefficients,data,conns,fraction,approximation,ids)
+    if(length(z$value)!=length(ids)||length(z$error)!=length(ids))stop("Incomplete information batch",call.=FALSE)
+    values[ids]<-z$value;errors[ids]<-z$error;profiles<-c(profiles,z$profiles)
+    metrics<-Map(`+`,metrics,z$traffic);preparation<-preparation+z$preparation_seconds
+    fe<-if(is.null(fe))z$function_error else pmax(fe,z$function_error)
+    fr<-if(is.null(fr))z$function_rounding else pmax(fr,z$function_rounding)
+  }
+  list(value=values,error=errors,function_error=fe,function_rounding=fr,profiles=profiles,
+    traffic=metrics,preparation_seconds=preparation)
+}
+
 .vert_row3_function_error <- function(prepared,sites,funs) {
   A<-sites[1];B<-sites[2];C<-sites[3]
   # Per-row error of the evaluated separable functions: certified approximation
