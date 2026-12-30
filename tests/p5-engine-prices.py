@@ -207,8 +207,16 @@ for missing in prices["unavailable_prices"]:
     elif missing["primitive"] != "production_entry":
         missing["reason"] = "no separately calibrated flattened price; inclusive available profiles are in engine_records"
 native_binary = []
+previous_binary = {r["id"]: r for r in prices.get("native_binary_records", [])}
 for path in sorted(root.glob("native-c-binary-*/resources.json")):
     resource = json.loads(path.read_text())
+    if not Path(resource["command"][0]).exists():
+        # Scratch binaries may be removed after their observations are committed.
+        # Retain the recorded identity instead of rebuilding and relabelling it.
+        if path.parent.name not in previous_binary:
+            raise ValueError("missing native binary and no preserved record")
+        native_binary.append(previous_binary[path.parent.name])
+        continue
     log = (path.parent / "run.log").read_text()
     observations = [json.loads(line[len("P5_BINARY "):]) for line in log.splitlines() if line.startswith("P5_BINARY ")]
     for observation in observations:

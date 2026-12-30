@@ -84,6 +84,8 @@ half the container allowance; the per-owner runtime worker cap is unchanged.
 | cold | MASCOT | 2 | 1 | 1 | 256 | 0 | 256 / arithmetic | 1 | 231.47853 | 1105.12933 | 246.699 | 907 | 870.7 | feddbfc43e / original |
 | cold | MASCOT | 2 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 362.93409 | 1065.68625 | 406.470 | 1222 | 526.4 | 4c9c191eba / payload-last |
 | cold | MASCOT | 2 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 245.15297 | 1065.22024 | 262.465 | 1222 | 546.1 | 4c9c191eba / single-literal |
+| cold | MASCOT | 2 | 1 | 1 | 256 | 0 | 224 / arithmetic | 1 | 287.42301 | 843.00865 | 323.767 | 1047 | 530.3 | b3ad9dfe5b / single-literal |
+| cold | MASCOT | 3 | 1 | 1 | 256 | 0 | 224 / arithmetic | 1 | 688.32499 | 2528.09817 | 763.609 | 1607 | 812.5 | b3ad9dfe5b / single-literal |
 | cold | dealer | 2 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 1.94759 | 0.09155 | 0.708 | 21 | 162.0 | b995d35efd / original |
 | cold | dealer | 2 | 1 | 1 | 256 | 0 | 256 / arithmetic | 1 | 2.09473 | 0.09155 | 0.817 | 21 | 161.9 | feddbfc43e / original |
 | cold | dealer | 2 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 3.81399 | 0.10340 | 1.621 | 21 | 158.1 | 4c9c191eba / single-literal |
@@ -112,6 +114,7 @@ half the container allowance; the per-owner runtime worker cap is unchanged.
 | product | MASCOT | 2 | 64 | 4 | 256 | 0 | 256 / arithmetic | 3 | 0.27005 | 0.61107 | 14.442 | 82 | 369.0 | 4c9c191eba / payload-last |
 | product | MASCOT | 2 | 1024 | 1 | 256 | 0 | 256 / arithmetic | 3 | 0.19846 | 0.60221 | 208.458 | 432 | 519.2 | a5fa1aa735 / original |
 | product | MASCOT | 2 | 1024 | 1 | 256 | 0 | 256 / arithmetic | 3 | 0.15240 | 0.60256 | 168.628 | 432 | 540.5 | 4c9c191eba / single-literal |
+| product | MASCOT | 2 | 1024 | 1 | 256 | 0 | 128 / arithmetic | 1 | 0.05329 | 0.18715 | 58.346 | 257 | 414.4 | b3ad9dfe5b / single-literal |
 | product | MASCOT | 3 | 1 | 1 | 256 | 0 | 256 / arithmetic | 1 | 6.49601 | 3.53822 | 4.785 | 93 | 213.6 | d9552afd68 / original |
 | product | MASCOT | 3 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 6.01524 | 3.62606 | 4.596 | 93 | 202.6 | 4c9c191eba / single-literal |
 | product | MASCOT | 3 | 64 | 1 | 256 | 0 | 256 / arithmetic | 3 | 0.61045 | 1.82535 | 41.017 | 93 | 570.2 | 4c9c191eba / original |
@@ -126,6 +129,7 @@ half the container allowance; the per-owner runtime worker cap is unchanged.
 | product | MASCOT | 3 | 64 | 4 | 256 | 0 | 256 / arithmetic | 3 | 0.60927 | 1.82609 | 32.247 | 93 | 552.4 | 4c9c191eba / payload-last |
 | product | MASCOT | 3 | 1024 | 1 | 256 | 0 | 256 / arithmetic | 3 | 0.39313 | 1.80404 | 412.857 | 599 | 793.9 | a5fa1aa735 / original |
 | product | MASCOT | 3 | 1024 | 1 | 256 | 0 | 256 / arithmetic | 3 | 0.36960 | 1.80566 | 409.837 | 599 | 813.5 | 4c9c191eba / single-literal |
+| product | MASCOT | 3 | 1024 | 1 | 256 | 0 | 128 / arithmetic | 1 | 0.21587 | 0.56089 | 251.603 | 323 | 635.7 | b3ad9dfe5b / single-literal |
 | product | dealer | 2 | 1 | 1 | 256 | 0 | 256 / arithmetic | 1 | 2.61829 | 0.03697 | 0.719 | 9 | 153.8 | d9552afd68 / original |
 | product | dealer | 2 | 1 | 1 | 256 | 0 | 256 / arithmetic | 3 | 2.05202 | 0.04275 | 0.581 | 9 | 147.1 | 4c9c191eba / single-literal |
 | product | dealer | 2 | 64 | 1 | 256 | 0 | 256 / arithmetic | 3 | 0.03734 | 0.00157 | 0.690 | 9 | 149.7 | 4c9c191eba / single-literal |
@@ -177,8 +181,10 @@ Instrumented reciprocal stages (nested within the inclusive results above):
 | MASCOT | 2 | cold | cold | 256 | 0 | 3 | 1064.8150 | 64.7007 | 272.5586 | 4c9c191eba / original |
 | MASCOT | 2 | cold | cold | 256 | 0 | 3 | 1065.3225 | 88.3762 | 405.3479 | 4c9c191eba / payload-last |
 | MASCOT | 2 | cold | cold | 256 | 0 | 3 | 1064.8574 | 65.6891 | 261.3028 | 4c9c191eba / single-literal |
+| MASCOT | 2 | cold | cold | 256 | 0 | 1 | 842.6355 | 83.0737 | 321.8947 | b3ad9dfe5b / single-literal |
 | MASCOT | 2 | warm | cold | 256 | 0 | 3 | 1065.3651 | 91.0898 | 379.8688 | 4c9c191eba / single-literal |
 | MASCOT | 2 | warm | warm | 256 | 0 | 3 | 194.5294 | 18.5983 | 76.9815 | 4c9c191eba / single-literal |
+| MASCOT | 3 | cold | cold | 256 | 0 | 1 | 2527.1255 | 216.4614 | 761.5135 | b3ad9dfe5b / single-literal |
 | dealer | 2 | cold | cold | 256 | 0 | 3 | 0.0644 | 0.0459 | 0.6860 | 4c9c191eba / single-literal |
 | dealer | 2 | warm | cold | 256 | 0 | 3 | 0.0641 | 0.0313 | 0.5004 | 4c9c191eba / single-literal |
 | dealer | 2 | warm | cold | 256 | 1 | 3 | 0.0699 | 0.0714 | 0.6072 | 4c9c191eba / single-literal |
