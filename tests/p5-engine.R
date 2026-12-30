@@ -5,6 +5,8 @@ owners <- as.integer(args[1]); batch <- as.integer(args[2]); backend <- args[3]
 binary <- normalizePath(args[4]); root <- normalizePath(args[5], mustWork=FALSE)
 primitive <- if(length(args)>=6L)args[6] else "product"
 change <- if(length(args)>=7L)as.integer(args[7]) else 0L
+relay_profile <- if(length(args)>=8L)args[8] else "payload-last"
+stopifnot(relay_profile %in% c("original","payload-last"))
 stopifnot(change %in% c(-4L,-1L,0L,1L,4L),change==0L||primitive=="warm")
 stopifnot(owners %in% 2:3, batch >= 1L, backend %in% c("dealer", "MASCOT"))
 stopifnot(primitive %in% c("product","truncpr","compare","cold","warm"))
@@ -107,8 +109,10 @@ local({
   records <- list(); phase <- setNames(rep("startup",owners),sites)
   stage <- setNames(rep("setup-release",owners),sites)
   invoke <- function(site,action="poll",value="",number=0L) {
+    payload <- if(nzchar(value))list(value=value) else list()
+    control <- if(number>0L)list(number=as.integer(number)) else list()
     expr <- .vert_call_text(as.call(c(list(as.name("p5OnlineDS"),action=action),
-      if(nzchar(value))list(value=value),if(number>0L)list(number=as.integer(number)))))
+      if(relay_profile=="payload-last")c(control,payload) else c(payload,control))))
     before <- proc.time()
     result <- withr::with_envvar(c(DSVERT_P5_SITE=site),{
       res <- DSI::dsAggregate(conns[[site]],expr,async=FALSE)
@@ -201,6 +205,7 @@ local({
     c(list(calls=length(r)),setNames(lapply(fields,function(f)sum(vapply(r,`[[`,numeric(1),f))),fields))
   }
   result <- list(primitive=primitive,backend=backend,owners=owners,batch=batch,
+    relay_profile=relay_profile,
     scope="strict-DSLite-test-workers",mode="inclusive",status="completed",field_bits=field_bits,fraction=if(primitive=="product")0 else fraction,
     mask_bits=64,check_bits=40,ot_bits=128,rounds=rounds,messages=messages,
     wall_seconds=unname((proc.time()-start)[3]),

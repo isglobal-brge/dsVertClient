@@ -22,12 +22,14 @@ for path in sorted(root.glob("bench-*/resources.json")):
     backend, owners, batch = command[4], int(command[2]), int(command[3])
     primitive = command[7] if len(command) > 7 else "product"
     change = int(command[8]) if len(command) > 8 else 0
+    relay_profile = result.get("relay_profile", command[9] if len(command)>9 else "original")
     record = dict(id=path.parent.name, primitive=primitive, backend=backend,
                   owners=owners, batch=batch, status=resource["status"],
                   scope="strict-DSLite-test-workers", mode="inclusive",
                   binary_sha256=hashlib.sha256(Path(command[5]).read_bytes()).hexdigest(),
                   field_bits=521 if change else 256, fraction=0 if primitive == "product" else (64 if change else 40),
                   denominator_change=change,
+                  relay_profile=relay_profile,
                   mask_bits=64, check_bits=40, ot_bits=128,
                   workers=resource["workers"], affinity_cpus=len(resource["affinity"]),
                   affinity=resource["affinity"],
@@ -78,15 +80,15 @@ for path in sorted(root.glob("bench-*/resources.json")):
     records.append(record)
 
 summaries = []
-keys = sorted({(r["primitive"], r["backend"], r["owners"], r["batch"], r["workers"],r["denominator_change"],r["version"])
+keys = sorted({(r["primitive"], r["backend"], r["owners"], r["batch"], r["workers"],r["denominator_change"],r["relay_profile"],r["version"])
                for r in records if r["status"] == "completed"})
-for primitive, backend, owners, batch, workers, change, version in keys:
+for primitive, backend, owners, batch, workers, change, relay_profile, version in keys:
     trials = [r for r in records if r["status"] == "completed" and
-              (r["primitive"], r["backend"], r["owners"], r["batch"], r["workers"],r["denominator_change"],r["version"]) ==
-              (primitive, backend, owners, batch, workers,change,version)]
+              (r["primitive"], r["backend"], r["owners"], r["batch"], r["workers"],r["denominator_change"],r["relay_profile"],r["version"]) ==
+              (primitive, backend, owners, batch, workers,change,relay_profile,version)]
     summary = dict(primitive=primitive, backend=backend, owners=owners, batch=batch,
                    workers=workers, trials=len(trials), mode="inclusive",
-                   scope="strict-DSLite-test-workers",denominator_change=change,version=version)
+                   scope="strict-DSLite-test-workers",denominator_change=change,relay_profile=relay_profile,version=version)
     for field in ("seconds_per_unit", "dsi_bytes_per_unit", "online_wall_seconds",
                   "relay_rounds", "process_tree_peak_rss_bytes"):
         summary[field] = statistics.median(r[field] for r in trials)
@@ -148,6 +150,7 @@ for r in records:
         stage_records.append(dict(source=r["id"], version=r["version"], owners=r["owners"],
             backend=r["backend"], fixture=r["primitive"], stage=name, count=r["batch"],
             denominator_change=r["denominator_change"], field_bits=r["field_bits"], fraction=r["fraction"],
+            relay_profile=r["relay_profile"],
             dsi_bytes=data["request_bytes"]+data["reply_bytes"],
             owner_core_seconds=sum(x["CoreSeconds"] for x in detail),
             max_owner_wall_seconds=max(x["WallSeconds"] for x in detail),
@@ -156,10 +159,10 @@ for r in records:
             note="nested inclusive stage; do not add to primitive or preprocessing prices"))
 prices["reciprocal_stage_records"] = stage_records
 stage_summaries = []
-stage_keys = sorted({(s["backend"],s["owners"],s["fixture"],s["stage"],s["denominator_change"],s["version"]) for s in stage_records})
-for backend,owners,fixture,stage,change,version in stage_keys:
-    trials = [s for s in stage_records if (s["backend"],s["owners"],s["fixture"],s["stage"],s["denominator_change"],s["version"]) == (backend,owners,fixture,stage,change,version)]
-    result = dict(backend=backend,owners=owners,fixture=fixture,stage=stage,denominator_change=change,version=version,trials=len(trials))
+stage_keys = sorted({(s["backend"],s["owners"],s["fixture"],s["stage"],s["denominator_change"],s["relay_profile"],s["version"]) for s in stage_records})
+for backend,owners,fixture,stage,change,relay_profile,version in stage_keys:
+    trials = [s for s in stage_records if (s["backend"],s["owners"],s["fixture"],s["stage"],s["denominator_change"],s["relay_profile"],s["version"]) == (backend,owners,fixture,stage,change,relay_profile,version)]
+    result = dict(backend=backend,owners=owners,fixture=fixture,stage=stage,denominator_change=change,relay_profile=relay_profile,version=version,trials=len(trials))
     for field in ("dsi_bytes","owner_core_seconds","max_owner_wall_seconds","client_method_core_seconds"):
         result[field] = statistics.median(s[field] for s in trials)
     stage_summaries.append(result)

@@ -40,20 +40,20 @@ lines <- c(lines,"","The JSON ledger retains the four row sizes and both owner r
   "on both relay legs. Primitive wall time excludes service/federation/dealer setup;")
 lines <- c(lines,
   "resource CPU/RSS includes harness startup. Medians use only completed trials with",
-  "the same compiled-fixture hash. Trial counts below three are provisional observations.",
+  "the same compiled-fixture hash and relay profile. Trial counts below three are provisional observations.",
   "Each owner has one Go thread; CPUs=2 permits owner processes to overlap. New runs",
   "use nice=10 and an immutable R harness. Whole-process CPU allocations stay within",
   "half the container allowance; the per-owner runtime worker cap is unchanged.","",
-  "| Primitive | Backend | Owners | Batch | CPUs | Change | Trials | CPU s/unit | DSI MB/unit | Batch wall s | Rounds/batch | Peak MB | Binary hash |",
+  "| Primitive | Backend | Owners | Batch | CPUs | Change | Trials | CPU s/unit | DSI MB/unit | Batch wall s | Rounds/batch | Peak MB | Binary hash / relay |",
   "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
 for(s in prices$engine_summaries)lines <- c(lines,sprintf("| %s | %s | %d | %d | %d | %d | %d | %.5f | %.5f | %.3f | %d | %.1f | %s |",
   s$primitive,s$backend,s$owners,s$batch,s$workers,s$denominator_change,s$trials,s$seconds_per_unit,s$dsi_bytes_per_unit/1e6,
-  s$online_wall_seconds,s$relay_rounds,s$process_tree_peak_rss_bytes/1e6,substr(s$version,1,10)))
+  s$online_wall_seconds,s$relay_rounds,s$process_tree_peak_rss_bytes/1e6,paste(substr(s$version,1,10),s$relay_profile,sep=" / ")))
 lines <- c(lines,"","Instrumented reciprocal stages (nested within the inclusive results above):","",
-  "| Backend | Owners | Fixture | Stage | Change | Trials | DSI MB | Owner CPU s | Max owner-observed wall s | Binary hash |",
+  "| Backend | Owners | Fixture | Stage | Change | Trials | DSI MB | Owner CPU s | Max owner-observed wall s | Binary hash / relay |",
   "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
 for(s in prices$reciprocal_stage_summaries)lines <- c(lines,sprintf("| %s | %d | %s | %s | %d | %d | %.4f | %.4f | %.4f | %s |",
-  s$backend,s$owners,s$fixture,s$stage,s$denominator_change,s$trials,s$dsi_bytes/1e6,s$owner_core_seconds,s$max_owner_wall_seconds,substr(s$version,1,10)))
+  s$backend,s$owners,s$fixture,s$stage,s$denominator_change,s$trials,s$dsi_bytes/1e6,s$owner_core_seconds,s$max_owner_wall_seconds,paste(substr(s$version,1,10),s$relay_profile,sep=" / ")))
 lines <- c(lines,"","Common input setup and the final echo/MAC/release remain separately recorded in",
   "reciprocal_stage_records. Owner CPU omits client work. These nested stages must not",
   "be added to their primitive totals or underlying preprocessing prices.","",
@@ -63,6 +63,9 @@ lines <- c(lines,"","Common input setup and the final echo/MAC/release remain se
   "bands 1/4 use 11/19 steps at f=64/field=521. Signed truncation/comparison and",
   "both reciprocal schedules are checked against exact functional references before pricing.",
   "The current baseline uses arithmetic PRandBit/PRandM, not Escudero edaBits.","",
+  "The payload-last relay profile follows the merged model-call encoder: the opaque",
+  "literal ends the named-argument list, reducing strict parsing work. The original",
+  "profile and its prices remain separate; protocol messages and checks are identical.","",
   "Component observations in engine_components retain usable-triple and input-mask",
   "DSI bytes, owner CPU and idle-to-ready intervals where instrumented. Component CPU",
   "does not include every R encoding operation, so no complete flattened CPU price is",
@@ -88,6 +91,7 @@ lines <- c(lines,"","All ordered pairs execute. Native bytes cover U/check only,
   "| Speed lever | Evidence / status |","| --- | --- |",
   "| Batch 1/64/1,024/16,384 | Full native grid; DSI completed/censored points above, without extrapolating censored trials |",
   "| Numerical product levels | Independent carry-tree/reciprocal products share a preprocessing batch, with sacrifice unchanged. The two-owner comparison baseline used 3,005 rounds; batched fixtures use 345. Binary hashes keep their prices separate |",
+  "| Opaque payload last | Relay profiles distinguish the merged strict-parser improvement from the original argument order; counts and checks are unchanged |",
   "| Process-tree CPUs 1/2/4 | DSI product observations above; each owner has one thread, so four CPUs permit client plus three owners to overlap. Native per-owner kernels remain capped at two |",
   "| Base-seed reuse | First/reused native timings and MASCOT same-session COPE/ROT setup; never reused across sessions |",
   "| Preprocess ahead | In-session triple prefill measured as idle-to-ready; later fetch consumes each item once; total bytes remain charged |",
