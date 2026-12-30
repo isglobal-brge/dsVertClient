@@ -17,6 +17,7 @@ import time
 root = Path(sys.argv[1])
 root.mkdir(parents=True, exist_ok=False)
 command = sys.argv[3:]
+watchdog_sha256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 if sys.argv[2] != "--" or not command:
     raise SystemExit("expected OUTPUT_DIRECTORY -- command")
 actual_command = command.copy()
@@ -34,6 +35,9 @@ workers = int(os.environ.get("DSVERT_P5_WORKERS", "1"))
 if workers not in (1, 2, 4) or workers > max(1, len(allowed) // 2):
     raise SystemExit("requested process-tree CPUs exceed the half-container budget")
 affinity = allowed[:workers]
+# Keep the resource observer inside the same CPU allocation as the R/native
+# tree. Its own accounting remains separate from the measured application.
+os.sched_setaffinity(0, affinity)
 def cpu_snapshot():
     # Public host counters describe contention; busy ticks include this job.
     counters = {}
@@ -51,6 +55,7 @@ for name in ("GOMAXPROCS", "OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_T
 env["GOMAXPROCS"] = str(workers)
 limit_seconds, limit_rss = 895, 2_000_000_000
 before = resource.getrusage(resource.RUSAGE_CHILDREN)
+observer_before = resource.getrusage(resource.RUSAGE_SELF)
 start = time.monotonic()
 peak = 0
 status = "completed"
@@ -83,6 +88,7 @@ with (root / "run.log").open("w") as log:
             break
         time.sleep(.1)
 after = resource.getrusage(resource.RUSAGE_CHILDREN)
+observer_after = resource.getrusage(resource.RUSAGE_SELF)
 host_after = cpu_snapshot()
 busy_fraction = {}
 for name, (total, busy) in host_after.items():
@@ -92,6 +98,9 @@ if status == "completed" and process.returncode:
     status = "censored-time" if "P5_CENSORED_TIME:" in (root / "run.log").read_text() else "failed"
 result = dict(status=status, exit_code=process.returncode, command=command, affinity=affinity, workers=workers,
               cpu_scope="whole process tree; each synthetic owner has one Go thread",
+              observer=dict(affinity=affinity, excluded_from_application_cpu_and_rss=True,
+                  core_seconds=observer_after.ru_utime+observer_after.ru_stime-observer_before.ru_utime-observer_before.ru_stime),
+              watchdog_sha256=watchdog_sha256,
               machine=platform.machine(),kernel=platform.release(),available_cpus=len(allowed),
               contention=dict(load_average_before=load_before, load_average_after=os.getloadavg(),
                   busy_fraction=busy_fraction, note="shared host; counters include this job and do not isolate competing work"),
