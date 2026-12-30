@@ -1,7 +1,7 @@
 # Three-owner one-pass checks at R's solution: score and information totals
 # against exact values, each inside its certified bound (quantization plus
 # per-row approximation error times sum |column product|). No fit.
-# Rscript tests/catalogue-row3-family.R FAMILY 200 OUTPUT_DIRECTORY   (FAMILY: lasso, ipw)
+# Rscript tests/catalogue-row3-family.R FAMILY 200 OUTPUT_DIRECTORY [passes]   (FAMILY: lasso, ipw)
 args<-commandArgs(TRUE);family<-args[1];n<-as.integer(args[2]);root<-args[3]
 dir.create(root,recursive=TRUE,showWarnings=FALSE);root<-normalizePath(root,mustWork=TRUE)
 source('tests/step1-fixture.R');ns<-asNamespace('dsVertClient')
@@ -17,10 +17,12 @@ beta<-switch(family,
   stop('Unknown family'))
 base<-ns$.vert_protected_moments(form,'D',f$conns,NULL,fraction=48L,family='binomial',mode='score-gram',retain=TRUE,na.action='na.omit')
 pass<-function(kind,tolerance) {
+  started<-proc.time()[3];bytes<-f$metrics$bytes;calls<-f$metrics$calls
   bands<-ns$.vert_model_call(f$conns,'D',base$model,'bands',list(coefficients=as.list(unname(beta))))
   radius<-vapply(bands,`[[`,numeric(1),'radius')
   series<-ns$.vert_model_call(f$conns[1],'D',base$model,'series',list(coefficients=as.list(unname(beta)),kind=kind,radius=as.list(radius),tolerance=tolerance))[[1]]$series
-  ns$.vert_row3_score_pass(base,unname(beta),kind,'D',f$conns,48L,list(radius=as.list(radius),tolerance=tolerance,series=series))
+  z<-ns$.vert_row3_score_pass(base,unname(beta),kind,'D',f$conns,48L,list(radius=as.list(radius),tolerance=tolerance,series=series))
+  z$measurement<-c(seconds=proc.time()[3]-started,bytes=f$metrics$bytes-bytes,calls=f$metrics$calls-calls);z
 }
 t0<-proc.time()[3];e<-drop(X%*%beta);mu<-plogis(e)
 score<-pass('score',1e-11)
@@ -35,7 +37,10 @@ result<-rbind(score=c(max_error=max(abs(score$value-exact)),within=all(abs(score
   information=c(max(abs(info$value-iexact)),all(abs(info$value-iexact)<=ibound),max(ibound)))
 print(result);cat('seconds',proc.time()[3]-t0,'\n')
 write.csv(result,file.path(root,'result.csv'))
-if(family=='ipw') {
+saveRDS(list(score=score,information=info,score_exact=exact,information_exact=iexact,
+  score_bound=bound,information_bound=ibound),file.path(root,'passes.rds'))
+print(rbind(score=score$measurement,information=info$measurement))
+if(family=='ipw'&&!(length(args)>3L&&args[4]=='passes')) {
   # The weighted outcome from three-owner chain products with the propensity
   # weights formed at the owners (ATE), against R's weighted least squares.
   ipw<-list(formula=form,coefficients=setNames(unname(beta),c('(Intercept)','x1','x2')),estimand='ATE',radius=0)
