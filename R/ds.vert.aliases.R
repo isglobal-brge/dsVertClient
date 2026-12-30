@@ -11,14 +11,14 @@
 #' @param newobj Aligned table symbol.
 #' @param var1,var2 Column selections for bivariate routes.
 #' @param cluster_col Grouping column for the mixed-model routes.
-#' @param precision,method Precision preset and estimator selector.
+#' @param correct Continuity correction, as in \code{chisq.test}.
+#' @param method Estimator selector.
 #' @param weights,subset,na.action,offset,control Model weights, row selection,
 #'   missing-value action, offset and optimizer control.
 #' @param init.theta Optional positive initial negative-binomial dispersion.
-#' @param m Null values for a contrast.
 #' @param lambda,lambda_grid Penalty or penalty grid for the LASSO routes.
-#' @param fit,reduced,full,parm,level,null,K Inference-helper inputs (fitted
-#'   object, nested models, parameter, confidence level, null value, class count).
+#' @param fit,reduced,full Fitted object for the LASSO routes, and the nested
+#'   fits of the likelihood-ratio test.
 #' @param ... Further arguments forwarded to the backend.
 #' @name ds.vert.aliases
 NULL
