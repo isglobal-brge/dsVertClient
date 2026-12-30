@@ -30,6 +30,8 @@ if(family=='binomial') {
   original_pass<-getFromNamespace('.vert_score_pass','dsVertClient');passes<-list()
   testthat::local_mocked_bindings(.vert_score_pass=function(...) {
     args<-list(...);t0<-proc.time()[3];bytes<-f$metrics$bytes;calls<-f$metrics$calls
+    saveRDS(list(coefficients=if(is.null(args$coefficients))args[[2]] else args$coefficients,
+      kind=if(is.null(args$kind))args[[3]] else args$kind),file.path(root,'last-parameters.rds'))
     z<-original_pass(...);pr<-z$profiles[[length(z$profiles)]]
     passes[[length(passes)+1L]]<<-data.frame(kind=if(is.null(args$kind))args[[3]] else args$kind,
       seconds=proc.time()[3]-t0,bytes=f$metrics$bytes-bytes,calls=f$metrics$calls-calls,
