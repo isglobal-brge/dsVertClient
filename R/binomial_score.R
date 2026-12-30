@@ -228,7 +228,7 @@
     family=stats::binomial(),formula=stats::as.formula(formula),terms=terms,call=match.call(),converged=TRUE,
     iter=iterations_total,trials=trials_total,information.passes=information_passes,score.evaluations=evaluations,traffic=traffic,profiles=profiles,aic=deviance+2*length(design),df.null=m$n-as.integer(intercept),
     score.error=certificate$coef,se.error=certificate$se,deviance.error=deviance_error,
-    covariance.error=certificate$covariance,row.bound=row_bound,
+    covariance.error=certificate$covariance,covariance.same=certificate$same,row.bound=row_bound,
     error.scope="Analytic link approximation, protected quantization and optimizer residual; local moment arithmetic is not fully certified",
     stage=attr(m,"stage"))
   if(precise){fit$revisions<-lapply(base$prepared,`[[`,"revision");fit$fraction<-fraction;fit$tolerance<-tolerance}

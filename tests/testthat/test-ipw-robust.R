@@ -42,7 +42,7 @@ test_that("the logistic IPW sandwich reproduces HC0 within its certified bound",
     x<-model.matrix(ref);mu<-fitted(ref)
     # sandwich::sandwich(ref): bread (X'W mu(1-mu) X)^-1, estfun w (y - mu) x.
     bread<-solve(crossprod(x*sqrt(w*mu*(1-mu))));meat<-crossprod(x*(w*(d$y-mu)));hc0<-bread%*%meat%*%bread
-    fit<-list(coefficients=coef(ref),covariance=bread,covariance.error=1e-12,score.error=1e-12,weight.error=1e-13,
+    fit<-list(coefficients=coef(ref),covariance=bread,covariance.same=1e-12,score.error=1e-12,weight.error=1e-13,
       row.bound=sqrt(max(rowSums(x^2))),fraction=56L,revisions=list(A="r",B="r"))
     value<-c(unlist(lapply(seq_len(ncol(x)),function(i)meat[i,seq_len(i)])),colSums(w^2*x^2))
     testthat::local_mocked_bindings(
@@ -101,8 +101,8 @@ test_that("stacked IPW standard errors match the plain-R M-estimation sandwich w
     outcome$error<-small(outcome$meat)
     propensity<-list(meat=crossprod(Z*(u*(t-e))),squares=colSums(u^2*Z^2),row_bound=sqrt(max(rowSums(Z^2))))
     propensity$error<-small(propensity$meat)
-    fit<-list(covariance=solve(crossprod(X*(w*mu*(1-mu)),X)),covariance.error=1e-13,score.error=1e-13,weight.error=1e-13)
-    psfit<-list(covariance=solve(crossprod(Z*(u*e*(1-e)),Z)),covariance.error=1e-13,score.error=1e-13)
+    fit<-list(covariance=solve(crossprod(X*(w*mu*(1-mu)),X)),covariance.same=1e-13,score.error=1e-13,weight.error=1e-13)
+    psfit<-list(covariance=solve(crossprod(Z*(u*e*(1-e)),Z)),covariance.same=1e-13,score.error=1e-13)
     z<-.vert_ipw_stacked(fit,psfit,outcome,propensity)
     expect_equal(unname(z$covariance),unname(reference),tolerance=1e-10)
     expect_true(z$valid);expect_lt(z$se.error,1e-8)

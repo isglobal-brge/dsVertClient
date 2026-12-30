@@ -63,7 +63,8 @@
   }
   valid<-is.finite(residual)&&residual<1&&lower>0&&is.finite(radius)&&radius*row_bound<=log(2)&&
     radius<=1e-8&&norm_inverse*change<1&&is.finite(se_error)&&se_error<=1e-8
-  list(valid=isTRUE(valid),coef=radius,se=se_error,score=g,xy=xyerror,weights=2*shift/lower,covariance=covariance_error)
+  list(valid=isTRUE(valid),coef=radius,se=se_error,score=g,xy=xyerror,weights=2*shift/lower,covariance=covariance_error,
+    same=same)
 }
 
 # Invert the same-point covariance/SE budget before buying information. The

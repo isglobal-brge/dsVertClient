@@ -212,7 +212,10 @@ ds.vert.ipw <- function(outcome,treatment,data=NULL,family=stats::gaussian(),est
   # Weighted likelihood outcomes propagate the propensity radius through their
   # curvature as well, so they start from a tighter propensity target, one that
   # a single precise round usually reaches; a refit tightens it when needed.
-  goal<-if(!is.null(control$propensity_goal))control$propensity_goal else if(kind=="gaussian identity")1e-11 else 3e-12
+  goal<-if(!is.null(control$propensity_goal))control$propensity_goal else if(kind=="gaussian identity")1e-11 else if(stacked)3e-13 else 3e-12
+  # Stacked errors carry the outcome radius through the cross derivatives,
+  # whose row terms are not relative: certify the outcome more tightly.
+  if(stacked&&is.null(control$certificate_goal))control$certificate_goal<-1e-12
   options<-list(precise=TRUE,auxiliary=outcome)
   for(attempt in 1:3) {
     message("Fitting the propensity model.")
@@ -388,22 +391,28 @@ print.dsvert_ipw <- function(x,...) {
 # HC0 sandwich of a weighted logistic outcome, as sandwich::sandwich on
 # glm(outcome, binomial, weights = w): bread B = (X'W mu(1-mu) X)^-1 (the
 # certified fit's covariance) and meat M = sum_i w_i^2 (y_i - mu_i)^2 x_i x_i'
-# from one protected pass at the outcome coefficients. Bound of the exact
-# B*M*B* (exact weights and coefficients): the meat's quantization and series
-# error, at most (fm + fi) sqrt(S_aa S_bb) with S_aa = sum w^2 x_a^2; the
-# coefficient radius r moves each (y - mu)^2 by at most R r / 2 (R the row
-# bound); exact weights scale each row by (1 + d)^2, |d| <= e (Loewner order);
-# the bread is the certified inverse within its covariance bound.
-.vert_ipw_robust_bound <- function(bread,bread_error,meat,meat_error,squares,radius,row_bound,weight_error) {
+# from one protected pass at the outcome coefficients. Exact against computed
+# point (exact weights and coefficients, t = R r): every row of the meat
+# scales by a factor in [c1, c2] = [(1-e)^2 e^-2t, (1+e)^2 e^2t] (y - mu moves
+# by e^+-|dt| in ratio) and the information by [(1-e) e^-t, (1+e) e^t], so
+# B* = B^1/2 (I+F) B^1/2 with ||F|| <= phi. For u = B^1/2 e_j:
+# |V*_jj - V_jj| <= max(c2-1, 1-c1) V_jj + (2 phi + phi^2) c2 lambda_max(BM) B_jj,
+# and V at the computed point is within the meat's quantization and link
+# error and the bread's same-point inversion bound of the computed product.
+.vert_ipw_robust_bound <- function(bread,same,meat,meat_error,radius,row_bound,weight_error) {
   two<-function(x)norm(as.matrix(x),"2");eps<-.Machine$double.eps;p<-nrow(meat)
-  if(any(!is.finite(c(bread_error,radius,row_bound,weight_error,meat_error,squares)))||weight_error>=1)
-    return(list(covariance=bread%*%meat%*%bread,error=Inf,se=Inf))
-  # Symmetric matrices: the 2-norm is below the infinity norm.
-  d1<-max(rowSums(meat_error));d2<-row_bound*radius/2*sum(squares)
-  d3<-(2*weight_error+weight_error^2)*(two(meat)+d1+d2)
-  dM<-d1+d2+d3;nM<-two(meat);nB<-two(bread)
-  dV<-nB^2*dM+2*bread_error*(nM+dM)*nB+bread_error^2*(nM+dM)+4*p*eps*nB^2*nM
   V<-bread%*%meat%*%bread;V<-(V+t(V))/2;v<-diag(V)
+  if(any(!is.finite(c(same,radius,row_bound,weight_error,meat_error)))||weight_error>=1||same<0)
+    return(list(covariance=V,error=Inf,se=Inf))
+  t<-row_bound*radius;e<-weight_error
+  c1<-(1-e)^2*exp(-2*t);c2<-(1+e)^2*exp(2*t);rel<-max(c2-1,1-c1)
+  phi<-max(exp(t)/(1-e)-1,1-exp(-t)/(1+e))
+  d1<-max(rowSums(meat_error));nB<-two(bread);nM<-two(meat)
+  computed<-nB^2*d1+2*same*(nM+d1)*nB+same^2*(nM+d1)+4*p*eps*nB^2*nM
+  # lambda_max(B_c M_c) <= lambda_max((B+sI)(M+d1 I)) for B_c <= B+sI, M_c <= M+d1 I.
+  ev<-eigen(bread+same*diag(p),symmetric=TRUE);root<-ev$vectors%*%(sqrt(pmax(ev$values,0))*t(ev$vectors))
+  K<-max(eigen(root%*%(meat+d1*diag(p))%*%root,symmetric=TRUE,only.values=TRUE)$values)*(1+1e-10)
+  dV<-computed+rel*(v+computed)+(2*phi+phi^2)*c2*K*(diag(bread)+same)
   se<-max(ifelse(v>dV,dV/(sqrt(v)+sqrt(pmax(0,v-dV))),sqrt(dV)))
   list(covariance=V,error=dV,se=se)
 }
@@ -467,7 +476,7 @@ print.dsvert_ipw <- function(x,...) {
 
 .vert_ipw_binomial_meat <- function(fit,outcome,data,weights,subset,na.action,conns,ipw,goal=1e-8,
                                     passes=.vert_logistic_passes(fit,outcome,data,weights,subset,na.action,conns,ipw)) {
-  bound<-.vert_ipw_robust_bound(fit$covariance,fit$covariance.error,passes$meat,passes$error,passes$squares,fit$score.error,
+  bound<-.vert_ipw_robust_bound(fit$covariance,fit$covariance.same,passes$meat,passes$error,fit$score.error,
     passes$row_bound,fit$weight.error)
   list(covariance=bound$covariance,se=sqrt(diag(bound$covariance)),se.error=bound$se,meat=passes$meat,traffic=passes$traffic,
     valid=isTRUE(is.finite(bound$se)&&bound$se<=goal))
@@ -476,29 +485,45 @@ print.dsvert_ipw <- function(x,...) {
 # Stacked estimating equations for an ATE-weighted logistic outcome: with
 # psi1 = u (T - e) z (propensity) and psi2 = u v (y - mu) x (outcome),
 # A = [[-I_ps, 0], [D_1, -I_out]] and B the scores' cross products, the beta
-# block of A^-1 B A^-T is B_o [D_1 P M_ps P D_1' - D_1 P D_2' - D_2 P D_1' +
-# M_out] B_o, with B_o and P the certified inverse informations, the meats
-# M and D_k = sum u^k (dv/deta)(y - mu) x z' (v (T - e) = -dv/deta for ATE
-# weights). Every factor carries a 2-norm error bound; a product of factors
-# within e_i of norms n_i is within prod(n_i + e_i) - prod(n_i).
+# block of A^-1 B A^-T is B_o Q B_o, Q = M_out + R, R = D_1 P M_ps P D_1' -
+# D_1 P D_2' - D_2 P D_1', with B_o and P the certified inverse informations,
+# M the meats and D_k = sum u^k (dv/deta)(y - mu) x z' (v (T - e) = -dv/deta
+# for ATE weights). The outer bread and M_out move by the relative factors of
+# the robust bound; P, M_ps, the D_k and so R carry 2-norm bounds, and a
+# product of factors within e_i of norms n_i is within prod(n_i+e_i)-prod(n_i).
 .vert_ipw_stacked <- function(fit,ps,outcome_passes,propensity_passes,goal=1e-8) {
   two<-function(x)norm(as.matrix(x),"2");eps<-.Machine$double.eps
+  fail<-function(V)list(covariance=V,se=sqrt(pmax(diag(V),0)),se.error=Inf,valid=FALSE)
   term<-function(mats,errors)list(value=Reduce(`%*%`,mats),
     error=prod(vapply(mats,two,numeric(1))+errors)-prod(vapply(mats,two,numeric(1))))
-  e<-fit$weight.error;Bo<-fit$covariance;P<-ps$covariance
+  e<-fit$weight.error;Bo<-fit$covariance;so<-fit$covariance.same;P<-ps$covariance;sp<-ps$covariance.same
+  Mo<-outcome_passes$meat;Mp<-propensity_passes$meat;p<-nrow(Bo)
+  if(any(!is.finite(c(e,so,sp,fit$score.error,ps$score.error)))||e>=1)return(fail(Bo%*%Mo%*%Bo))
   D<-lapply(outcome_passes$D,function(d) {
-    # Series, coefficient radius (mu moves by R r/4) and exact weights' factors.
+    # Series, coefficient radius (mu moves by at most R r/4) and exact weights' factors.
     entry<-d$quantization+(d$mean_error+outcome_passes$row_bound*fit$score.error/4+e)*(1+e)*d$mass
     list(value=d$value,error=sqrt(sum(entry^2)))
   })
-  Mo<-outcome_passes$meat;eMo<-.vert_meat_error(outcome_passes,fit$score.error,e)
-  Mp<-propensity_passes$meat;eMp<-.vert_meat_error(propensity_passes,ps$score.error,0)
-  t1<-term(list(D[[1]]$value,P,Mp,P,t(D[[1]]$value)),c(D[[1]]$error,ps$covariance.error,eMp,ps$covariance.error,D[[1]]$error))
-  t2<-term(list(D[[1]]$value,P,t(D[[2]]$value)),c(D[[1]]$error,ps$covariance.error,D[[2]]$error))
-  Q<-t1$value-t2$value-t(t2$value)+Mo;eQ<-t1$error+2*t2$error+eMo
-  V<-Bo%*%Q%*%Bo;V<-(V+t(V))/2;v<-diag(V);nB<-two(Bo);nQ<-two(Q);p<-nrow(V)
-  dV<-(nB+fit$covariance.error)^2*(nQ+eQ)-nB^2*nQ+8*p*eps*nB^2*(nQ+two(Mo))
-  if(any(!is.finite(c(dV,v)))||any(v<=0))return(list(covariance=V,se=sqrt(pmax(v,0)),se.error=Inf,valid=FALSE))
+  # Propensity pieces: inverse information and meat move by e^+-t_ps and e^+-2t_ps.
+  tp<-propensity_passes$row_bound*ps$score.error
+  eP<-sp+expm1(tp)*(two(P)+sp)
+  d1p<-max(rowSums(propensity_passes$error));eMp<-d1p+expm1(2*tp)*(two(Mp)+d1p)
+  t1<-term(list(D[[1]]$value,P,Mp,P,t(D[[1]]$value)),c(D[[1]]$error,eP,eMp,eP,D[[1]]$error))
+  t2<-term(list(D[[1]]$value,P,t(D[[2]]$value)),c(D[[1]]$error,eP,D[[2]]$error))
+  R<-t1$value-t2$value-t(t2$value);eR<-t1$error+2*t2$error;Q<-Mo+R
+  V<-Bo%*%Q%*%Bo;V<-(V+t(V))/2;v<-diag(V);hc0<-diag(Bo%*%Mo%*%Bo)
+  # Outer factors: the relative bounds of the robust sandwich.
+  to<-outcome_passes$row_bound*fit$score.error
+  c1<-(1-e)^2*exp(-2*to);c2<-(1+e)^2*exp(2*to);rel<-max(c2-1,1-c1)
+  phi<-max(exp(to)/(1-e)-1,1-exp(-to)/(1+e))
+  d1o<-max(rowSums(outcome_passes$error));nB<-two(Bo);nM<-two(Mo);nR<-two(R)
+  computed<-nB^2*d1o+2*so*(nM+d1o)*nB+so^2*(nM+d1o)
+  dR<-(nB+so)^2*(nR+eR)-nB^2*nR
+  eQ<-d1o+rel*(nM+d1o)+eR
+  ev<-eigen(Bo+so*diag(p),symmetric=TRUE);root<-ev$vectors%*%(sqrt(pmax(ev$values,0))*t(ev$vectors))
+  K<-max(eigen(root%*%(Q+eQ*diag(p))%*%root,symmetric=TRUE,only.values=TRUE)$values)*(1+1e-10)
+  dV<-(2*phi+phi^2)*c2*K*(diag(Bo)+so)+rel*(hc0+computed)+computed+dR+8*p*eps*nB^2*(nM+nR)
+  if(any(!is.finite(c(dV,v)))||any(v<=0))return(fail(V))
   se<-max(ifelse(v>dV,dV/(sqrt(v)+sqrt(pmax(0,v-dV))),sqrt(dV)))
   dimnames(V)<-dimnames(Bo)
   list(covariance=V,se=sqrt(v),se.error=se,valid=isTRUE(se<=goal))
