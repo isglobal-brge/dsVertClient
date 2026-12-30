@@ -17,7 +17,7 @@
   three<-length(conns)==3L
   fraction<-if(three)56L else 52L;tolerance<-1e-14
   score_budget<-if(three)1e-6 else tolerance
-  row_bound<-0;evaluations<-0L;iterations<-0L;coefficient_goal<-if(three)1e-9 else 1e-11;last_inverse<-NULL
+  row_bound<-0;evaluations<-0L;iterations<-0L;coefficient_goal<-if(three)2.5e-9 else 1e-11;last_inverse<-NULL
   previous_error<-Inf;stagnant<-0L
   maxit<-if(is.null(control$maxit))100L else control$maxit
   start<-setNames(rep(0,p+1L),c(design,"log(theta)"))
