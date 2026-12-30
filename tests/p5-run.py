@@ -4,6 +4,7 @@ Usage: python3 tests/p5-run.py OUTPUT_DIRECTORY -- command arguments...
 The caller supplies installed-package paths through the environment.
 """
 import json
+import hashlib
 import os
 from pathlib import Path
 import resource
@@ -17,6 +18,16 @@ root.mkdir(parents=True, exist_ok=False)
 command = sys.argv[3:]
 if sys.argv[2] != "--" or not command:
     raise SystemExit("expected OUTPUT_DIRECTORY -- command")
+actual_command = command.copy()
+script_sha256 = None
+if len(command) > 1 and Path(command[0]).name == "Rscript" and Path(command[1]).is_file():
+    # R reads subsequent expressions lazily. Snapshot the harness so source
+    # edits during a long primitive cannot alter the command being measured.
+    script = Path(command[1]).read_bytes()
+    script_sha256 = hashlib.sha256(script).hexdigest()
+    snapshot = root / "harness.R"
+    snapshot.write_bytes(script)
+    actual_command[1] = str(snapshot.resolve())
 allowed = sorted(os.sched_getaffinity(0))
 workers = int(os.environ.get("DSVERT_P5_WORKERS", "1"))
 if workers not in (1, 2) or workers > max(1, len(allowed) // 2):
@@ -32,7 +43,7 @@ start = time.monotonic()
 peak = 0
 status = "completed"
 with (root / "run.log").open("w") as log:
-    process = subprocess.Popen(["taskset", "-c", ",".join(map(str, affinity)), *command], env=env,
+    process = subprocess.Popen(["nice", "-n", "10", "taskset", "-c", ",".join(map(str, affinity)), *actual_command], env=env,
                                stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
     while process.poll() is None:
         snapshots = {}
@@ -61,8 +72,10 @@ with (root / "run.log").open("w") as log:
         time.sleep(.1)
 after = resource.getrusage(resource.RUSAGE_CHILDREN)
 if status == "completed" and process.returncode:
-    status = "failed"
+    status = "censored-time" if "P5_CENSORED_TIME:" in (root / "run.log").read_text() else "failed"
 result = dict(status=status, exit_code=process.returncode, command=command, affinity=affinity, workers=workers,
+              nice=10,
+              script_sha256=script_sha256,
               wall_seconds=time.monotonic() - start,
               core_seconds=after.ru_utime + after.ru_stime - before.ru_utime - before.ru_stime,
               peak_rss_bytes=peak, rss_sampling_seconds=.1,

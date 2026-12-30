@@ -3,7 +3,9 @@
 args <- commandArgs(TRUE)
 owners <- as.integer(args[1]); batch <- as.integer(args[2]); backend <- args[3]
 binary <- normalizePath(args[4]); root <- normalizePath(args[5], mustWork=FALSE)
+primitive <- if(length(args)>=6L)args[6] else "product"
 stopifnot(owners %in% 2:3, batch >= 1L, backend %in% c("dealer", "MASCOT"))
+stopifnot(primitive %in% c("product","truncpr","compare","cold","warm"))
 library(DSI); library(DSLite)
 source("R/model_relay.R")
 source("R/align.R")
@@ -20,6 +22,7 @@ local({
   on.exit(cleanup())
   env <- c(DSVERT_P5_FIXTURE="owner-process", DSVERT_P5_OWNERS=as.character(owners),
     DSVERT_P5_BATCH=as.character(batch), DSVERT_P5_BACKEND=backend,
+    DSVERT_P5_PRIMITIVE=primitive,
     DSVERT_P5_DEALER_SOCKET=socket, GOMAXPROCS="1")
   if (backend == "dealer") {
     dealer_env <- env; dealer_env["DSVERT_P5_FIXTURE"] <- "dealer-process"
@@ -100,11 +103,15 @@ local({
       res <- DSI::dsAggregate(conns[[site]],expr,async=FALSE)
       DSI::dsFetch(res)
     })
-    if(!is.null(result$Error)&&nzchar(result$Error))stop(result$Error)
+    if(!is.null(result$Error)&&nzchar(result$Error)) {
+      diagnostic <- workers[[site]]$read_error_lines()
+      stop(result$Error,if(length(diagnostic))paste0(": ",paste(diagnostic,collapse=" ")))
+    }
     if(identical(result$Phase,"failed"))stop("Synthetic engine batch failed")
     if(identical(result$Phase,"round")) {
       phase[[site]] <<- if(grepl("/prep/triples/",result$Step,fixed=TRUE))"triples" else
-        if(grepl("/prep/input/",result$Step,fixed=TRUE))"input-masks" else "online"
+        if(grepl("/prep/input/",result$Step,fixed=TRUE))"input-masks" else
+        if(grepl("/prep/bits/",result$Step,fixed=TRUE))"arithmetic-bits" else "online"
     }
     elapsed <- proc.time()-before
     records[[length(records)+1L]] <<- list(site=site,action=action,phase=phase[[site]],
@@ -139,29 +146,38 @@ local({
       }
       replies <- setNames(rep(list(NULL),owners),sites)
     }
-    if(proc.time()[3]-start[3]>850)stop("Synthetic benchmark exceeded its time budget")
+    if(proc.time()[3]-start[3]>850)stop("P5_CENSORED_TIME: synthetic benchmark exceeded its time budget")
     if(any(states=="waiting"))Sys.sleep(.001)
   }
   prime <- openssl::bignum("115792089237316195423570985008687907853269984665640564039457584007913129639747")
   for(h in seq_len(batch)) {
     value <- openssl::bignum("0")
     for(site in sites)value <- (value+openssl::bignum(jsonlite::base64_dec(replies[[site]]$Shares[[h]])))%%prime
-    stopifnot(value==prime-openssl::bignum("91"))
+    if(primitive=="product")stopifnot(value==prime-openssl::bignum("91")) else {
+      signed <- if(value>prime%/%openssl::bignum("2"))-as.numeric(as.character(prime-value)) else as.numeric(as.character(value))
+      expected <- switch(primitive,truncpr=-13/8,compare=1,cold=8/13,warm=8/13)
+      scale <- if(primitive=="compare")1 else 2^40
+      stopifnot(abs(signed/scale-expected)<1e-8)
+    }
   }
   sums <- function(part) {
     r <- Filter(function(x)x$phase==part,records)
     fields <- c("request_bytes","reply_bytes","wall_seconds","client_core_seconds")
     c(list(calls=length(r)),setNames(lapply(fields,function(f)sum(vapply(r,`[[`,numeric(1),f))),fields))
   }
-  result <- list(primitive="input-multiply-check-release",backend=backend,owners=owners,batch=batch,
-    scope="strict-DSLite-test-workers",mode="inclusive",status="completed",field_bits=256,fraction=0,
+  result <- list(primitive=primitive,backend=backend,owners=owners,batch=batch,
+    scope="strict-DSLite-test-workers",mode="inclusive",status="completed",field_bits=256,fraction=if(primitive=="product")0 else 40,
     mask_bits=64,check_bits=40,ot_bits=128,rounds=rounds,messages=messages,
     wall_seconds=unname((proc.time()-start)[3]),
     raw_payload_bytes=sum(vapply(replies,function(x)x$RawBytes,numeric(1))),
     envelope_text_bytes=sum(vapply(replies,function(x)x$EnvelopeBytes,numeric(1))),
-    phases=setNames(lapply(c("triples","input-masks","online","startup"),sums),c("triples","input-masks","online","startup")),
+    phases=setNames(lapply(c("triples","input-masks","arithmetic-bits","online","startup"),sums),c("triples","input-masks","arithmetic-bits","online","startup")),
+    owner_backend_costs=lapply(replies,function(x)x$BackendCosts),
+    numerical_schedule=if(primitive%in%c("cold","warm"))list(cold_steps=4L,
+      warm_steps=if(primitive=="warm")1L else 0L,denominator_change=0L) else NULL,
     excluded=c("service-key and federation setup","dealer setup outside relay"),
-    expected_result=-91,units=batch,worker_pids=vapply(workers,function(p)p$get_pid(),integer(1)))
+    expected_result=switch(primitive,product=-91,truncpr=-13/8,compare=1,cold=8/13,warm=8/13),
+    units=batch,worker_pids=vapply(workers,function(p)p$get_pid(),integer(1)))
   jsonlite::write_json(result,file.path(root,"measurement.json"),auto_unbox=TRUE,pretty=TRUE)
   cat("P5_ENGINE ",jsonlite::toJSON(result,auto_unbox=TRUE),"\n",sep="")
 })

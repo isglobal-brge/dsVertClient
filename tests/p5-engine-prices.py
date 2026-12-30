@@ -1,0 +1,122 @@
+"""Import synthetic DSI measurements, excluding local paths and all material.
+
+Usage: python3 tests/p5-engine-prices.py SCRATCH COST_JSON
+These inclusive timings are diagnostics; no flattened fit price is invented.
+"""
+import hashlib
+import json
+from pathlib import Path
+import statistics
+import sys
+
+root, target = map(Path, sys.argv[1:])
+prices = json.loads(target.read_text())
+records = []
+for path in sorted(root.glob("bench-*/resources.json")):
+    resource = json.loads(path.read_text())
+    command = resource["command"]
+    if len(command) < 7 or command[1] != "tests/p5-engine.R":
+        continue
+    result_path = path.parent / "fixture" / "measurement.json"
+    result = json.loads(result_path.read_text()) if result_path.exists() else {}
+    backend, owners, batch = command[4], int(command[2]), int(command[3])
+    primitive = command[7] if len(command) > 7 else "product"
+    record = dict(id=path.parent.name, primitive=primitive, backend=backend,
+                  owners=owners, batch=batch, status=resource["status"],
+                  scope="strict-DSLite-test-workers", mode="inclusive",
+                  binary_sha256=hashlib.sha256(Path(command[5]).read_bytes()).hexdigest(),
+                  field_bits=256, fraction=0 if primitive == "product" else 40,
+                  mask_bits=64, check_bits=40, ot_bits=128,
+                  workers=resource["workers"], affinity_cpus=len(resource["affinity"]),
+                  process_tree_wall_seconds=resource["wall_seconds"],
+                  process_tree_core_seconds=resource["core_seconds"],
+                  process_tree_peak_rss_bytes=resource["peak_rss_bytes"],
+                  rss_sampling_seconds=resource["rss_sampling_seconds"])
+    record["nice"] = resource.get("nice")
+    record["script_sha256"] = resource.get("script_sha256")
+    record["version"] = record["binary_sha256"]
+    if result:
+        phases = result["phases"]
+        request = sum(p["request_bytes"] for p in phases.values())
+        reply = sum(p["reply_bytes"] for p in phases.values())
+        record.update(online_wall_seconds=result["wall_seconds"],
+                      raw_payload_bytes=result["raw_payload_bytes"],
+                      envelope_text_bytes=result["envelope_text_bytes"],
+                      dsi_request_bytes=request, dsi_reply_bytes=reply,
+                      relay_rounds=result["rounds"], messages=result["messages"],
+                      phases=phases, excludes=result["excluded"],
+                      seconds_per_unit=resource["core_seconds"] / batch,
+                      dsi_bytes_per_unit=(request + reply) / batch,
+                      amortized_rounds_per_unit=result["rounds"] / batch)
+        record["owner_backend_costs"] = result.get("owner_backend_costs")
+        record["numerical_schedule"] = result.get("numerical_schedule")
+        if backend == "MASCOT" and primitive == "product":
+            byte_floor = owners * (owners - 1) * (4*128*256 + 9*256**2) / 8 * 8/3
+            if request + reply < batch * byte_floor:
+                raise ValueError("measured DSI traffic contradicts the declared byte floor")
+    # This point diagnosed the fixture pipe's partial-write handling. It is
+    # retained as a harness failure and is never a unit-price observation.
+    if path.parent.name == "bench-mascot-2-64-1":
+        record["status"] = "harness-failure"
+        record["reason"] = "local test-control pipe partial write; fixed before subsequent sessions"
+    if path.parent.name == "bench-v5-cold-mascot-3-1":
+        record["status"] = "harness-failure-after-completed-engine"
+        record["reason"] = "validated result saved, then R read a changed script tail; subsequent runs snapshot the harness"
+        record["nice"] = "changed to 10 during the run"
+    if path.parent.name == "bench-cold-mascot-2-1" or path.parent.name.startswith("bench-truncpr-dealer-"):
+        record["wall_timing_note"] = "brief overlap with another one-core fixture; prefer core-seconds and later isolated trials"
+    records.append(record)
+
+summaries = []
+keys = sorted({(r["primitive"], r["backend"], r["owners"], r["batch"], r["workers"],r["version"])
+               for r in records if r["status"] == "completed"})
+for primitive, backend, owners, batch, workers, version in keys:
+    trials = [r for r in records if r["status"] == "completed" and
+              (r["primitive"], r["backend"], r["owners"], r["batch"], r["workers"],r["version"]) ==
+              (primitive, backend, owners, batch, workers,version)]
+    summary = dict(primitive=primitive, backend=backend, owners=owners, batch=batch,
+                   workers=workers, trials=len(trials), mode="inclusive",
+                   scope="strict-DSLite-test-workers",version=version)
+    for field in ("seconds_per_unit", "dsi_bytes_per_unit", "online_wall_seconds",
+                  "relay_rounds", "process_tree_peak_rss_bytes"):
+        summary[field] = statistics.median(r[field] for r in trials)
+    summaries.append(summary)
+components = []
+for r in records:
+    if r["status"] != "completed" or r["primitive"] != "product" or r["backend"] != "MASCOT":
+        continue
+    for phase, primitive, count in (("triples", "usable-triple", r["batch"]), ("input-masks", "input-mask", 2)):
+        data = r["phases"][phase]
+        costs = r.get("owner_backend_costs")
+        label = "preprocess-ahead" if phase == "triples" else "input-mask"
+        detail = [owner[label] for owner in costs.values()] if costs else []
+        components.append(dict(source=r["id"], version=r["version"], owners=r["owners"],
+            primitive=primitive, batch=count, workers=r["workers"], field_bits=256,
+            mode="measured-component-not-flattened-fit-price", scope=r["scope"],
+            dsi_bytes_per_unit=(data["request_bytes"]+data["reply_bytes"])/count,
+            client_method_core_seconds_per_unit=data["client_core_seconds"]/count,
+            owner_core_seconds_per_unit=sum(x["CoreSeconds"] for x in detail)/count if detail else None,
+            idle_to_ready_seconds=max(x["WallSeconds"] for x in detail) if detail else None,
+            complete_core_seconds_per_unit=None, raw_component_bytes=None,
+            seed_setup="included" if phase == "triples" else "reused from triple generation",
+            excludes=["R encoding outside aggregate invocation from component CPU", "component-specific raw payload attribution"]))
+prices["schema_version"] = 2
+prices["engine_records"] = records
+prices["engine_summaries"] = summaries
+prices["engine_components"] = components
+prices["milestone_3b_complete"] = False
+prices["milestone_4_complete"] = False
+for missing in prices["unavailable_prices"]:
+    missing["version"] = "draft2-partial"
+    if missing["primitive"] == "edabit":
+        missing["reason"] = "authenticated binary backend and binary/arithmetic conversion contract unresolved"
+    elif missing["primitive"] != "production_entry":
+        missing["reason"] = "no separately calibrated flattened price; inclusive available profiles are in engine_records"
+lines = []
+for key, value in prices.items():
+    if isinstance(value, list) and value:
+        encoded = "[\n" + ",\n".join("    " + json.dumps(v, separators=(",", ":")) for v in value) + "\n  ]"
+    else:
+        encoded = json.dumps(value, separators=(",", ":"))
+    lines.append("  " + json.dumps(key) + ": " + encoded)
+target.write_text("{\n" + ",\n".join(lines) + "\n}\n")
