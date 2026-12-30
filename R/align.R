@@ -110,12 +110,15 @@
 # base64url stream in put blocks, its next packets come back the same way.
 .vert_relay_call <- function(conn, session, action, tokens, budget) {
   site<-names(conn);stream<-paste0(tokens,collapse="")
+  # DSLite passes calls in-process (its lexer takes expressions below 1e6
+  # characters); remote connectors keep the conservative 128 KiB framing.
+  width<-if(inherits(conn[[1]],"DSLiteConnection"))786432L else 131072L
   if(nzchar(stream)) {
-    starts<-seq.int(1,nchar(stream),by=131072L)
+    starts<-seq.int(1,nchar(stream),by=width)
     for(i in seq_along(starts)) {
       header<-.vert_token(list(session=session,number=as.integer(i)))
       .vert_request(conn,call("vertAlignDS",paste0(sprintf("%08d",nchar(header)),header,
-        substr(stream,starts[i],starts[i]+131071L))))
+        substr(stream,starts[i],starts[i]+width-1L))))
     }
   }
   request<-list(Action=action,Lengths=as.list(nchar(tokens)),Budget=budget)
