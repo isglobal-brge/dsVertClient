@@ -91,18 +91,21 @@ ds.vert.pca <- function(data, variables=NULL, center=TRUE, scale.=FALSE,datasour
 #' Lasso: Gaussian from released Gram moments; binomial and Poisson from
 #' certified protected scores, with glmnet's objective and scaling
 #' @export
-ds.vert.lasso <- function(formula,data=NULL,lambda,family=stats::gaussian(),standardize=TRUE,weights=NULL,
-                          subset=NULL,na.action=NULL,offset=NULL,control=list(),datasources=NULL,...) {
+ds.vert.lasso <- function(formula,data=NULL,lambda=NULL,family=stats::gaussian(),standardize=TRUE,weights=NULL,
+                          subset=NULL,na.action=NULL,offset=NULL,control=list(),datasources=NULL,nlambda=100L,
+                          lambda.min.ratio=NULL,...) {
   if(is.character(family))family<-get(family,asNamespace("stats"))()
   if(is.function(family))family<-family()
   kind<-paste(family$family,family$link)
+  if(kind=="gaussian identity"&&is.null(lambda))stop("Supply lambda for the Gaussian lasso",call.=FALSE)
   if(kind=="gaussian identity")return(.vert_penalty_fit(formula,data,lambda,1,standardize,datasources,
     weights=weights,subset=subset,na.action=na.action,offset=offset,...))
   if(!kind%in%c("binomial logit","poisson log"))stop("The lasso supports gaussian, binomial (logit) and poisson (log) families",call.=FALSE)
   if(length(list(...)))stop("Unknown lasso argument",call.=FALSE)
   if(!is.logical(standardize)||length(standardize)!=1L||is.na(standardize))stop("standardize must be TRUE or FALSE",call.=FALSE)
-  fit<-.vert_lasso(formula,data,family,lambda,standardize,weights,subset,offset,control,datasources,.vert_na_action(na.action))
-  out<-.vert_penalized_shape(fit,family,lambda);out$call<-match.call();out
+  fit<-.vert_lasso(formula,data,family,lambda,standardize,weights,subset,offset,control,datasources,.vert_na_action(na.action),
+    nlambda=nlambda,lambda.min.ratio=lambda.min.ratio)
+  out<-.vert_penalized_shape(fit,family,fit$lambda);out$call<-match.call();out
 }
 #' Gaussian ridge using released Gram moments
 #' @export

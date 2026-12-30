@@ -15,14 +15,20 @@ ds.vert.pca(data, variables = NULL, center = TRUE, scale. = FALSE,
   datasources = NULL, subset = NULL, na.action = NULL)
 ds.vert.ridge(formula, data = NULL, lambda, standardize = TRUE,
   datasources = NULL, ...)
-ds.vert.lasso(formula, data = NULL, lambda, family = stats::gaussian(),
+ds.vert.lasso(formula, data = NULL, lambda = NULL, family = stats::gaussian(),
   standardize = TRUE, weights = NULL, subset = NULL, na.action = NULL,
-  offset = NULL, control = list(), datasources = NULL, ...)
+  offset = NULL, control = list(), datasources = NULL, nlambda = 100L,
+  lambda.min.ratio = NULL, ...)
 }
 \arguments{
 \item{formula}{A formula, formula string, or previously fitted protected Gaussian model.}
 \item{data}{An aligned table name.}
-\item{lambda}{Nonnegative penalty values.}
+\item{lambda}{Nonnegative penalty values. For the binomial and Poisson lasso,
+\code{NULL} computes glmnet's default path: \code{nlambda} values from the
+lambda that zeroes every slope down to \code{lambda.min.ratio} times it (1e-4, or
+1e-2 when there are fewer rows than predictors), stopped by glmnet's
+deviance-saturation rules.}
+\item{nlambda, lambda.min.ratio}{Length and end of the default path, as in glmnet.}
 \item{family}{A family object or family name.}
 \item{weights,offset}{Local server expressions supplied as strings.}
 \item{subset}{A local logical expression, a conjunction of local expressions across owners, or a list of expressions named by server.}
