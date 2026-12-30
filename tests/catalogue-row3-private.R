@@ -47,7 +47,8 @@ if(family=='binomial') {
   link<-if(family=='cloglog')'cloglog' else 'logit'
   fit<-ds.vert.survglm(Surv(time,y)~x1+x2,'D',breaks=1,link=link,subset=subset,datasources=f$conns)
   Surv<-survival::Surv;pp<-survival::survSplit(Surv(time,y)~.,data=cc,cut=1,episode='period');pp$period<-factor(pp$period)
-  ref<-glm(y~period+x1+x2,binomial(link),pp,control=tight);errors<-c(person_periods=abs(fit$nobs-nrow(pp)))
+  ref<-if(link=='cloglog')catalogue_cloglog_reference(y~period+x1+x2,pp) else glm(y~period+x1+x2,binomial(link),pp,control=tight)
+  errors<-c(person_periods=abs(fit$nobs-nrow(pp)))
 } else if(family=='ipw') {
   fit<-ds.vert.ipw(y~t+x1,t~x1+x2,'D',subset=subset,datasources=f$conns)
   ps<-glm(t~x1+x2,binomial,cc,control=tight);mu<-fitted(ps);cc$w<-ifelse(cc$t==1,1/mu,1/(1-mu))

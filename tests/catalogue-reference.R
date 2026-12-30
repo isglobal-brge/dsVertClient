@@ -31,3 +31,22 @@ catalogue_polr_reference <- function(formula,data,weights=NULL,...) {
   reference_environment$polr.fit<-fit_function;environment(reference)<-reference_environment
   do.call(reference,c(list(formula=formula,data=data,weights=weights,Hess=TRUE),list(...)))
 }
+
+# glm's deviance stopping rule can leave a non-canonical score above the
+# comparison tolerance. Polish the independent pooled-R observed score.
+catalogue_cloglog_reference <- function(formula,data) {
+  fit<-glm(formula,binomial('cloglog'),data,control=glm.control(epsilon=1e-15,maxit=200))
+  X<-model.matrix(fit);y<-fit$y;w<-fit$prior.weights;b<-coef(fit)
+  for(iteration in 1:20) {
+    u<-exp(drop(X%*%b));E<-expm1(u)
+    information<-crossprod(X,X*(w*ifelse(y==1,u*((u-1)*exp(u)+1)/E^2,u)))
+    step<-solve(information,drop(crossprod(X,w*ifelse(y==1,-u/E,u))))
+    if(max(abs(step))>1e-4)stop('The pooled cloglog reference has not reached its local optimum')
+    b<-b-step
+    if(max(abs(step))<1e-14)break
+  }
+  fit$coefficients<-b;fit$linear.predictors<-drop(X%*%b)
+  fit$fitted.values<-fit$family$linkinv(fit$linear.predictors)
+  fit$deviance<-sum(fit$family$dev.resids(y,fit$fitted.values,w))
+  fit
+}
