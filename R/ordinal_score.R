@@ -19,17 +19,18 @@
   maxit<-if(is.null(control$maxit))100L else control$maxit
   run<-function(b,kind) {
     coefficients<-c(0,b[seq_len(p)]);cuts<-b[p+seq_len(k)];approximation<-NULL
+    pass_kind<-if(three&&kind=="gradient")"gradient-sum" else kind
     if(kind!="constants") {
       args<-list(coefficients=as.list(coefficients),cutpoints=as.list(cuts))
       bands<-.vert_model_call(conns,data,base$model,"bands",args)
       row_bound<<-sqrt(sum(vapply(bands,function(x)x$design_radius^2,numeric(1))))
       radius<-lapply(seq_len(k),function(j)lapply(bands,function(x)x$radius[[j]]))
       budget<-if(kind=="gradient")max(tolerance,score_budget) else tolerance
-      args<-c(args,list(kind=kind,radius=radius,tolerance=budget))
+      args<-c(args,list(kind=pass_kind,radius=radius,tolerance=budget))
       series<-.vert_model_call(conns[1],data,base$model,"series",args)[[1]]$series
       approximation<-list(cutpoints=as.list(cuts),radius=radius,tolerance=budget,series=series)
     }
-    z<-.vert_score_pass(base,coefficients,kind,data,conns,fraction,approximation)
+    z<-.vert_score_pass(base,coefficients,pass_kind,data,conns,fraction,approximation)
     if(kind!="constants"&&!three)for(j in seq_len(k)) {
       error<-sum(vapply(bands,function(x)x$predictor_error[[j]],numeric(1)))
       for(fun in c("mean","information","softplus")) {
@@ -77,11 +78,19 @@
       gradient<-.vert_ordinal_null_gradient(first,xy,counts,linear,b[p+seq_len(k)])
       return(list(value=NA_real_,gradient=gradient,error=rep(Inf,dimension+1L),accurate=FALSE))
     }
-    z<-run(b,"gradient");v<-matrix(z$value,size,k);e<-matrix(z$error,size,k);gap<-gap_terms(b[p+seq_len(k)])
-    gradient<-c(linear[-1]-rowSums(v[-1,,drop=FALSE]),v[1,]-counts[seq_len(k)]+gap$gradient)
+    z<-run(b,"gradient");gap<-gap_terms(b[p+seq_len(k)])
+    if(three) {
+      slope<-z$value[seq_len(p)];cut<-z$value[p+seq_len(k)]
+      slope_error<-z$error[seq_len(p)];cut_error<-z$error[p+seq_len(k)]
+    } else {
+      v<-matrix(z$value,size,k);e<-matrix(z$error,size,k)
+      slope<-rowSums(v[-1,,drop=FALSE]);cut<-v[1,]
+      slope_error<-rowSums(e[-1,,drop=FALSE]);cut_error<-e[1,]
+    }
+    gradient<-c(linear[-1]-slope,cut-counts[seq_len(k)]+gap$gradient)
     bound<-max(z$function_error)
-    error<-c(linear_error[-1]+rowSums(e[-1,,drop=FALSE])+2*sqrt(mass_bound*gram_bound)*bound,
-      e[1,]+count_error[seq_len(k)]+mass_bound*bound+gap$gradient_error)
+    error<-c(linear_error[-1]+slope_error+2*sqrt(mass_bound*gram_bound)*bound,
+      cut_error+count_error[seq_len(k)]+mass_bound*bound+gap$gradient_error)
     if(three&&!z$accurate&&sqrt(sum(gradient^2))<=max(1e-5,4*sqrt(sum(error^2)))) {
       score_budget<<-tolerance;return(evaluate(b))
     }

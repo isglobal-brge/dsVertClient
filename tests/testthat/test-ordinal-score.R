@@ -14,13 +14,13 @@ test_that("joint ordinal slopes, every cutpoint and inference agree with polr", 
   testthat::local_mocked_bindings(
     .dsvert_datasources=function(...)conns,.vert_protected_moments=function(...)base,.vert_request=function(...)list(),
     .vert_model_call=function(conns,data,model,action,request=list(),...) {
-      if(action=='bands')return(setNames(rep(list(list(radius=as.list(rep(4,k)),predictor_error=as.list(rep(0,k)),design_radius=8)),2),c('A','B')))
+      if(action=='bands')return(setNames(rep(list(list(radius=as.list(rep(4,k)),predictor_error=as.list(rep(0,k)),design_radius=8)),length(conns)),names(conns)))
       if(action=='series')return(list(A=list(series=list())))
       list()
     },
     .vert_score_pass=function(base,coefficients,kind,data,conns,fraction,approximation=NULL) {
       if(kind=='constants') {
-        value<-c(vapply(seq_len(k+1),function(j)sum(w*(y==j)),numeric(1)),drop(crossprod(x,w*(y<=k))),0,sum(w*(y<=k)*d$o))
+        value<-c(vapply(seq_len(k+1),function(j)sum(w*(y==j)),numeric(1)),drop(crossprod(x,w*(y<=k))),rep(0,length(conns)-1L),sum(w*(y<=k)*d$o))
         fe<-numeric()
       } else {
         eta<-drop(x%*%coefficients)+d$o;cuts<-unlist(approximation$cutpoints)
@@ -28,16 +28,19 @@ test_that("joint ordinal slopes, every cutpoint and inference agree with polr", 
         active<-sapply(seq_len(k),function(j)as.numeric(y==j|y==j+1))
         value<-switch(kind,
           gradient=unlist(lapply(seq_len(k),function(j)drop(crossprod(x,w*active[,j]*q[,j])))),
+          `gradient-sum`=c(drop(crossprod(x[,-1],w*rowSums(active*q))),colSums(w*active*q)),
           objective=colSums(w*active*(pmax(v,0)+log1p(exp(-abs(v))))),
           information={
             curvature<-w*active*q*(1-q);h<-crossprod(x[,-1],x[,-1]*rowSums(curvature))
             c(unlist(lapply(seq_len(p),function(i)h[i,seq_len(i)])),unlist(lapply(seq_len(k),function(j)drop(crossprod(x,curvature[,j])))))
           })
-        fun<-switch(kind,gradient='mean',objective='softplus',information='information')
+        fun<-switch(kind,gradient='mean',`gradient-sum`='mean',objective='softplus',information='information')
         fe<-setNames(rep(0,k),paste0(fun,seq_len(k)))
       }
       list(value=value,error=rep(0,length(value)),function_error=fe,traffic=traffic,profiles=list())
     },.package='dsVertClient')
+  for(owners in c(2L,3L)) {
+  conns<-list(A='a',B='b',C='c')[seq_len(owners)]
   fit<-.vert_ordinal(y~x+z+offset(o),'D','w',NULL,NULL,list(),conns,'na.omit')
   ref<-withCallingHandlers(catalogue_polr_reference(y~x+z+offset(o),d,weights=w),warning=function(w) {
     if(grepl('non-integer #successes',conditionMessage(w),fixed=TRUE))invokeRestart('muffleWarning')
@@ -49,6 +52,7 @@ test_that("joint ordinal slopes, every cutpoint and inference agree with polr", 
   expect_equal(as.numeric(logLik(fit)),as.numeric(logLik(ref)),tolerance=1e-8)
   expect_equal(fit$df.residual,ref$df.residual,tolerance=1e-8)
   expect_equal(nobs(fit),nobs(ref),tolerance=1e-8)
+  }
 })
 test_that('three-category null gradients follow from admitted moments', {
   set.seed(1182);n<-160L;x<-matrix(rnorm(n*4),n,4);y<-sample(1:3,n,TRUE)
