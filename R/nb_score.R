@@ -119,7 +119,10 @@
     theta_same_error<-theta_total_error/theta^2
     theta_info_error<-.vert_nb_theta_error(v[k+2*p+3],e[k+2*p+3],theta_info,theta_same_error,row_bound,theta_radius,beta_radius)
     theta_se_error<-if(theta_info>theta_info_error)theta_info_error/(sqrt(theta_info)*sqrt(theta_info-theta_info_error)*(sqrt(theta_info)+sqrt(theta_info-theta_info_error))) else Inf
-    deviance_error<-2*(score0$error[1]+score0$saturated_error+g*radius)
+    # Saturated NB likelihood also moves with theta. For integer y,
+    # |d saturated/d log(theta)| = theta*(sum_{j=0}^{y-1}1/(theta+j)
+    # - log1p(y/theta)) <= y. Charge its drift on the theta component ball.
+    deviance_error<-2*(score0$error[1]+score0$saturated_error+g*radius+(ysum+y_error)*theta_radius)
     if(valid&&is.finite(se_error)&&se_error<=1e-8&&is.finite(theta_se_error)&&theta_se_error<=1e-8&&
        score0$error[1]+g*radius<=1e-8*max(1,abs(score0$value))&&
        deviance_error<=1e-8*max(1,abs(2*(score0$value-score0$saturated))))break

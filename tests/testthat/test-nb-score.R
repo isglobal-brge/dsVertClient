@@ -123,3 +123,12 @@ test_that('parameter enclosures preserve anisotropic errors inside the root ball
   }
   expect_identical(.vert_nb_parameter_error(diag(2),diag(2),c(0,0),c(0,0),0,1,Inf),rep(Inf,2))
 })
+test_that('saturated NB likelihood drift is bounded on the log-dispersion interval', {
+  y<-c(0,1,2,7,30);w<-c(.5,2,1,.8,1.3)
+  saturated<-function(theta)sum(w*((y+theta)*log1p(y/theta)-ifelse(y==0,0,y*log(y/theta))-
+    lgamma(y+theta)+lgamma(theta)+lgamma(y+1)))
+  for(theta in c(.1,2,100))for(delta in c(-.02,-1e-5,1e-5,.02)) {
+    difference<-abs(saturated(theta*exp(delta))-saturated(theta))
+    expect_lte(difference,sum(w*y)*abs(delta)+1e-10)
+  }
+})
