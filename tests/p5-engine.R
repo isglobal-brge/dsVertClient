@@ -125,6 +125,7 @@ local({
   }),silent=TRUE)
   stopifnot(inherits(forbidden,"try-error"))
   start <- proc.time(); rounds <- 0L; messages <- 0L
+  next_progress <- start[3]+60
   replies <- setNames(rep(list(NULL),owners),sites)
   repeat {
     for(site in sites) if(is.null(replies[[site]])||identical(replies[[site]]$Phase,"waiting"))
@@ -147,6 +148,11 @@ local({
       replies <- setNames(rep(list(NULL),owners),sites)
     }
     if(proc.time()[3]-start[3]>850)stop("P5_CENSORED_TIME: synthetic benchmark exceeded its time budget")
+    if(proc.time()[3]>=next_progress) {
+      bytes <- sum(vapply(records,function(x)x$request_bytes+x$reply_bytes,numeric(1)))
+      cat(sprintf("P5_PROGRESS elapsed=%.1f rounds=%d DSI_MB=%.3f\n",proc.time()[3]-start[3],rounds,bytes/1e6))
+      next_progress <- proc.time()[3]+60
+    }
     if(any(states=="waiting"))Sys.sleep(.001)
   }
   prime <- openssl::bignum("115792089237316195423570985008687907853269984665640564039457584007913129639747")
