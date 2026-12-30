@@ -80,7 +80,9 @@ half the container allowance; the per-owner runtime worker cap is unchanged.
 | cold | MASCOT | 2 | 1 | 1 | 256 | 0 | 3 | 245.15297 | 1065.22024 | 262.465 | 1222 | 546.1 | 4c9c191eba / single-literal |
 | cold | dealer | 2 | 1 | 1 | 256 | 0 | 3 | 1.94759 | 0.09155 | 0.708 | 21 | 162.0 | b995d35efd / original |
 | cold | dealer | 2 | 1 | 1 | 256 | 0 | 1 | 2.09473 | 0.09155 | 0.817 | 21 | 161.9 | feddbfc43e / original |
+| cold | dealer | 2 | 1 | 1 | 256 | 0 | 3 | 3.81399 | 0.10340 | 1.621 | 21 | 158.1 | 4c9c191eba / single-literal |
 | cold | dealer | 3 | 1 | 1 | 256 | 0 | 3 | 2.39243 | 0.21896 | 1.046 | 21 | 173.6 | b995d35efd / original |
+| cold | dealer | 3 | 1 | 1 | 256 | 0 | 3 | 3.23800 | 0.24100 | 1.307 | 21 | 175.4 | 4c9c191eba / single-literal |
 | compare | MASCOT | 2 | 1 | 1 | 256 | 0 | 3 | 55.72889 | 121.20599 | 75.428 | 345 | 465.3 | 4c9c191eba / original |
 | compare | MASCOT | 2 | 1 | 1 | 256 | 0 | 1 | 143.72484 | 136.08691 | 538.749 | 3005 | 488.0 | ce99acce1a / original |
 | compare | MASCOT | 2 | 1 | 1 | 256 | 0 | 3 | 49.41261 | 121.14826 | 50.854 | 345 | 481.0 | 4c9c191eba / payload-last |
@@ -89,6 +91,7 @@ half the container allowance; the per-owner runtime worker cap is unchanged.
 | compare | dealer | 2 | 1 | 1 | 256 | 0 | 3 | 1.89835 | 0.12035 | 0.611 | 14 | 158.1 | b995d35efd / original |
 | compare | dealer | 3 | 1 | 1 | 256 | 0 | 3 | 2.02632 | 0.32369 | 0.760 | 14 | 171.5 | b995d35efd / original |
 | product | MASCOT | 2 | 1 | 1 | 256 | 0 | 1 | 3.60868 | 1.25087 | 2.373 | 82 | 171.0 | d9552afd68 / original |
+| product | MASCOT | 2 | 1 | 1 | 256 | 0 | 3 | 4.85780 | 1.29418 | 3.313 | 82 | 162.5 | 4c9c191eba / single-literal |
 | product | MASCOT | 2 | 64 | 1 | 256 | 0 | 3 | 0.24231 | 0.61054 | 14.788 | 82 | 358.8 | 4c9c191eba / original |
 | product | MASCOT | 2 | 64 | 1 | 256 | 0 | 3 | 0.22857 | 0.60946 | 13.106 | 82 | 348.7 | b1a1160188 / original |
 | product | MASCOT | 2 | 64 | 1 | 256 | 0 | 3 | 0.17339 | 0.60923 | 10.093 | 82 | 350.0 | d9552afd68 / original |
@@ -98,7 +101,9 @@ half the container allowance; the per-owner runtime worker cap is unchanged.
 | product | MASCOT | 2 | 64 | 2 | 256 | 0 | 3 | 0.24090 | 0.61048 | 12.267 | 82 | 372.6 | 4c9c191eba / payload-last |
 | product | MASCOT | 2 | 64 | 4 | 256 | 0 | 3 | 0.27005 | 0.61107 | 14.442 | 82 | 369.0 | 4c9c191eba / payload-last |
 | product | MASCOT | 2 | 1024 | 1 | 256 | 0 | 3 | 0.19846 | 0.60221 | 208.458 | 432 | 519.2 | a5fa1aa735 / original |
+| product | MASCOT | 2 | 1024 | 1 | 256 | 0 | 3 | 0.15240 | 0.60256 | 168.628 | 432 | 540.5 | 4c9c191eba / single-literal |
 | product | MASCOT | 3 | 1 | 1 | 256 | 0 | 1 | 6.49601 | 3.53822 | 4.785 | 93 | 213.6 | d9552afd68 / original |
+| product | MASCOT | 3 | 1 | 1 | 256 | 0 | 3 | 6.01524 | 3.62606 | 4.596 | 93 | 202.6 | 4c9c191eba / single-literal |
 | product | MASCOT | 3 | 64 | 1 | 256 | 0 | 3 | 0.61045 | 1.82535 | 41.017 | 93 | 570.2 | 4c9c191eba / original |
 | product | MASCOT | 3 | 64 | 1 | 256 | 0 | 3 | 0.68858 | 1.82409 | 42.821 | 93 | 539.5 | b1a1160188 / original |
 | product | MASCOT | 3 | 64 | 1 | 256 | 0 | 3 | 0.41521 | 1.82248 | 25.765 | 93 | 543.9 | d9552afd68 / original |
@@ -108,8 +113,13 @@ half the container allowance; the per-owner runtime worker cap is unchanged.
 | product | MASCOT | 3 | 64 | 2 | 256 | 0 | 3 | 0.55419 | 1.82533 | 29.397 | 93 | 551.4 | 4c9c191eba / payload-last |
 | product | MASCOT | 3 | 64 | 4 | 256 | 0 | 3 | 0.60927 | 1.82609 | 32.247 | 93 | 552.4 | 4c9c191eba / payload-last |
 | product | MASCOT | 3 | 1024 | 1 | 256 | 0 | 3 | 0.39313 | 1.80404 | 412.857 | 599 | 793.9 | a5fa1aa735 / original |
+| product | MASCOT | 3 | 1024 | 1 | 256 | 0 | 3 | 0.36960 | 1.80566 | 409.837 | 599 | 813.5 | 4c9c191eba / single-literal |
 | product | dealer | 2 | 1 | 1 | 256 | 0 | 1 | 2.61829 | 0.03697 | 0.719 | 9 | 153.8 | d9552afd68 / original |
+| product | dealer | 2 | 1 | 1 | 256 | 0 | 3 | 2.05202 | 0.04275 | 0.581 | 9 | 147.1 | 4c9c191eba / single-literal |
+| product | dealer | 2 | 64 | 1 | 256 | 0 | 3 | 0.03734 | 0.00157 | 0.690 | 9 | 149.7 | 4c9c191eba / single-literal |
 | product | dealer | 3 | 1 | 1 | 256 | 0 | 1 | 2.17808 | 0.08514 | 0.582 | 9 | 162.3 | d9552afd68 / original |
+| product | dealer | 3 | 1 | 1 | 256 | 0 | 3 | 2.26221 | 0.09466 | 0.648 | 9 | 165.1 | 4c9c191eba / single-literal |
+| product | dealer | 3 | 64 | 1 | 256 | 0 | 3 | 0.03880 | 0.00403 | 0.771 | 9 | 169.5 | 4c9c191eba / single-literal |
 | truncpr | MASCOT | 2 | 1 | 1 | 256 | 0 | 1 | 25.81721 | 96.35651 | 25.127 | 94 | 526.9 | b995d35efd / original |
 | truncpr | MASCOT | 2 | 1 | 1 | 256 | 0 | 3 | 25.22225 | 96.61284 | 24.766 | 129 | 458.6 | ce99acce1a / original |
 | truncpr | MASCOT | 2 | 1 | 1 | 256 | 0 | 3 | 30.28151 | 96.72585 | 31.337 | 129 | 491.4 | 4c9c191eba / payload-last |
@@ -117,9 +127,15 @@ half the container allowance; the per-owner runtime worker cap is unchanged.
 | truncpr | MASCOT | 3 | 1 | 1 | 256 | 0 | 3 | 89.57777 | 289.79544 | 95.021 | 162 | 686.9 | 4c9c191eba / payload-last |
 | truncpr | dealer | 2 | 1 | 1 | 256 | 0 | 3 | 1.74687 | 0.03246 | 0.464 | 8 | 155.1 | b995d35efd / original |
 | truncpr | dealer | 3 | 1 | 1 | 256 | 0 | 3 | 1.83410 | 0.07550 | 0.561 | 8 | 163.9 | b995d35efd / original |
-| warm | MASCOT | 2 | 1 | 1 | 256 | 0 | 1 | 353.19607 | 1260.00682 | 387.988 | 1496 | 557.8 | 4c9c191eba / single-literal |
+| warm | MASCOT | 2 | 1 | 1 | 256 | 0 | 3 | 399.21319 | 1260.29265 | 458.220 | 1496 | 547.0 | 4c9c191eba / single-literal |
 | warm | dealer | 2 | 1 | 1 | 256 | 0 | 3 | 2.29521 | 0.10893 | 0.915 | 25 | 163.7 | b995d35efd / original |
+| warm | dealer | 2 | 1 | 1 | 256 | 0 | 3 | 2.84795 | 0.12283 | 1.395 | 25 | 159.8 | 4c9c191eba / single-literal |
+| warm | dealer | 2 | 1 | 1 | 256 | 1 | 3 | 5.74361 | 0.34622 | 3.390 | 67 | 206.0 | 4c9c191eba / single-literal |
+| warm | dealer | 2 | 1 | 1 | 256 | 4 | 3 | 7.15337 | 0.51160 | 4.466 | 99 | 215.2 | 4c9c191eba / single-literal |
 | warm | dealer | 3 | 1 | 1 | 256 | 0 | 3 | 2.88724 | 0.26082 | 1.235 | 25 | 175.9 | b995d35efd / original |
+| warm | dealer | 3 | 1 | 1 | 256 | 0 | 3 | 3.17035 | 0.28678 | 1.378 | 25 | 178.0 | 4c9c191eba / single-literal |
+| warm | dealer | 3 | 1 | 1 | 256 | 1 | 3 | 6.77301 | 0.82761 | 4.013 | 67 | 231.9 | 4c9c191eba / single-literal |
+| warm | dealer | 3 | 1 | 1 | 256 | 4 | 3 | 5.96600 | 1.22719 | 3.865 | 99 | 258.0 | 4c9c191eba / single-literal |
 
 Instrumented reciprocal stages (nested within the inclusive results above):
 
@@ -128,8 +144,22 @@ Instrumented reciprocal stages (nested within the inclusive results above):
 | MASCOT | 2 | cold | cold | 256 | 0 | 3 | 1064.8150 | 64.7007 | 272.5586 | 4c9c191eba / original |
 | MASCOT | 2 | cold | cold | 256 | 0 | 3 | 1065.3225 | 88.3762 | 405.3479 | 4c9c191eba / payload-last |
 | MASCOT | 2 | cold | cold | 256 | 0 | 3 | 1064.8574 | 65.6891 | 261.3028 | 4c9c191eba / single-literal |
-| MASCOT | 2 | warm | cold | 256 | 0 | 1 | 1065.1437 | 77.0833 | 307.6385 | 4c9c191eba / single-literal |
-| MASCOT | 2 | warm | warm | 256 | 0 | 1 | 194.5020 | 18.5983 | 78.5821 | 4c9c191eba / single-literal |
+| MASCOT | 2 | warm | cold | 256 | 0 | 3 | 1065.3651 | 91.0898 | 379.8688 | 4c9c191eba / single-literal |
+| MASCOT | 2 | warm | warm | 256 | 0 | 3 | 194.5294 | 18.5983 | 76.9815 | 4c9c191eba / single-literal |
+| dealer | 2 | cold | cold | 256 | 0 | 3 | 0.0644 | 0.0459 | 0.6860 | 4c9c191eba / single-literal |
+| dealer | 2 | warm | cold | 256 | 0 | 3 | 0.0641 | 0.0313 | 0.5004 | 4c9c191eba / single-literal |
+| dealer | 2 | warm | cold | 256 | 1 | 3 | 0.0699 | 0.0714 | 0.6072 | 4c9c191eba / single-literal |
+| dealer | 2 | warm | cold | 256 | 4 | 3 | 0.0699 | 0.0730 | 0.5657 | 4c9c191eba / single-literal |
+| dealer | 2 | warm | warm | 256 | 0 | 3 | 0.0182 | 0.0116 | 0.1543 | 4c9c191eba / single-literal |
+| dealer | 2 | warm | warm | 256 | 1 | 3 | 0.2186 | 0.1768 | 1.8728 | 4c9c191eba / single-literal |
+| dealer | 2 | warm | warm | 256 | 4 | 3 | 0.3744 | 0.2578 | 3.0003 | 4c9c191eba / single-literal |
+| dealer | 3 | cold | cold | 256 | 0 | 3 | 0.1505 | 0.0546 | 0.5499 | 4c9c191eba / single-literal |
+| dealer | 3 | warm | cold | 256 | 0 | 3 | 0.1499 | 0.0585 | 0.5433 | 4c9c191eba / single-literal |
+| dealer | 3 | warm | cold | 256 | 1 | 3 | 0.1658 | 0.1029 | 0.7036 | 4c9c191eba / single-literal |
+| dealer | 3 | warm | cold | 256 | 4 | 3 | 0.1658 | 0.0794 | 0.5023 | 4c9c191eba / single-literal |
+| dealer | 3 | warm | warm | 256 | 0 | 3 | 0.0424 | 0.0112 | 0.1404 | 4c9c191eba / single-literal |
+| dealer | 3 | warm | warm | 256 | 1 | 3 | 0.5188 | 0.2739 | 2.3032 | 4c9c191eba / single-literal |
+| dealer | 3 | warm | warm | 256 | 4 | 3 | 0.8887 | 0.3429 | 2.6762 | 4c9c191eba / single-literal |
 
 Common input setup and the final echo/MAC/release remain separately recorded in
 reciprocal_stage_records. Owner CPU omits client work. These nested stages must not
@@ -167,12 +197,24 @@ not final totals or completed unit prices:
 | bench-truncpr-dealer-3-2 | failed | 3.60 | 162.3 | unavailable |
 | bench-v11-cold-mascot-3-1-w1-c0-rpayload-last-1 | censored-time | 855.32 | 850.4 | 2711.929 |
 | bench-v11-cold-mascot-3-1-w1-c0-rsingle-literal-1 | censored-time | 851.91 | 821.3 | 3152.343 |
+| bench-v11-product-dealer-2-1024-w1-c0-rsingle-literal-1 | harness-failure | 0.97 | 80.1 | unavailable |
+| bench-v11-product-dealer-2-16384-w1-c0-rsingle-literal-1 | harness-failure | 0.87 | 79.9 | unavailable |
+| bench-v11-product-dealer-3-1024-w1-c0-rsingle-literal-1 | harness-failure | 0.87 | 79.7 | unavailable |
+| bench-v11-product-dealer-3-16384-w1-c0-rsingle-literal-1 | harness-failure | 0.86 | 79.9 | unavailable |
+| bench-v11-product-mascot-2-16384-w1-c0-rsingle-literal-1 | censored-time | 853.99 | 766.8 | 4139.472 |
+| bench-v11-product-mascot-3-16384-w1-c0-rsingle-literal-1 | censored-time | 854.60 | 1054.3 | 4084.028 |
+| bench-v11-warm-mascot-2-1-w1-c1-rsingle-literal-1 | censored-time | 852.85 | 891.7 | 3243.037 |
+| bench-v11-warm-mascot-3-1-w1-c0-rsingle-literal-1 | censored-time | 853.00 | 832.7 | 2040.287 |
+| bench-v11-warm-mascot-3-1-w1-c1-rsingle-literal-1 | censored-time | 854.87 | 1269.0 | 3329.088 |
 | bench-v5-cold-mascot-3-1 | harness-failure-after-completed-engine | 691.69 | 1617.8 | unavailable |
 
 The first 1,024-item MASCOT batch exceeded the memory watchdog. Later binaries
 tile generation before filling a one-use queue; the working reservation is not a
-whole-runtime memory proof. The first three-owner cold reciprocal saved a validated
+whole-runtime memory proof. The 256/512 MiB per-owner profiles use the same 2 GB
+process-tree watchdog. The first three-owner cold reciprocal saved a validated
 result before an R script-tail editing error; it is excluded from completed medians.
+Four large dealer fixtures failed before online execution because their socket
+paths exceeded the platform limit. Fresh fixtures use short process-local sockets.
 
 ## Native checked-OT measurements
 
