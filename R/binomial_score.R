@@ -13,22 +13,32 @@
     if(!is.finite(explained)||explained<0||explained>=.5)return(NULL)
     slopes<-linear/(1-explained)
     start<-c(qlogis(mu)-sum((center+.5*(1-2*mu)*cross/curvature)*slopes),slopes)
+    H<-.vert_gaussian_information(m,predictors,start,function(eta)stats::plogis(eta)*stats::plogis(-eta))
+    if(is.null(H))return(NULL)
+    inverse<-chol2inv(chol(H))
+    if(any(!is.finite(c(start,inverse))))return(NULL)
+    list(start=start,inverse=inverse)
+  },error=function(e)NULL)
+}
+
+# Gaussian quadrature proposes a working metric from released moments only.
+# It is not an information estimate or an error certificate for the fitted
+# model. Callers still evaluate protected scores and certify final inference.
+.vert_gaussian_information <- function(m,predictors,start,weight) {
+  tryCatch({
+    n<-m$mass;center<-unname(m$center[predictors])
+    covariance<-m$scatter[predictors,predictors,drop=FALSE]/n
     C<-rbind(0,cbind(0,covariance));a<-c(1,center)
     variance<-sum(start*drop(C%*%start))
     if(!is.finite(variance)||variance<=.Machine$double.eps)return(NULL)
     k<-drop(C%*%start)/sqrt(variance)
-    # Gaussian quadrature only proposes a positive working metric. Its error
-    # does not enter the model; BFGS uses certified protected score evaluations.
     J<-matrix(0,20L,20L)
     J[cbind(1:19,2:20)]<-J[cbind(2:20,1:19)]<-sqrt(1:19)
     rule<-eigen(J,symmetric=TRUE);nodes<-rule$values;weights<-rule$vectors[1L,]^2
-    eta<-sum(a*start)+sqrt(variance)*nodes
-    q<-stats::plogis(eta)*stats::plogis(-eta)
+    eta<-sum(a*start)+sqrt(variance)*nodes;q<-weight(eta)
+    if(length(q)!=length(nodes)||any(!is.finite(q)|q<=0))return(NULL)
     m0<-sum(weights*q);m1<-sum(weights*q*nodes);m2<-sum(weights*q*nodes^2)
-    H<-n*(m0*(C+tcrossprod(a))+m1*(tcrossprod(a,k)+tcrossprod(k,a))+(m2-m0)*tcrossprod(k))
-    inverse<-chol2inv(chol(H))
-    if(any(!is.finite(c(start,inverse))))return(NULL)
-    list(start=start,inverse=inverse)
+    n*(m0*(C+tcrossprod(a))+m1*(tcrossprod(a,k)+tcrossprod(k,a))+(m2-m0)*tcrossprod(k))
   },error=function(e)NULL)
 }
 

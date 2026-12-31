@@ -65,12 +65,16 @@
   if(intercept)start[1]<-log(max(m$center[response],.Machine$double.eps))
   theta<-if(is.null(init.theta))max(.1,m$center[response]^2/max(m$scatter[response,response]/mass-m$center[response],.1)) else init.theta
   if(length(theta)!=1L||!is.finite(theta)||theta<=0)stop("Supply a positive finite init.theta",call.=FALSE)
-  start[p+1L]<-log(theta)
+  start[p+1L]<-log(theta);starting_inverse<-NULL
   if(three&&intercept&&!length(base$plan$offsets)) {
     proposal<-.vert_nb_proposal(m,response,predictors)
     if(!is.null(proposal)) {
       start[seq_len(p)]<-proposal$beta
       if(is.null(init.theta)&&!is.null(proposal$theta))start[p+1L]<-log(proposal$theta)
+      t<-exp(start[p+1L])
+      working<-.vert_gaussian_information(m,predictors,proposal$beta,function(eta)t*stats::plogis(eta-log(t)))
+      if(!is.null(working))starting_inverse<-tryCatch(chol2inv(chol(working)),error=function(e)NULL)
+      if(!is.null(starting_inverse)&&any(!is.finite(starting_inverse)))starting_inverse<-NULL
     }
   }
   run<-function(b,kind,budget=tolerance) {
@@ -127,6 +131,7 @@
     refine()
     theta<-exp(start[p+1]);curvature<-max(1e-4,theta*m$center[response]/(theta+m$center[response]))
     initial<-matrix(0,p+1,p+1);initial[seq_len(p),seq_len(p)]<-.vert_inverse(gram)/curvature
+    if(!is.null(starting_inverse))initial[seq_len(p),seq_len(p)]<-starting_inverse
     # A null-model scale for log(theta), approaching the Poisson-limit Fisher
     # curvature. This only proposes BFGS steps; the objective search and final
     # joint-information certificate still decide acceptance.
