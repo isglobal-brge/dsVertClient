@@ -13,7 +13,7 @@
   T
 }
 
-.vert_coordinate_report <- function(T,b,V,radius,covariance,same=NULL,exponent=NULL) {
+.vert_coordinate_report <- function(T,b,V,radius,covariance,same=NULL,exponent=NULL,weight_error=0) {
   p<-ncol(T);eps<-.Machine$double.eps
   beta<-drop(T%*%b);names(beta)<-rownames(T)
   vcov<-T%*%V%*%t(T)
@@ -25,9 +25,13 @@
   delta<-norm^2*covariance+round_var;variance<-diag(vcov)
   se<-max(ifelse(variance>delta,delta/(sqrt(variance)+sqrt(pmax(0,variance-delta))),sqrt(delta)))
   if(!is.null(same)&&!is.null(exponent)&&is.finite(same)&&same>=0&&is.finite(exponent)&&exponent>=0) {
+    if(length(weight_error)!=1L||!is.finite(weight_error)||weight_error<0||weight_error>=1)
+      stop("Invalid coordinate weight error bound",call.=FALSE)
     e<-norm^2*same+round_var
-    up<-expm1(exponent)*variance+exp(exponent)*e
-    down<- -expm1(-exponent)*variance+exp(-exponent)*e
+    # Congruence preserves Loewner order. Relative row-weight error w gives
+    # covariance factors 1/(1+w) and 1/(1-w), also after applying T.
+    up<-expm1(exponent)*variance+exp(exponent)*(e+weight_error/(1-weight_error)*(variance+e))
+    down<- -expm1(-exponent)*variance+exp(-exponent)*(e+weight_error/(1+weight_error)*(variance-e))
     sharp<-max(up/(sqrt(variance+up)+sqrt(variance)),down/(sqrt(variance)+sqrt(pmax(0,variance-down))))*(1+64*eps)
     se<-min(se,sharp)
   }

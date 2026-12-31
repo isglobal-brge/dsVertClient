@@ -29,10 +29,10 @@
   relative<-weight_error/(1-weight_error)
   # Exact weights move the score by at most relative*residual_mass (or a
   # supplied sharper weight_score) and scale the information by a factor in
-  # [1/(1+e), 1/(1-e)].
+  # [1-e, 1+e].
   shift<-if(is.null(weight_score))relative*residual_mass else weight_score
   if(length(shift)!=1L||!is.finite(shift)||shift<0)stop("Invalid weight score bound",call.=FALSE)
-  g<-g+shift;lower<-lower/(1+weight_error)
+  g<-g+shift;lower<-lower*(1-weight_error)
   radius<-2*g/lower
   if(is.null(row_bound)) {
     rows<-vapply(predictors,function(name)
@@ -55,8 +55,8 @@
   same<-norm_inverse^2*information_error/(1-norm_inverse*information_error)+norm_inverse*residual
   t<-row_bound*radius
   if(is.finite(same)&&same>=0&&all(variances>same)&&is.finite(t)&&t>=0) {
-    up<-expm1(t)*variances+exp(t)*(same+weight_error*(variances+same))
-    down<- -expm1(-t)*variances+exp(-t)*(same+weight_error*(variances-same))
+    up<-expm1(t)*variances+exp(t)*(same+relative*(variances+same))
+    down<- -expm1(-t)*variances+exp(-t)*(same+weight_error/(1+weight_error)*(variances-same))
     sharp<-max(up/(sqrt(variances+up)+sqrt(variances)),
       down/(sqrt(variances)+sqrt(pmax(0,variances-down))))*(1+64*eps)
     se_error<-min(se_error,sharp)
@@ -67,7 +67,7 @@
   if(!is.null(attr(m,"coordinates"))&&!is.null(coefficients)) {
     T<-.vert_coordinate_matrix(m,names(coefficients))
     reported<-.vert_coordinate_report(T,coefficients,inverse,radius,covariance_error,
-      same=if(weight_error==0)same else NULL,exponent=row_bound*radius)
+      same=same,exponent=row_bound*radius,weight_error=weight_error)
     valid<-valid&&is.finite(reported$coef)&&reported$coef<=1e-8&&is.finite(reported$se)&&reported$se<=1e-8
   }
   list(reported=reported,valid=isTRUE(valid),coef=radius,se=se_error,score=g,xy=xyerror,weights=2*shift/lower,covariance=covariance_error,

@@ -28,3 +28,16 @@ test_that("reported radius covers coefficient, covariance and SE perturbations",
     expect_lte(max(abs(sqrt(diag(covariance))-sqrt(diag(z$covariance)))),z$se)
   }
 })
+test_that("weight perturbations retain their Loewner bounds in reported coordinates", {
+  T<-rbind(c(1,-50/16,-200/64),c(0,1/16,0),c(0,0,1/64))
+  V<-matrix(c(.04,.002,-.001,.002,.07,.004,-.001,.004,.06),3)
+  b<-c(.1,.4,-.3)
+  for(w in c(1e-10,.01,.2))for(t in c(0,.01)) {
+    z<-.vert_coordinate_report(T,b,V,0,1,same=0,exponent=t,weight_error=w)
+    before<-sqrt(diag(T%*%V%*%t(T)))
+    for(factor in c(exp(t)/(1-w),exp(-t)/(1+w))) {
+      after<-sqrt(diag(T%*%(factor*V)%*%t(T)))
+      expect_lte(max(abs(after-before)),z$se)
+    }
+  }
+})
