@@ -370,13 +370,14 @@
     p1
   }
   cohort<-digest::digest(list(expressions=recipe$expressions,subset=subset,na.action=na.action),algo="sha256")
-  cached<-.vert_gram_cache[[signature]]
-  if(joint&&mode=="gram"&&!is.null(cached)&&identical(attr(cached,"cohort"),cohort)&&attr(cached,"fraction")>=fraction) {
+  # Several column sets of the same rows may be cached, most recent first.
+  entries<-if(mode=="gram").vert_gram_cache[[signature]] else NULL
+  for(cached in entries)if(joint&&identical(attr(cached,"cohort"),cohort)&&attr(cached,"fraction")>=fraction) {
     attr(cached,"cost.estimate")<-.vert_mpc_preflight(list(family=family,n=prepared[[1]]$n,parameters=p,mode=mode),length(conns),fraction,cached=TRUE)
     attr(cached,"traffic")<-list(cached=TRUE,keys=0,inputs=0,replies=0,relay_legs=0)
     return(list(moments=cached,recipe=recipe,columns=attr(cached,"columns"),prepared=attr(cached,"prepared")))
   }
-  if(mode=="gram"&&!is.null(cached)&&cached$n==prepared[[1]]$n&&all(requested%in%names(cached$center))&&attr(cached,"fraction")>=fraction&&
+  for(cached in entries)if(cached$n==prepared[[1]]$n&&all(requested%in%names(cached$center))&&attr(cached,"fraction")>=fraction&&
       identical(attr(cached,"definitions")[requested],definitions)) {
     attr(cached,"cost.estimate")<-.vert_mpc_preflight(list(family=family,n=prepared[[1]]$n,parameters=p,mode=mode),length(conns),fraction,cached=TRUE)
     if(!joint).vert_model_call(conns,data,model,"plan",make_plan("",ds.vert.key(conns)))
@@ -518,7 +519,14 @@
   }
   if(!identical(normalize,FALSE))attr(moments,"coordinates")<-coordinates
   if(identical(normalize,"moments"))moments<-.vert_restore_moments(moments)
-  if(mode=="gram").vert_gram_cache[[signature]]<-moments
+  if(mode=="gram") {
+    # Keep other column sets of these rows; drop the entries that this result
+    # serves under the same conditions, at least as precisely.
+    covered<-function(e)attr(moments,"fraction")>=attr(e,"fraction")&&(identical(attr(e,"cohort"),cohort)||
+      moments$n==plan$n&&e$n==plan$n&&all(names(e$center)%in%names(moments$center))&&
+      identical(attr(moments,"definitions")[names(e$center)],attr(e,"definitions")))
+    .vert_gram_cache[[signature]]<-c(list(moments),Filter(Negate(covered),.vert_gram_cache[[signature]]))
+  }
   retained<-isTRUE(retain)
   list(moments=moments,recipe=recipe,columns=columns,prepared=prepared,
     model=model,plan=plan,cost_estimate=estimate)
