@@ -54,7 +54,7 @@
       same<-min(same,sharper*(1+128*dimension*eps))
     }
   }
-  if(weight_error==0&&lower>0&&residual<1&&is.finite(same)&&same>=0) {
+  if((weight_error==0||!is.null(score_link))&&lower>0&&residual<1&&is.finite(same)&&same>=0) {
     # Bound H(beta)^-1 g before taking a norm. For the map with this fixed
     # inverse, ||F'(b)|| <= kappa*expm1(B*r) throughout the radius-r ball.
     # A displacement <= r/2 and contraction <= 1/2 certify a root in that
@@ -79,9 +79,16 @@
         step_norm<-min(step_norm,(solved+shared)*(1+64*dimension*eps))
       }
     }
-    displacement_bound<-(step_norm+same*g)*(1+64*dimension*eps)
+    # Exact propensity weights lie between (1-e) and 1/(1-e) times the
+    # used weights. Their inverse-information change is at most
+    # e/(1-e) * ||H_used^-1||. Keep the known score direction and add only
+    # the unknown weight-score shift as an operator-norm enclosure.
+    a<-max(rowSums(abs(inverse)));same_score<-same
+    if(weight_error>0)same_score<-(same+relative*(a+same))*(1+128*dimension*eps)
+    displacement_bound<-(step_norm+a*shift+same_score*g)*(1+64*dimension*eps)
     candidate<-2*displacement_bound
-    contraction<-expm1(row_bound*candidate)*(max(rowSums(abs(h)))+information_error)/lower*(1+64*dimension*eps)
+    contraction<-expm1(row_bound*candidate)*(max(rowSums(abs(h)))+information_error)/
+      ((1-weight_error)*lower)*(1+64*dimension*eps)
     if(is.finite(candidate)&&candidate>=0&&candidate<radius&&is.finite(contraction)&&contraction<=.5) {
       # The candidate ball proves existence first. On that same ball, the
       # fixed-point remainder gives distance <= displacement/(1-contraction).

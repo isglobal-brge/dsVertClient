@@ -1,0 +1,38 @@
+test_that('shared score balls enclose roots and covariance under uncertain weights', {
+  set.seed(810)
+  for(p in c(2L,5L))for(location in c(0,20))for(e in c(1e-12,1e-10)) {
+    n<-160L;z<-matrix(rnorm(n*p),n,p);X<-cbind(1,z)
+    colnames(X)<-c('(Intercept)',paste0('x',seq_len(p)))
+    y<-rbinom(n,1,plogis(.1+drop(z%*%rep(.2,p))));w<-runif(n,.6,2)
+    exact_w<-w*(1+.9*e*sin(seq_len(n)));tight<-glm.control(epsilon=1e-15,maxit=200)
+    used_fit<-suppressWarnings(glm.fit(X,y,weights=w,family=binomial(),control=tight))
+    exact_fit<-suppressWarnings(glm.fit(X,y,weights=exact_w,family=binomial(),control=tight))
+    expect_true(used_fit$converged&&exact_fit$converged)
+    start<-used_fit$coefficients;truth<-exact_fit$coefficients
+    beta<-start+2e-10*sin(seq_along(start));mu<-plogis(drop(X%*%beta))
+    link_error<-2e-11;delta<-link_error*sin(seq_len(n));G<-crossprod(X,X*w)
+    h<-crossprod(X,X*(w*mu*(1-mu)));A<-solve(h)
+    D<-cbind(y,X[,-1,drop=FALSE]);mass<-sum(w);center<-colSums(D*w)/mass
+    m<-.vert_moments(n,mass,center,crossprod(D,D*w)-mass*outer(center,center))
+    attr(m,'raw.error')<-list(mass=1e-12,first=setNames(rep(1e-12,p+1L),colnames(D)),
+      second=matrix(1e-11,p+1L,p+1L,dimnames=list(colnames(D),colnames(D))))
+    attr(m,'weight_min')<-min(w)
+    attr(m,'coordinates')<-list(center=setNames(c(0,rep(location,p)),colnames(D)),
+      scale=setNames(rep(1,p+1L),colnames(D)))
+    args<-list(m=m,h=h,inverse=A,gradient=drop(crossprod(X,w*(mu+delta-y))),
+      score_error=link_error*sqrt(mass*diag(G)),information_error=rep(1e-12,(p+1L)*(p+2L)/2L),
+      response='y',predictors=colnames(X)[-1],intercept=TRUE,row_bound=max(sqrt(rowSums(X^2))),
+      weight_error=e,residual_mass=sum(w*abs(y-mu)*sqrt(rowSums(X^2))),coefficients=beta)
+    old<-do.call(.vert_glm_certificate,args)
+    improved<-do.call(.vert_glm_certificate,c(args,list(score_link=list(error=link_error,quantization=rep(0,p+1L)))))
+    target_mu<-plogis(drop(X%*%truth));V<-solve(crossprod(X,X*(exact_w*target_mu*(1-target_mu))))
+    expect_lte(sqrt(sum((truth-beta)^2)),improved$coef)
+    expect_lte(max(abs(sqrt(diag(V))-sqrt(diag(A)))),improved$se)
+    expect_lte(norm(V-A,'2'),improved$covariance)
+    expect_lte(improved$coef,old$coef)
+    T<-.vert_coordinate_matrix(m,names(beta))
+    expect_lte(max(abs(T%*%(truth-beta))),improved$reported$coef)
+    expect_lte(max(abs(sqrt(diag(T%*%V%*%t(T)))-sqrt(diag(T%*%A%*%t(T))))),improved$reported$se)
+    expect_lte(max(abs(T%*%(V-A)%*%t(T))),improved$reported$covariance.error)
+  }
+})
