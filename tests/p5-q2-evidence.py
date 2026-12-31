@@ -42,6 +42,12 @@ for folder in sorted((root / "qualified").glob("*")):
                       score_evaluations=len(value["iterations"]), information_evaluations=value["information_evaluations"],
                       information_chunks=value.get("information_chunks", 1), fraction_refinements=value["fraction_refinements"],
                       native_model_seconds=value["seconds"], model_native_payload_bytes=model)
+        admission_bytes = admission["share_layer"]["cost"]["native_payload_bytes"] + admission["circuit"]["native_payload_bytes"]
+        guard_bytes = guard["arithmetic"]["native_payload_bytes"] + sum(x["native_payload_bytes"] for x in guard["circuits"])
+        record.update(admission_native_payload_bytes=admission_bytes, guard_native_payload_bytes=guard_bytes,
+                      complete_native_payload_bytes=model+admission_bytes+guard_bytes,
+                      two_relay_legs_bytes=2*(model+admission_bytes+guard_bytes),
+                      final_guard_reuses_initial=value["gates"]["final"].get("reused_initial_guard", False))
         record["completed_record_sha256"] = hashlib.sha256(complete.read_bytes()).hexdigest()
     elif refuse.exists():
         record.update(status="refused", refusal=json.loads(refuse.read_text())["refusal"])
