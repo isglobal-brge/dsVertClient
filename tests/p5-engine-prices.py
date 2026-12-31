@@ -236,7 +236,7 @@ prices["native_binary_records"] = native_binary
 # Complete native batches are useful protocol measurements, but never DSI
 # prices. Keep failed/censored batches without dividing their partial counters.
 native_integer = []
-for path in sorted(list(root.glob("native-d-*/resources.json")) + list(root.glob("native-e-*/resources.json"))):
+for path in sorted(list(root.glob("native-d-*/resources.json")) + list(root.glob("native-e-*/resources.json")) + list(root.glob("native-f-*/resources.json"))):
     profile_path = path.parent / "profile.json"
     if not profile_path.exists():
         continue
@@ -256,6 +256,7 @@ for path in sorted(list(root.glob("native-d-*/resources.json")) + list(root.glob
                   process_tree_wall_seconds=resource["wall_seconds"],
                   process_tree_core_seconds=resource["core_seconds"],
                   process_tree_peak_rss_bytes=resource["peak_rss_bytes"],
+                  workers=resource["workers"], cpu_scope=resource["cpu_scope"],
                   affinity=resource["affinity"], contention=resource.get("contention"),
                   watchdog_sha256=resource.get("watchdog_sha256"),
                   mask_bits=64, check_bits=40, ot_bits=128, ot_padding_rows=192)

@@ -75,6 +75,27 @@ test_that("committed measurements retain trials and explicit missing engine pric
   expect_true(all(vapply(grid, function(x) x$status %in% c("undecided","no-go"), logical(1))))
 })
 
+test_that("native numerical fits retain certificates without completing the protected-fit gate", {
+  prices <- jsonlite::fromJSON("inst/extdata/mpc-costs.json", simplifyVector = FALSE)
+  expect_true(length(prices$native_fit_records)>0)
+  for(r in prices$native_fit_records) {
+    expect_false(r$full_protected_fit)
+    expect_identical(r$scope,"native-numerical-fit-only")
+    if(r$status=="completed") {
+      expect_true(r$result$certificate$Complete && r$result$certificate$Pass)
+      expect_gt(r$native_serialized_bytes,0)
+      expect_true(all(unlist(r$result$reference_errors)<1e-8))
+    } else {
+      expect_null(r$native_serialized_bytes)
+      expect_null(r$result)
+    }
+  }
+  for(family in c("binomial","poisson")) for(owners in 2:3) {
+    completed <- Filter(function(r)r$family==family && r$owners==owners && r$status=="completed",prices$native_fit_records)
+    expect_true(length(completed)>0)
+  }
+})
+
 test_that("GEE sandwiches use piece C for both owner rosters", {
   for(owners in 2:3) {
     workloads <- .vert_mpc_workloads(owners=owners,passes=1)
