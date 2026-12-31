@@ -117,7 +117,9 @@
     expected_error<-inverse_bound(expected,covariance);norm<-expected_error$norm
     cov_error<-if(norm*change<1)norm^2*change/(1-norm*change)+norm*expected_error$residual else Inf
     se_error<-max(cov_error/(sqrt(diag(covariance))+sqrt(pmax(0,diag(covariance)-cov_error))))
-    theta_change<-.vert_nb_theta_drift(theta,mass,ysum,row_bound,radius)
+    mass_error<-if(is.null(raw_error$mass))0 else raw_error$mass
+    theta_change<-.vert_nb_theta_drift(theta,mass+mass_error,
+      ysum+y_error+4*.Machine$double.eps*abs(ysum),row_bound,radius)
     theta_total_error<-e[k+2*p+1]+2*theta*e[k+2*p+2]+theta^2*e[k+2*p+3]+score0$intercept_error+
       (ysum+theta*mass)*z$function_error["information"]+2*theta*mass*z$function_error["mean"]
     theta_info_error<-exp(2*radius)*(theta_total_error+theta_change)/theta^2+
