@@ -43,11 +43,13 @@ if(family=='binomial') {
     write.csv(do.call(rbind,passes),file.path(root,'passes.csv'),row.names=FALSE);z
   },.package='dsVertClient',.env=globalenv())
 }
-exact_se<-function(g){x<-model.matrix(g);mu<-fitted(g);v<-switch(g$family$family,binomial=mu*(1-mu),poisson=mu,gaussian=NULL)
-  if(is.null(v))return(sqrt(diag(vcov(g))));sqrt(diag(solve(crossprod(x*sqrt(g$prior.weights*v)))))}
+exact_covariance<-function(g){x<-model.matrix(g);mu<-fitted(g);v<-switch(g$family$family,binomial=mu*(1-mu),poisson=mu,gaussian=NULL)
+  if(is.null(v))return(vcov(g));solve(crossprod(x*sqrt(g$prior.weights*v)))}
+exact_se<-function(g)sqrt(diag(exact_covariance(g)))
 compare_glm<-function(fit,ref,tag) {
   errors[paste0(tag,'_coef')]<<-max(abs(coef(fit)-coef(ref)))
   errors[paste0(tag,'_se')]<<-max(abs(fit$se-exact_se(ref)))
+  errors[paste0(tag,'_covariance')]<<-max(abs(vcov(fit)-exact_covariance(ref)))
   errors[paste0(tag,'_deviance')]<<-abs(fit$deviance-deviance(ref))/max(1,deviance(ref))
 }
 if(family%in%c('gaussian','poisson','binomial')) {
@@ -64,8 +66,10 @@ if(family%in%c('gaussian','poisson','binomial')) {
     stopifnot(fit$score.error<=1e-8,fit$se.error<=1e-8,fit$deviance.error<=1e-8*max(1,abs(fit$deviance)))
     stopifnot(errors['binomial_coef']<=fit$score.error,errors['binomial_se']<=fit$se.error,
       abs(fit$deviance-deviance(ref))<=fit$deviance.error)
+    if(!is.null(fit$covariance.error))stopifnot(errors['binomial_covariance']<=fit$covariance.error)
     if(n==200L&&P==5L&&!nzchar(Sys.getenv('DSVERT_START_NEAR')))stopifnot(fit$information.passes==1L)
     saveRDS(fit,file.path(root,'fit.rds'))
+    saveRDS(ref,file.path(root,'reference.rds'))
     print(c(coefficient_bound=fit$score.error,se_bound=fit$se.error,deviance_bound=fit$deviance.error,
       score_evaluations=fit$score.evaluations,information_passes=fit$information.passes))
   }
