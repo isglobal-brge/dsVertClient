@@ -1,6 +1,22 @@
 # Benchmark continuation only: combine complete, verified output requests in
 # their requested order. This is the same assembly used by row3 information;
 # every numerical enclosure comes from the actual native request that ran.
+# Synthetic continuation only. The caller has already checked the complete
+# fixture, installed implementation and moment request, and this runs only at
+# the production cache lookup after fresh owner preparation and admission.
+# Service identities may have recovered; no native state or key is replayed.
+row3_rebind_moments <- function(moments,plan,coordinates,definitions,cohort,fraction,key) {
+  stopifnot(identical(attr(moments,'coordinates'),coordinates),
+    identical(attr(moments,'definitions'),definitions),
+    identical(attr(moments,'cohort'),cohort),
+    identical(attr(moments,'fraction'),fraction),
+    identical(attr(moments,'columns'),plan$columns),
+    identical(moments$n,plan$n),
+    is.character(key),length(key)==1L,nzchar(key))
+  attr(moments,'score.signature')<-key
+  moments
+}
+
 row3_information_families <- function(base,sites) {
   cols<-base$columns[-1L]
   if(attr(base$recipe$terms,'intercept'))cols<-c(list(list(site=sites[1L],factors=list())),cols)

@@ -44,3 +44,23 @@ test_that('continuation keeps completed requests and separates new product famil
   expect_identical(row3_information_families(base,c('A','B','C')),
     c(0L,0L,0L,0L,0L,0L,0L,0L,3L,0L))
 })
+
+test_that('synthetic moment replay rebinds only after exact admission metadata checks', {
+  source(test_path('..','row3-piece-merge.R'),local=TRUE)
+  m<-structure(list(n=100L,mass=100,center=c(x=50),scatter=matrix(7)),
+    coordinates=list(center=c(x=48),scale=c(x=8)),definitions=list(x='exact definition'),
+    cohort=list(subset='x>0'),fraction=48L,columns=list(list(name='x',site='A')),
+    score.signature='old admitted identity',raw.error=list(mass=1e-12))
+  args<-list(moments=m,plan=list(n=100L,columns=attr(m,'columns'),keys=list(A='recovered')),
+    coordinates=attr(m,'coordinates'),definitions=attr(m,'definitions'),
+    cohort=attr(m,'cohort'),fraction=48L,key='new admitted identity')
+  z<-do.call(row3_rebind_moments,args)
+  expect_identical(attr(z,'score.signature'),'new admitted identity')
+  attr(z,'score.signature')<-attr(m,'score.signature')
+  expect_identical(z,m)
+  changes<-list(function(a){a$coordinates$center[1]<-49;a},
+    function(a){a$definitions$x<-'different';a},function(a){a$cohort$subset<-'x>1';a},
+    function(a){a$fraction<-52L;a},function(a){a$plan$columns[[1]]$site<-'B';a},
+    function(a){a$plan$n<-99L;a})
+  for(change in changes)expect_error(do.call(row3_rebind_moments,change(args)))
+})
