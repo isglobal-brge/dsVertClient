@@ -122,11 +122,13 @@ pilot_observer_cpu = sum(run["observer"]["core_seconds"] for run in pilots if ru
 # discarding a complete numerical comparison when this soft target is exceeded.
 total_cpu = cpu + pilot_cpu + observer_cpu + pilot_observer_cpu
 validations = {}
-for name in ("new-cross-checks", "complete-guard-checks", "ordinary-build", "tagged-vet", "production-isolation", "buffer-cross-checks", "buffered-guard-checks", "buffered-vet"):
+for name in ("new-cross-checks", "complete-guard-checks", "ordinary-build", "tagged-vet", "production-isolation", "buffer-cross-checks", "buffered-guard-checks", "buffered-vet", "concurrent-guard-checks"):
     path = scratch / name / "resources.json"
     data = json.loads(path.read_text())
-    if data["status"] != "completed" or data["exit_code"]:
-        raise ValueError("required validation did not pass")
+    if data["status"] != "completed" or data["exit_code"] or data["workers"] != 1:
+        raise ValueError("required validation did not pass on one CPU")
+    if data["wall_seconds"] >= 900 or data["peak_rss_bytes"] > 2_000_000_000:
+        raise ValueError("validation exceeded command resources")
     validations[name] = {k: data[k] for k in resource_keys}
     validations[name]["log_sha256"] = sha(path.parent / "run.log")
     manifest_path = path.parent / "source.json"
@@ -134,6 +136,18 @@ for name in ("new-cross-checks", "complete-guard-checks", "ordinary-build", "tag
         manifest = json.loads(manifest_path.read_text())
         validations[name]["source"] = manifest
         validations[name]["server_revision"] = revision_for(manifest["source_sha256"])
+
+concurrent = json.loads((scratch / "concurrent-guard-checks" / "checks.json").read_text())
+if concurrent["production_release"] or concurrent["binary_sha256"] not in snapshots:
+    raise ValueError("concurrent validation binary or scope differs")
+if [group["owners"] for group in concurrent["groups"]] != [2, 3]:
+    raise ValueError("concurrent roster coverage differs")
+for group in concurrent["groups"]:
+    if group["overlapping_processes"] != 2 or [d["name"] for d in group["decisions"]] != ["ordinary", "isolating"]:
+        raise ValueError("concurrent overlap or fixtures differ")
+    if [d["passed"] for d in group["decisions"]] != [[True, True], [False, False]] or not all(d["numerical_agreement"] for d in group["decisions"]):
+        raise ValueError("concurrent numerical decisions differ")
+validations["concurrent-guard-checks"]["checks"] = concurrent
 
 out = dict(scope="tests-only native protected guard; fixed sample, not the full Step M grid",
            production_release=False, sample_complete=True, sample_selection="replicate 1; unchanged original 200-draw order",
@@ -150,7 +164,7 @@ out = dict(scope="tests-only native protected guard; fixed sample, not the full 
            round_scope="public dependency schedule; tile payload messages counted separately",
            binaries=snapshots,
            client_tools_sha256={name: sha(Path(__file__).parent / name) for name in
-                                ("p5-run.py", "p5-p-continue.py", "p5-p-evidence.py")},
+                                ("p5-run.py", "p5-p-continue.py", "p5-p-evidence.py", "p5-p-concurrent.py")},
            resources=resources, validations=validations, cases=cases)
 text = json.dumps(out, indent=2) + "\n"
 if "/workspace/" in text:
