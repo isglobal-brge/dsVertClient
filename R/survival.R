@@ -64,8 +64,14 @@
       args<-c(args,list(kind=kind,radius=radius,tolerance=budget))
       series<-.vert_model_call(conns[1],data,base$model,"series",args)[[1]]$series
       approximation<-list(periods=as.list(unname(alpha)),radius=radius,tolerance=budget,series=series)
+      if(three&&cloglog&&kind=="gradient")approximation$gradient_sum<-TRUE
     }
-    z<-.vert_score_pass(base,unname(coefficients),kind,data,conns,fraction,approximation)
+    pass_fraction<-fraction
+    if(three&&kind=="gradient"&&budget>tolerance) {
+      pass_fraction<-min(fraction,32L)
+      approximation$quantization_target<-budget*m$mass/4
+    }
+    z<-.vert_score_pass(base,unname(coefficients),kind,data,conns,pass_fraction,approximation)
     if(kind!="constants")for(j in seq_len(k)) {
       error<-sum(vapply(bands,function(x)x$predictor_error[[j]],numeric(1)));predictor_error<<-max(predictor_error,error)
       for(fun in names(lipschitz)) {
@@ -106,10 +112,15 @@
     if(cloglog) {
       # Exact exponentials of the at-risk rows without an event, minus the
       # event rows' certified u/expm1(u) totals; no linear term.
-      v<-matrix(z$value[seq_len(size*k)],size,k)-matrix(z$value[size*k+seq_len(size*k)],size,k)
-      e<-matrix(z$error[seq_len(size*k)],size,k)+matrix(z$error[size*k+seq_len(size*k)],size,k)
-      gradient<-c(rowSums(v[-1,,drop=FALSE]),v[1,])
-      error<-c(rowSums(e[-1,,drop=FALSE])+sqrt(k*mass_bound*gram_bound)*bound,e[1,]+(events+events_error)*bound)
+      if(three) {
+        gradient<-z$value
+        error<-z$error+c(sqrt(k*mass_bound*gram_bound)*bound,(events+events_error)*bound)
+      } else {
+        v<-matrix(z$value[seq_len(size*k)],size,k)-matrix(z$value[size*k+seq_len(size*k)],size,k)
+        e<-matrix(z$error[seq_len(size*k)],size,k)+matrix(z$error[size*k+seq_len(size*k)],size,k)
+        gradient<-c(rowSums(v[-1,,drop=FALSE]),v[1,])
+        error<-c(rowSums(e[-1,,drop=FALSE])+sqrt(k*mass_bound*gram_bound)*bound,e[1,]+(events+events_error)*bound)
+      }
       return(result(gradient,error))
     }
     # Three owners return each period's intercept total and the slope totals
@@ -184,7 +195,7 @@
       initial<-.vert_inverse(assemble(run(start,"information"))$h);information_passes<-information_passes+1L
     } else initial<-last_inverse
     refresh_metric<-!metric_ready
-    opt<-.vert_bfgs(evaluate,start,scale,maxit=maxit,initial_inverse=initial,initial_evaluation=initial_evaluation,slope_only=TRUE,
+    opt<-.vert_bfgs(evaluate,start,scale,maxit=maxit,initial_inverse=initial,initial_evaluation=initial_evaluation,slope_only=TRUE,contraction_limit=Inf,
       stop_test=function(b,z,h)isTRUE(z$accurate)&&(2*max(rowSums(abs(h)))*sqrt(sum(z$gradient^2))<=coefficient_goal||
         sqrt(sum(z$gradient^2))<=2*sqrt(sum(z$error[-1]^2))||
         (refresh_metric&&max(abs(z$gradient)/sqrt(pmax(scale,1)))<=1e-4)))

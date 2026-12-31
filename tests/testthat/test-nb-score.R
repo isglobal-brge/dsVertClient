@@ -168,3 +168,17 @@ test_that('joint NB information charges every dispersion multiplier', {
     expect_gte(.vert_nb_information_error(e,p,theta,0,0,1,c(mean=0,information=0),0,0),theta^2)
   }
 })
+
+test_that('negative-binomial starts use only released log-linear moments', {
+  center<-c(y=2,x=3,z=-4);covariance<-matrix(c(1,.2,.2,2),2)
+  beta<-c(.2,-.1);variance<-drop(t(beta)%*%covariance%*%beta)
+  scatter<-matrix(0,3,3,dimnames=list(names(center),names(center)))
+  scatter[-1,-1]<-covariance*300;scatter[-1,1]<-scatter[1,-1]<-drop(covariance%*%beta)*600
+  scatter[1,1]<-300*(2+4*(1.5*exp(variance)-1))
+  m<-list(mass=300,center=center,scatter=scatter)
+  z<-.vert_nb_proposal(m,'y',c('x','z'))
+  expect_equal(unname(z$beta),unname(c(log(2)-sum(center[-1]*beta)-variance/2,beta)),tolerance=1e-14)
+  expect_equal(z$theta,2,tolerance=1e-14)
+  m$scatter[-1,-1]<-0
+  expect_null(.vert_nb_proposal(m,'y',c('x','z')))
+})

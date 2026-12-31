@@ -30,7 +30,12 @@
       series<-.vert_model_call(conns[1],data,base$model,"series",args)[[1]]$series
       approximation<-list(cutpoints=as.list(cuts),radius=radius,tolerance=budget,series=series)
     }
-    z<-.vert_score_pass(base,coefficients,pass_kind,data,conns,fraction,approximation)
+    pass_fraction<-fraction
+    if(three&&kind=="gradient"&&budget>tolerance) {
+      pass_fraction<-min(fraction,32L)
+      approximation$quantization_target<-budget*m$mass/4
+    }
+    z<-.vert_score_pass(base,coefficients,pass_kind,data,conns,pass_fraction,approximation)
     if(kind!="constants"&&!three)for(j in seq_len(k)) {
       error<-sum(vapply(bands,function(x)x$predictor_error[[j]],numeric(1)))
       for(fun in c("mean","information","softplus")) {
@@ -117,7 +122,7 @@
       initial<-.vert_inverse(expected)
     }
     if(!is.null(last_inverse))initial<-last_inverse
-    opt<-.vert_bfgs(evaluate,start,scale,maxit=maxit,initial_inverse=initial,slope_only=TRUE,
+    opt<-.vert_bfgs(evaluate,start,scale,maxit=maxit,initial_inverse=initial,slope_only=TRUE,contraction_limit=Inf,
       stop_test=function(b,z,h)isTRUE(z$accurate)&&(2*max(rowSums(abs(h)))*sqrt(sum(z$gradient^2))<=coefficient_goal||
         sqrt(sum(z$gradient^2))<=2*sqrt(sum(z$error[-1]^2))))
     if(!opt$converged)stop("The protected ordinal score did not converge",call.=FALSE)

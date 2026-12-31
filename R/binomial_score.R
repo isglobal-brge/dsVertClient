@@ -95,7 +95,7 @@
   run<-function(beta,kind) {
     approximation<-series(beta,kind)
     pass_fraction<-fraction
-    if(length(conns)==3L&&!precise&&is.null(attr(m,"raw.error"))&&kind=="gradient"&&
+    if(length(conns)==3L&&kind=="gradient"&&
        approximation$tolerance>tolerance&&min(scale)>0) {
       # Early link proposals need only a coarse score. Start their protected
       # accumulation lower, then let its actual factor/error bounds raise the
@@ -208,16 +208,22 @@
       gram<-rbind(c(m$mass,first),cbind(first,gram))
     }
     initial_inverse<-.vert_inverse(gram)/curvature
-    if(length(conns)==3L&&!precise&&is.null(ipw)&&!length(offsets)&&
-       !is.null(initial)&&intercept&&length(predictors)) {
+    if(length(conns)==3L&&!length(offsets)&&iterations_total==0L&&
+       is.null(model_options$start)&&intercept&&length(predictors)) {
       proposal<-.vert_binomial_proposal(m,response,predictors)
       if(!is.null(proposal)) {
-        candidate<-setNames(proposal$start,design);trial<-evaluate(candidate)
-        unit<-sqrt(pmax(scale,1))
-        upper<-sqrt(sum(((abs(trial$gradient)+trial$error[-1L])/unit)^2))
-        lower<-sqrt(sum((pmax(0,abs(initial$gradient)-initial$error[-1L])/unit)^2))
-        if(is.finite(upper)&&upper<lower) {
+        candidate<-setNames(proposal$start,design)
+        # Weighted/private moments also propose a start. With no exact null
+        # score, BFGS evaluates that proposal before making any decision.
+        if(is.null(initial)) {
+          start<-candidate;initial_inverse<-proposal$inverse
+        } else {
+          trial<-evaluate(candidate);unit<-sqrt(pmax(scale,1))
+          upper<-sqrt(sum(((abs(trial$gradient)+trial$error[-1L])/unit)^2))
+          lower<-sqrt(sum((pmax(0,abs(initial$gradient)-initial$error[-1L])/unit)^2))
+          if(is.finite(upper)&&upper<lower) {
           start<-candidate;initial<-trial;initial_inverse<-proposal$inverse
+          }
         }
       }
     }
@@ -237,7 +243,7 @@
       # Strict contraction of the fixed scaled score is a certified merit
       # decrease at any magnitude. Avoid halving a useful complete-cohort step
       # solely because its starting score exceeds an absolute threshold.
-      contraction_limit=if(final_proposal&&!length(offsets))Inf else 1e-3)
+      contraction_limit=Inf)
     initial<-NULL
     iterations_total<-iterations_total+opt$iterations;trials_total<-trials_total+opt$trials
     if(!opt$converged)stop("The protected logistic score did not converge",call.=FALSE)

@@ -13,6 +13,25 @@
   (1+64*.Machine$double.eps)*radius*sqrt(beta^2+dispersion^2)
 }
 
+# A log-linear working model with Gaussian covariates gives
+# Cov(X,Y) = E(Y) Cov(X) beta. It proposes a start using released moments
+# only; neither this distribution nor its moment estimate of theta enters
+# the protected likelihood or the final joint-information certificate.
+.vert_nb_proposal <- function(m,response,predictors) {
+  tryCatch({
+    mean<-unname(m$center[response]);center<-unname(m$center[predictors])
+    if(!is.finite(mean)||mean<=0||!length(predictors))return(NULL)
+    covariance<-m$scatter[predictors,predictors,drop=FALSE]/m$mass
+    beta<-drop(solve(covariance,m$scatter[predictors,response]/m$mass))/mean
+    variance<-sum(beta*drop(covariance%*%beta))
+    intercept<-log(mean)-sum(center*beta)-variance/2
+    overdispersion<-(m$scatter[response,response]/m$mass+mean^2-mean)/(mean^2*exp(variance))-1
+    theta<-if(is.finite(overdispersion)&&overdispersion>0)1/overdispersion else NULL
+    if(any(!is.finite(c(intercept,beta))))return(NULL)
+    list(beta=c(intercept,beta),theta=theta)
+  },error=function(e)NULL)
+}
+
 .vert_nb <- function(formula,data,weights,subset,offset,control,datasources,na.action,init.theta=NULL) {
   conns<-.dsvert_datasources(datasources)
   base<-.vert_protected_moments(formula,data,conns,subset,fraction=52L,family="negative.binomial",
@@ -40,6 +59,13 @@
   theta<-if(is.null(init.theta))max(.1,m$center[response]^2/max(m$scatter[response,response]/mass-m$center[response],.1)) else init.theta
   if(length(theta)!=1L||!is.finite(theta)||theta<=0)stop("Supply a positive finite init.theta",call.=FALSE)
   start[p+1L]<-log(theta)
+  if(three&&intercept&&!length(base$plan$offsets)) {
+    proposal<-.vert_nb_proposal(m,response,predictors)
+    if(!is.null(proposal)) {
+      start[seq_len(p)]<-proposal$beta
+      if(is.null(init.theta)&&!is.null(proposal$theta))start[p+1L]<-log(proposal$theta)
+    }
+  }
   run<-function(b,kind,budget=tolerance) {
     beta<-b[seq_len(p)];theta<-exp(b[p+1L]);args<-list(coefficients=as.list(beta),theta=theta)
     bands<-.vert_model_call(conns,data,base$model,"bands",args)
@@ -48,7 +74,13 @@
     budget<-if(kind=="information")tolerance else max(tolerance,score_budget)
     approx<-c(args,list(kind=kind,radius=radius,tolerance=budget))
     series<-.vert_model_call(conns[1],data,base$model,"series",approx)[[1]]$series
-    z<-.vert_score_pass(base,beta,kind,data,conns,fraction,list(theta=theta,radius=radius,tolerance=budget,series=series))
+    approximation<-list(theta=theta,radius=radius,tolerance=budget,series=series)
+    pass_fraction<-fraction
+    if(three&&kind=="score"&&budget>tolerance) {
+      pass_fraction<-min(fraction,32L)
+      approximation$quantization_target<-budget*min(mass,ysum+theta*mass)/4
+    }
+    z<-.vert_score_pass(base,beta,kind,data,conns,pass_fraction,approximation)
     predictor_error<-sum(vapply(bands,function(x)if(is.null(x$predictor_error))0 else x$predictor_error,numeric(1)))
     if(!three)z$function_error<-z$function_error+c(mean=.25,information=.25,softplus=1)[names(z$function_error)]*predictor_error
     traffic<<-Map(`+`,traffic,z$traffic);profiles[[length(profiles)+1L]]<<-z$profiles
