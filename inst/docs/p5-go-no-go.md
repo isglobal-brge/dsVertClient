@@ -690,7 +690,7 @@ Conditional convergence work has no full-fit price. Only a passing complete cert
 | --- | --- |
 | GLMM | 1/8 small certified R comparisons complete; remaining combinations pending |
 | PQL | 1/8 small certified R comparisons complete; remaining combinations pending |
-| Nonlinear GEE | 5/12 small certified R comparisons complete; remaining combinations pending |
+| Nonlinear GEE | 6/12 small certified R comparisons complete; remaining combinations pending |
 
 | Trial | Evidence | Status | Native MB | Rounds | Wall s | CPU s | Peak MB |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
@@ -704,6 +704,7 @@ Conditional convergence work has no full-fit price. Only a passing complete cert
 | l-gee-binomial-exchangeable-3-v5 | native-numerical-fit | completed | 907.799 | 77310 | 809.54 | 789.14 | 1395.0 |
 | l-gee-binomial-unstructured-2-v14 | native-numerical-fit | completed | 144.695 | 79462 | 638.09 | 618.32 | 981.9 |
 | l-gee-binomial-unstructured-3-v35 | diagnostic-only | failed | — | — | 870.85 | 842.08 | 1393.7 |
+| l-gee-binomial-unstructured-3-v39 | native-numerical-fit | completed | 886.370 | 55864 | 675.11 | 654.32 | 1393.6 |
 | l-glmm-binomial-slope-2-v23 | diagnostic-only | cancelled-superseded | — | — | 545.13 | 518.01 | 608.1 |
 | l-glmm-binomial-slope-2-v27 | diagnostic-only | cancelled-superseded | — | — | 677.17 | 575.58 | 681.5 |
 | l-glmm-binomial-slope-2-v32 | diagnostic-only | failed | — | — | 870.41 | 823.77 | 963.3 |
