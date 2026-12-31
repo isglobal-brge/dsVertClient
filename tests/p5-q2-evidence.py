@@ -9,11 +9,22 @@ from pathlib import Path
 import sys
 
 root, output = (Path(s) for s in sys.argv[1:])
+
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+def resource_record(path):
+    value = json.loads(path.read_text())
+    # Commands contain machine-local scratch names, which are not evidence IDs.
+    value.pop("command", None)
+    value["record_sha256"] = sha(path)
+    return value
+
 records = []
 for folder in sorted((root / "qualified").glob("*")):
     manifest = json.loads((folder / "manifest.json").read_text())
     family, owners, n, p, classes, correlation = manifest["case"]
-    record = dict(family=family, owners=int(owners), n=int(n), p=int(p), classes=int(classes),
+    record = dict(name=folder.name, family=family, owners=int(owners), n=int(n), p=int(p), classes=int(classes),
                   correlation=correlation, fingerprint=manifest, status="incomplete")
     attempts = sorted((root / "measure" / folder.name).glob("*/resources.json"))
     resources = [json.loads(path.read_text()) for path in attempts]
@@ -24,6 +35,8 @@ for folder in sorted((root / "qualified").glob("*")):
         peak_rss_bytes=max((x["peak_rss_bytes"] for x in resources), default=0),
         statuses=[x["status"] for x in resources],
         allocations=sorted(set(tuple(x["affinity"]) for x in resources)),
+        maximum_command_wall_seconds=max((x["wall_seconds"] for x in resources), default=0),
+        records=[resource_record(path) for path in attempts],
         includes_reference_R_and_continuation_setup=True)
     complete, refuse = folder / "completed.json", folder / "refused.json"
     if complete.exists():
@@ -34,6 +47,7 @@ for folder in sorted((root / "qualified").glob("*")):
         assert value["guard_integrated"] and value["admitted"] and value["gates"]["initial"]["pass"] and value["gates"]["final"]["pass"]
         assert value["information_evaluations"] == 1 and value["share_layer"]["slot_openings"] == 0
         assert not value["production_release"]
+        assert all(x["status"] == "completed" for x in resources), "failed work needs separate payload accounting"
         assert all(error < 1e-8 for name, error in errors.items() if name != "loglik")
         model = value["share_layer"]["cost"]["native_payload_bytes"]
         admission = value["gates"]["admission"]
@@ -68,6 +82,26 @@ for folder in sorted((root / "qualified").glob("*")):
 result = dict(scope="tests-only whole share-layer fit evidence; incomplete work is not a price", production_release=False,
               payload_scope="native serialized payload; two relay legs double native bytes before envelopes",
               outside_review="all five Part 1 section 1.7 items remain pending", cases=records)
+for name in ("binaries", "versions", "validation"):
+    path = root / (name+".json")
+    if path.exists():
+        result[name] = json.loads(path.read_text())
+prices = [x for x in records if x["status"] == "completed" and x["p"] == 20 and x["n"] in (1000, 10000, 100000)]
+result["complete_fit_prices"] = [dict(name=x["name"], family=x["family"], owners=x["owners"],
+    n=x["n"], p=x["p"], classes=x["classes"], correlation=x["correlation"],
+    model_native_GB=x["model_native_payload_bytes"]/1e9,
+    complete_native_GB=x["complete_native_payload_bytes"]/1e9,
+    two_relay_legs_GB=x["two_relay_legs_bytes"]/1e9,
+    wall_seconds=x["resources"]["wall_seconds"], core_seconds=x["resources"]["core_seconds"],
+    peak_rss_bytes=x["resources"]["peak_rss_bytes"], score_passes=x["optimization_score_passes"],
+    certificate_score_probes=x["certificate_score_probes"], information_chunks=x["information_chunks"],
+    scheduled_model_rounds=x["share_layer"]["cost"]["scheduled_rounds"])
+    for x in prices]
+result["forecast"] = dict(scope="two-owner n=100000,p=20 model traffic; admission and H8 are additional",
+    gaussian_GEE_native_GB=[2, 8], multinomial_K4_native_GB=[10, 15],
+    measured_comparisons=[dict(name=x["name"], model_native_GB=x["model_native_payload_bytes"]/1e9,
+        ratio_to_forecast_upper=x["model_native_payload_bytes"]/1e9/(8 if x["family"]=="gaussian" else 15))
+        for x in prices if x["n"]==100000 and x["owners"]==2])
 output.parent.mkdir(parents=True, exist_ok=True)
 output.write_text(json.dumps(result, indent=2)+"\n")
 print("recorded", len(records), "cases;", sum(x["status"]=="completed" for x in records), "completed")
