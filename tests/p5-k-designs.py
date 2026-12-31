@@ -60,11 +60,14 @@ def validate(result, kind):
     root = result["root_certificate"]
     if not 0 <= Fraction(root["Contraction"]) < 1 or not 0 <= Fraction(root["Coefficient"]) <= Fraction(root["Radius"]):
         raise ValueError("invalid root certificate")
-    if kind == "cox" and result.get("guard_integrated") is not False:
-        raise ValueError("unguarded Cox evidence promoted to guarded fit")
+    if kind == "cox" and result.get("guard_integrated") not in (False, True):
+        raise ValueError("missing Cox guard state")
     if kind == "multinom":
         if result.get("classes") not in (3, 4) or result.get("admitted") is not True or result.get("guard_integrated") is not True or result.get("M_released") is not False:
             raise ValueError("private multinomial composition incomplete")
+    if kind == "multinom" or result.get("guard_integrated") is True:
+        if result.get("admitted") is not True or result.get("M_released") is not False:
+            raise ValueError("incomplete guarded fit")
         if result.get("guard_k") != 5 or result.get("guard_tau") != "1/2":
             raise ValueError("guard threshold changed")
         if not result.get("iterations") or any(v.get("guard_pass") is not True or v.get("guard_released_bits") != 1 or v.get("M_released") is not False for v in result["iterations"]):
@@ -111,7 +114,7 @@ def record(root):
                 scheduled_rounds=value["chain"]["scheduled_rounds"] + sum(v["engine_rounds"] for v in engines),
                 excludes=["production admission/entry", "real preprocessing", "DSI encoding"])
     scope = "native-conditional-kernel" if kind in ("working", "gee-equation") else "native-numerical-fit"
-    if kind == "cox":
+    if kind == "cox" and not value["guard_integrated"]:
         cost["excludes"].append("integrated Cox guard")
     item.update(scope=scope, kind=kind, result=value, binary_sha256=json.loads(binary.read_text())["binary_sha256"],
                 input_sha256=sha(root / "fixture" / "input.json"), result_sha256=sha(path))
@@ -123,11 +126,12 @@ def family_state(records):
     fits = [r for r in records if r["scope"] == "native-numerical-fit"]
     multi = {(r["result"]["classes"], r["result"]["owners"]) for r in fits if r["kind"] == "multinom"}
     full_multi = {(k, o) for k in (3, 4) for o in (2, 3)} <= multi
+    cox = {r["result"]["owners"] for r in fits if r["kind"] == "cox" and r["result"]["guard_integrated"]}
     return {
         "GLMM": "conditional binomial/Poisson general working systems only; outer Laplace fitting and conditional-mode certificates pending",
         "PQL": "general penalized working-system kernels only; estimated covariance, finite PQL sequence and whole-fit certificate pending",
         "Multinomial": ("small private-cohort covariate fits with per-iterate person guard, three/four classes and both rosters complete" if full_multi else "private-cohort covariate/guard compiler added; all four certified R comparisons not yet complete"),
-        "Cox": "general-covariate numerical compiler added; integrated Cox guard pending even for a certified numerical fit",
+        "Cox": ("small general-covariate fits with the specified per-iterate weighted-row guard complete for both rosters; production admission and further tie/entry cases pending" if cox == {2, 3} else "general-covariate numerical fits; both certified R comparisons with the integrated guard not yet complete"),
         "Nonlinear GEE": "public-structure conditional exchangeable/AR1/unstructured equations and sandwich kernels; fitted correlation and whole-fit certificate pending",
     }
 
@@ -157,7 +161,7 @@ def main(args):
              "| Family | State and evidence |", "| --- | --- |"]
     tests = dict(GLMM="test-general-working.R", PQL="test-general-working.R", Multinomial="test-general-multinom.R", Cox="test-general-cox.R", **{"Nonlinear GEE": "test-general-gee.R"})
     lines += [f"| {family} | {status}. `tests/p5/{tests[family]}`; completed coverage is in the ledger |" for family, status in state.items()]
-    lines += ["| Protected dense inverse and guard fallback | `TestGeneralMatrixInverse` checks rational enclosures; `TestGeneralPersonGuardBoundary` checks ordinary values, strict threshold equality and rare-class refusal for both rosters, with no fitted output on refusal |",
+    lines += ["| Protected dense inverse and guard fallback | `TestGeneralMatrixInverse` and `TestGeneralGuardInverse` check rational enclosures; `TestGeneralPersonGuardBoundary` checks ordinary values, strict threshold equality and rare-class refusal for both rosters, with no fitted output on refusal |",
               "| Mislabelled evidence | `test-p5-k-designs.py` rejects kernel-to-fit promotion, missing R comparisons, incomplete bounds and missing per-iterate private multinomial guards |"]
     scenarios_path.write_text(scenarios_path.read_text().split(heading)[0].rstrip() + "\n\n" + "\n".join(lines) + "\n")
     print(f"Recorded {len(records)} trials; {sum(r['scope']=='native-numerical-fit' for r in records)} numerical fits, {sum(r['scope']=='native-conditional-kernel' for r in records)} conditional kernels. Workload gates unchanged.")
