@@ -8,7 +8,7 @@
 # exceed six minutes under contention, so it needs room inside an 840-second
 # external deadline. A completed pass is still checked and saved in full.
 # Already verified information batches keep their exact request binding. New
-# batches use complete requests of at most 24 outputs, checkpointing only after
+# batches use complete requests of at most 12 outputs, checkpointing only after
 # each native request closes. This leaves room for batches that combine several
 # middle-owner products; their actual enclosures are assembled without averaging.
 source('tests/row3-piece-merge.R')
@@ -71,7 +71,7 @@ wrapper<-c(
 "    path<-file.path(cache_root,sprintf('information-%03d-%03d.rds',pass_number,piece_number));cached<-file.exists(path)",
 "    if(cached) {old<-readRDS(path);if(!same_request(signature,old$signature))stop('Checkpoint information request changed');z<-old$pass;message('Reusing information batch ',piece_number,'.')}",
 "    else {",
-"      chunks<-unname(split(seq_along(outputs),(seq_along(outputs)-1L)%/%24L));records<-vector('list',length(chunks))",
+"      chunks<-unname(split(seq_along(outputs),(seq_along(outputs)-1L)%/%12L));records<-vector('list',length(chunks))",
 "      for(part in seq_along(chunks)) {",
 "        child_signature<-signature;child_signature$parent_outputs<-outputs;child_signature$outputs<-outputs[chunks[[part]]]",
 "        child_path<-sub('[.]rds$',sprintf('-part-%03d.rds',part),path);child_cached<-file.exists(child_path)",
