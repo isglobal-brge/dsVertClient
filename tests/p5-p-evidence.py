@@ -128,7 +128,10 @@ out = dict(scope="tests-only native protected guard; fixed sample, not the full 
            sample_cpu_including_superseded_attempts=cpu+pilot_cpu, superseded_attempts=pilots,
            payload_scope="keys, ciphertexts, share messages, circuits and checked OTs; no relay envelopes/platform calls",
            round_scope="public dependency schedule; tile payload messages counted separately",
-           binaries=snapshots, resources=resources, validations=validations, cases=cases)
+           binaries=snapshots,
+           client_tools_sha256={name: sha(Path(__file__).parent / name) for name in
+                                ("p5-run.py", "p5-p-continue.py", "p5-p-evidence.py")},
+           resources=resources, validations=validations, cases=cases)
 text = json.dumps(out, indent=2) + "\n"
 if "/workspace/" in text:
     raise ValueError("local workspace path in evidence")
