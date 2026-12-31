@@ -243,46 +243,109 @@ test_that("direct async fan-out launches, polls, fetches, and keeps peers alive"
   expect_identical(unname(polls), c(1L, 2L))
 })
 
-test_that("a consumed terminal async error does not poison Armadillo", {
-  .dsvert_dsi_clear_poisoned_sessions()
-  withr::defer(.dsvert_dsi_clear_poisoned_sessions())
-  key <- "terminal-async-armadillo"
-  launches <- 0L
-  fetches <- 0L
-  failures <- character()
+test_that("a consumed terminal async error does not poison Armadillo or Opal", {
+  # DSOpal raises its message only for a command Opal reported FAILED.
+  messages <- c(
+    armadillo = paste0(
+      "Command 'publicCapabilityDS' failed on armadillo: Error whilst ",
+      "evaluating request -> expected remote miss"),
+    opal = paste0(
+      "Command 'publicCapabilityDS()' failed on 'site': Error : ",
+      "expected remote miss"))
+  for (kind in names(messages)) {
+    .dsvert_dsi_clear_poisoned_sessions()
+    withr::defer(.dsvert_dsi_clear_poisoned_sessions())
+    key <- paste0("terminal-async-", kind)
+    launches <- 0L
+    fetches <- 0L
+    failures <- character()
+    local_mocked_bindings(
+      .dsvert_dsi_inspect_connection = function(connection) {
+        list(kind = kind, endpoint = list(scope = "https://example.test"))
+      },
+      .dsvert_dsi_job_session_key = function(connection) key,
+      .package = "dsVertClient")
+
+    run <- function() testthat::with_mocked_bindings(
+      .dsvert_dsi_direct_aggregate(
+        list(site = list(name = "site")), call("publicCapabilityDS"),
+        error = function(site, message) failures <<- c(failures, site)),
+      datashield.sessions = function(...) invisible(NULL),
+      dsIsAsync = function(...) list(aggregate = TRUE),
+      dsAggregate = function(...) {
+        launches <<- launches + 1L
+        structure(list(), class = "test_job")
+      },
+      dsIsCompleted = function(...) TRUE,
+      dsFetch = function(...) {
+        fetches <<- fetches + 1L
+        if (fetches == 1L) stop(simpleError(messages[[kind]]))
+        "reused"
+      },
+      dsKeepAlive = function(...) invisible(NULL),
+      .package = "DSI")
+
+    expect_identical(run(), list(site = NULL), info = kind)
+    expect_identical(failures, "site", info = kind)
+    expect_false(.dsvert_dsi_session_is_poisoned(key), info = kind)
+    expect_identical(run(), list(site = "reused"), info = kind)
+    expect_identical(c(launches, fetches), c(2L, 2L), info = kind)
+  }
+})
+
+test_that("only DSOpal's failed-command message settles an Opal fetch", {
   local_mocked_bindings(
     .dsvert_dsi_inspect_connection = function(connection) {
-      list(kind = "armadillo", endpoint = list(scope = "https://example.test"))
+      list(kind = "opal", endpoint = list(scope = "https://example.test"))
     },
-    .dsvert_dsi_job_session_key = function(connection) key,
+    .dsvert_dsi_job_session_key = function(connection) connection$sid,
     .package = "dsVertClient")
+  settled <- function(message, connection = list(name = "hospital1"))
+    .dsvert_dsi_sync_failure_is_settled(connection, simpleError(message))
+  failed <- paste0("Command 'dsvertLocalMomentsDS(data_name = \"DA2\",\n",
+                   "    variable = \"x\")' failed on 'hospital1': Error : no such column")
+  expect_true(settled(failed))
+  expect_true(settled(failed, list()))
+  expect_true(settled("Command 'f()' failed on 'hospital1': <no message>"))
+  expect_true(settled("[Client error: (413) Request Entity Too Large]"))
+  for (message in c(
+      sub("'hospital1'", "'hospital2'", failed, fixed = TRUE),
+      paste("Timeout:", failed),
+      "[Server error: (502) Bad Gateway]",
+      "[Server error: (500) Internal Server Error] Command 'f()' failed on 'hospital1': x",
+      "Timeout was reached: Operation timed out after 300000 milliseconds",
+      "connection reset during dsFetch")) {
+    expect_false(settled(message), info = message)
+  }
 
-  run <- function() testthat::with_mocked_bindings(
-    .dsvert_dsi_direct_aggregate(
-      list(site = list()), call("publicCapabilityDS"),
-      error = function(site, message) failures <<- c(failures, site)),
-    datashield.sessions = function(...) invisible(NULL),
-    dsIsAsync = function(...) list(aggregate = TRUE),
-    dsAggregate = function(...) {
-      launches <<- launches + 1L
-      structure(list(), class = "test_job")
-    },
-    dsIsCompleted = function(...) TRUE,
-    dsFetch = function(...) {
-      fetches <<- fetches + 1L
-      if (fetches == 1L) stop(simpleError(paste0(
-        "Command 'publicCapabilityDS' failed on armadillo: Error whilst ",
-        "evaluating request -> expected remote miss")))
-      "reused"
-    },
-    dsKeepAlive = function(...) invisible(NULL),
-    .package = "DSI")
-
-  expect_identical(run(), list(site = NULL))
-  expect_identical(failures, "site")
-  expect_false(.dsvert_dsi_session_is_poisoned(key))
-  expect_identical(run(), list(site = "reused"))
-  expect_identical(c(launches, fetches), c(2L, 2L))
+  # An ambiguous fetch still poisons the login.
+  .dsvert_dsi_clear_poisoned_sessions()
+  withr::defer(.dsvert_dsi_clear_poisoned_sessions())
+  key <- "ambiguous-opal-fetch"
+  launches <- 0L
+  outcome <- testthat::with_mocked_bindings({
+    first <- .dsvert_dsi_direct_aggregate(
+      list(hospital1 = list(sid = key, name = "hospital1")), call("publicCapabilityDS"))
+    second <- tryCatch(
+      .dsvert_dsi_direct_aggregate(
+        list(hospital1 = list(sid = key, name = "hospital1")), call("publicCapabilityDS")),
+      dsvert_dsi_poisoned_session = identity)
+    list(first = first, second = second)
+  },
+  datashield.sessions = function(...) invisible(NULL),
+  dsIsAsync = function(...) list(aggregate = TRUE),
+  dsAggregate = function(...) {
+    launches <<- launches + 1L
+    structure(list(), class = "test_job")
+  },
+  dsIsCompleted = function(...) TRUE,
+  dsFetch = function(...) stop(simpleError("[Server error: (504) Gateway Time-out]")),
+  dsKeepAlive = function(...) invisible(NULL),
+  .package = "DSI")
+  expect_identical(outcome$first, list(hospital1 = NULL))
+  expect_s3_class(outcome$second, "dsvert_dsi_poisoned_session")
+  expect_true(.dsvert_dsi_session_is_poisoned(key))
+  expect_identical(launches, 1L)
 })
 
 

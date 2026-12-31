@@ -318,6 +318,22 @@
     function(suffix) endsWith(tail, suffix), logical(1L)))
 }
 
+# DSOpal's dsFetch raises "Command '<script>' failed on '<server>': <error>"
+# only after Opal reported that command FAILED: a terminal state, its error
+# consumed. No other DSOpal or opalr failure starts with "Command '"; HTTP
+# failures start with the bracketed status. The server named must be this
+# connection's when it exposes a name.
+.dsvert_dsi_opal_command_failed <- function(connection, condition) {
+  message <- conditionMessage(condition)
+  if (!is.character(message) || length(message) != 1L || is.na(message) ||
+      !startsWith(message, "Command '")) return(FALSE)
+  name <- .dsvert_dsi_member(connection, "name")
+  if (is.character(name) && length(name) == 1L && !is.na(name) && nzchar(name)) {
+    return(grepl(paste0("' failed on '", name, "': "), message, fixed = TRUE))
+  }
+  grepl("(?s)^Command '.*' failed on '[^'\n]*': ", message, perl = TRUE)
+}
+
 .dsvert_dsi_sync_failure_is_settled <- function(connection, condition) {
   if (inherits(condition, c(
       "dsvert_peer_not_recognized", "dsvert_resource_oversize",
@@ -349,11 +365,14 @@
       message, perl = TRUE))
   }
   if (identical(kind, "opal")) {
-    # A reverse proxy can report 502/503/504 after Opal accepted a command but
-    # before its result identifier reached the client. Only an unequivocal
-    # request-size rejection is known to precede job creation. Expected remote
-    # application failures were matched by their exact public contracts above.
-    return(.dsvert_dsi_pre_job_rejection_is_settled(condition))
+    # A command Opal reported FAILED is settled, like Armadillo's evaluation
+    # errors. A reverse proxy can report 502/503/504 after Opal accepted a
+    # command but before its result identifier reached the client. Only an
+    # unequivocal request-size rejection is known to precede job creation.
+    # Expected remote application failures were matched by their exact public
+    # contracts above.
+    return(.dsvert_dsi_opal_command_failed(connection, condition) ||
+      .dsvert_dsi_pre_job_rejection_is_settled(condition))
   }
   FALSE
 }
