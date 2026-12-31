@@ -1,3 +1,37 @@
+# A starting proposal from already released moments. The common-covariance
+# discriminant start and a Gaussian working metric cost no protected pass.
+# Neither distributional assumption enters the likelihood or its certificate:
+# the actual protected score must improve before this proposal is used.
+.vert_binomial_proposal <- function(m,response,predictors) {
+  tryCatch({
+    n<-m$mass;mu<-unname(m$center[response]);curvature<-mu*(1-mu)
+    center<-unname(m$center[predictors]);covariance<-m$scatter[predictors,predictors,drop=FALSE]/n
+    cross<-unname(m$scatter[predictors,response])/n
+    linear<-drop(solve(covariance,cross))/curvature
+    explained<-sum(cross*linear)
+    # A nearly singular within-class covariance is a poor starting proposal.
+    if(!is.finite(explained)||explained<0||explained>=.5)return(NULL)
+    slopes<-linear/(1-explained)
+    start<-c(qlogis(mu)-sum((center+.5*(1-2*mu)*cross/curvature)*slopes),slopes)
+    C<-rbind(0,cbind(0,covariance));a<-c(1,center)
+    variance<-sum(start*drop(C%*%start))
+    if(!is.finite(variance)||variance<=.Machine$double.eps)return(NULL)
+    k<-drop(C%*%start)/sqrt(variance)
+    # Gaussian quadrature only proposes a positive working metric. Its error
+    # does not enter the model; BFGS uses certified protected score evaluations.
+    J<-matrix(0,20L,20L)
+    J[cbind(1:19,2:20)]<-J[cbind(2:20,1:19)]<-sqrt(1:19)
+    rule<-eigen(J,symmetric=TRUE);nodes<-rule$values;weights<-rule$vectors[1L,]^2
+    eta<-sum(a*start)+sqrt(variance)*nodes
+    q<-stats::plogis(eta)*stats::plogis(-eta)
+    m0<-sum(weights*q);m1<-sum(weights*q*nodes);m2<-sum(weights*q*nodes^2)
+    H<-n*(m0*(C+tcrossprod(a))+m1*(tcrossprod(a,k)+tcrossprod(k,a))+(m2-m0)*tcrossprod(k))
+    inverse<-chol2inv(chol(H))
+    if(any(!is.finite(c(start,inverse))))return(NULL)
+    list(start=start,inverse=inverse)
+  },error=function(e)NULL)
+}
+
 .vert_binomial <- function(formula,data,weights,subset,offset,control,datasources,na.action="na.omit",model_options=list()) {
   conns<-.dsvert_datasources(datasources)
   # fraction, tolerance and start tune a precise fit (a propensity score or its
@@ -25,6 +59,8 @@
   # Three owners: certified series on wider rectangles cost much more; the
   # coefficient certificate tightens this starting tolerance when it must.
   tolerance<-if(!is.null(model_options$tolerance))model_options$tolerance else if(precise)1e-14 else if(length(conns)==3L)1e-11 else 1e-12
+  final_proposal<-length(conns)==3L&&!precise&&is.null(ipw)&&is.null(attr(m,"raw.error"))
+  coarse_objective<-final_proposal&&tolerance<1e-9
   # A starting proposal only: standard errors usually scale as n^(-1/2),
   # while the matrix error bound grows with dimension. The certificate below
   # independently decides whether this proposal is sufficient.
@@ -41,18 +77,45 @@
     # Weighted (IPW) outcomes receive row-norm bands; ||x||^2 sums over owners.
     row_bound<<-if(!is.null(ipw))sqrt(sum(norms^2)) else if(any(norms>0))max(norms)*2^ceiling(log2(sum(norms>0))/2) else 0
     radius<-vapply(bands,`[[`,numeric(1),"radius")
-    budget<-if(kind=="information")information_tolerance else max(tolerance,score_budget)
-    args<-list(coefficients=as.list(beta),kind=kind,radius=as.list(radius),tolerance=budget)
+    budget<-if(kind=="information")information_tolerance else
+      if(kind=="objective"&&coarse_objective)1e-9 else max(tolerance,score_budget)
+    site_order<-NULL
+    if(length(conns)==3L&&is.null(ipw)) {
+      # Keep the input owner fixed: moving it can enlarge the inner rank.
+      # Swapping the first two owners leaves the inner rectangle unchanged.
+      site_order<-names(radius)[if(radius[2L]<radius[1L])c(2L,1L,3L) else seq_len(3L)]
+      radius<-radius[site_order]
+    }
+    args<-list(coefficients=as.list(beta),kind=kind,radius=as.list(radius),tolerance=budget,site_order=as.list(site_order))
+    if(is.null(site_order))args$site_order<-NULL
     result<-.vert_model_call(conns[1],data,base$model,"series",args)[[1]]
-    list(radius=as.list(radius),tolerance=budget,series=result$series,
+    list(radius=as.list(radius),tolerance=budget,series=result$series,site_order=if(!is.null(site_order))as.list(site_order),
       predictor_error=if(precise)sum(vapply(bands,`[[`,numeric(1),"predictor_error")) else 0)
   }
   run<-function(beta,kind) {
     approximation<-series(beta,kind)
-    if(kind=="information"&&!is.null(information_budget))
+    pass_fraction<-fraction
+    if(length(conns)==3L&&!precise&&is.null(attr(m,"raw.error"))&&kind=="gradient"&&
+       approximation$tolerance>tolerance&&min(scale)>0) {
+      # Early link proposals need only a coarse score. Start their protected
+      # accumulation lower, then let its actual factor/error bounds raise the
+      # precision to a quarter of the smallest coordinate's link-error budget.
+      pass_fraction<-min(fraction,32L)
+      approximation$quantization_target<-approximation$tolerance*sqrt(m$mass*min(scale))/4
+    }
+    if(kind=="information"&&!is.null(information_budget)) {
       approximation$quantization_target<-information_budget/(4*length(design))
-    z<-.vert_score_pass(base,beta,kind,data,conns,fraction,approximation)
-    if(precise) {
+      # Its first accumulation can use the same adaptive budget. Any failed
+      # certificate buys subsequent information at the full base precision.
+      if(!precise&&is.null(attr(m,"raw.error"))&&information_passes==1L)
+        pass_fraction<-min(fraction,32L)
+    }
+    if(kind=="objective"&&coarse_objective) {
+      pass_fraction<-min(fraction,32L)
+      approximation$quantization_target<-m$mass*approximation$tolerance/4
+    }
+    z<-.vert_score_pass(base,beta,kind,data,conns,pass_fraction,approximation)
+    if(precise&&length(conns)!=3L) {
       derivatives<-ifelse(names(z$function_error)=="softplus",1,.25)
       z$function_error<-z$function_error+derivatives*approximation$predictor_error
       z$function_rounding<-z$function_rounding+derivatives*approximation$predictor_error
@@ -120,7 +183,10 @@
   pairs<-unlist(lapply(seq_along(design),function(i)lapply(seq_len(i),function(j)c(i,j))),recursive=FALSE)
   iterations_total<-trials_total<-information_passes<-0L
   certificate_goal<-if(is.null(control$certificate_goal))1e-8 else control$certificate_goal
-  coefficient_goal<-min(2e-9,certificate_goal/16);best<-Inf;increases<-0L
+  # This is only the proposal to buy information. The full certificate still
+  # decides whether another score/precision round is necessary.
+  divisor<-if(length(conns)==3L&&!precise&&is.null(attr(m,"raw.error")))4 else 16
+  coefficient_goal<-min(2e-9,certificate_goal/divisor);best<-Inf;increases<-0L
   initial<-NULL
   # The null-model score is the optimizer's first evaluation only at the null
   # start; a supplied start (a warm restart) is evaluated afresh.
@@ -138,6 +204,19 @@
       gram<-rbind(c(m$mass,first),cbind(first,gram))
     }
     initial_inverse<-.vert_inverse(gram)/curvature
+    if(length(conns)==3L&&!precise&&is.null(ipw)&&!length(offsets)&&
+       !is.null(initial)&&intercept&&length(predictors)) {
+      proposal<-.vert_binomial_proposal(m,response,predictors)
+      if(!is.null(proposal)) {
+        candidate<-setNames(proposal$start,design);trial<-evaluate(candidate)
+        unit<-sqrt(pmax(scale,1))
+        upper<-sqrt(sum(((abs(trial$gradient)+trial$error[-1L])/unit)^2))
+        lower<-sqrt(sum((pmax(0,abs(initial$gradient)-initial$error[-1L])/unit)^2))
+        if(is.finite(upper)&&upper<lower) {
+          start<-candidate;initial<-trial;initial_inverse<-proposal$inverse
+        }
+      }
+    }
     # The inverse BFGS metric proposes when to buy final information. Only the
     # unchanged information certificate below can authorize a returned fit.
     final_metric<-initial_inverse
@@ -150,11 +229,18 @@
         (isTRUE(evaluation$accurate)&&g<=2*sqrt(sum(evaluation$error[-1]^2)))
     }
     opt<-.vert_bfgs(evaluate,start,scale,epsilon,maxit,curvature=curvature,
-      initial_inverse=initial_inverse,initial_evaluation=initial,slope_only=TRUE,stop_test=stop_test)
+      initial_inverse=initial_inverse,initial_evaluation=initial,slope_only=TRUE,stop_test=stop_test,
+      # Strict contraction of the fixed scaled score is a certified merit
+      # decrease at any magnitude. Avoid halving a useful complete-cohort step
+      # solely because its starting score exceeds an absolute threshold.
+      contraction_limit=if(final_proposal&&!length(offsets))Inf else 1e-3)
     initial<-NULL
     iterations_total<-iterations_total+opt$iterations;trials_total<-trials_total+opt$trials
     if(!opt$converged)stop("The protected logistic score did not converge",call.=FALSE)
-    information_budget<-if(length(conns)==3L).vert_information_budget(final_metric,certificate_goal) else NULL
+    # The complete-cohort proposal can spend up to half the SE goal on
+    # same-point information; the actual certificate still decides the fit.
+    information_budget<-if(length(conns)==3L).vert_information_budget(final_metric,
+      certificate_goal*if(final_proposal)4 else 1) else NULL
     if(!is.null(information_budget)&&information_budget>0) {
       information_scale<-if(is.null(gram_bound))length(design)*max(scale) else gram_bound
       information_tolerance<-min(information_tolerance,information_budget/(4*information_scale))
@@ -197,11 +283,18 @@
       message("Continuing the score to meet the coefficient certificate.")
       next
     }
-    objective<-run(opt$coefficients,"objective")
-    objective_error<-objective$error[1]+m$mass*objective$function_error["softplus"]
-    deviance<-2*(objective$value[1]-sum(opt$coefficients*xy)-yoffset)
-    deviance_error<-2*(objective_error+sum(abs(opt$coefficients)*certificate$xy)+
-      yoffset_error+certificate$score*certificate$coef)+weight_error/(1-weight_error)*abs(deviance)
+    repeat {
+      objective<-run(opt$coefficients,"objective")
+      objective_error<-objective$error[1]+m$mass*objective$function_error["softplus"]
+      deviance<-2*(objective$value[1]-sum(opt$coefficients*xy)-yoffset)
+      deviance_error<-2*(objective_error+sum(abs(opt$coefficients)*certificate$xy)+
+        yoffset_error+certificate$score*certificate$coef)+weight_error/(1-weight_error)*abs(deviance)
+      if(!coarse_objective||isTRUE(deviance_error<=1e-8*max(1,abs(deviance))))break
+      # A small deviance can need the original absolute accuracy. Refine at
+      # the same coefficients before asking for another optimization round.
+      coarse_objective<-FALSE
+      message("Refining logistic deviance precision to meet its error budget.")
+    }
     if(certificate$valid&&deviance_error<=1e-8*max(1,abs(deviance)))break
     # A tighter optional goal (as for a propensity score) is a target: when more
     # precision stops reducing the radius, the 1e-8 certificate still decides.

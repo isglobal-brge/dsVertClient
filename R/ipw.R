@@ -86,7 +86,7 @@
   }
   z<-.vert_score_pass(base,numeric(),"ipw-log",data,conns,fraction,approximation)
   v<-z$value;e<-z$error
-  value<-switch(ipw$estimand,ATE=v[1]-v[2]-v[3],ATT=v[1]+v[2],ATC=-v[1]-v[2])
+  value<-switch(ipw$estimand,ATE=v[1]-sum(v[-1]),ATT=sum(v),ATC=-sum(v))
   error<-sum(e)+n*(3*predictor_error+if(ipw$estimand=="ATE")z$function_error[["softplus"]] else 0)
   if(!is.null(ipw$share)) {
     value<-value+ipw$count*log(ipw$share)+(ipw$mass-ipw$count)*log1p(-ipw$share)
@@ -192,12 +192,14 @@ ds.vert.ipw <- function(outcome,treatment,data=NULL,family=stats::gaussian(),est
                         stabilize=FALSE,weights=NULL,robust=FALSE,subset=NULL,na.action=NULL,control=list(),datasources=NULL,
                         stacked=FALSE) {
   conns<-.dsvert_datasources(datasources);na.action<-.vert_na_action(na.action)
-  if(length(conns)!=2L)stop("IPW currently needs two owners",call.=FALSE)
+  if(!length(conns)%in%2:3)stop("IPW needs two or three owners",call.=FALSE)
   if(is.character(family))family<-get(family,asNamespace("stats"))()
   if(is.function(family))family<-family()
   kind<-paste(family$family,family$link)
   if(!kind%in%c("gaussian identity","binomial logit","poisson log"))
     stop("The IPW outcome supports gaussian, binomial (logit) and poisson (log) families",call.=FALSE)
+  if(length(conns)==3L&&(kind=="poisson log"||robust||stacked))
+    stop("Three-owner IPW currently supports model-based Gaussian and binomial outcomes",call.=FALSE)
   estimand<-match.arg(estimand,c("ATE","ATT","ATC"))
   if(!is.null(weights)&&(!is.character(weights)||length(weights)!=1L||!nzchar(weights)))
     stop("Name one weight variable with weights=",call.=FALSE)

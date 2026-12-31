@@ -14,15 +14,7 @@
     stop("Invalid information error bound",call.=FALSE)
   information_error<-information_norm
   lower<-1/norm_inverse-information_error
-  raw_error<-attr(m,"raw.error")
-  if(!is.null(raw_error)) {
-    xyerror<-raw_error$second[predictors,response]
-    if(intercept)xyerror<-c(raw_error$first[response],xyerror)
-  } else {
-    xyerror<-attr(m,"quantization")*sqrt(m$scatter[response,response]/m$n)*
-      sqrt(diag(m$scatter[predictors,predictors,drop=FALSE])/m$n)
-    if(intercept)xyerror<-c(0,xyerror)
-  }
+  xyerror<-.vert_xy_error(m,response,predictors,intercept)
   g<-sqrt(sum((abs(gradient)+score_error+xyerror)^2))
   if(length(weight_error)!=1L||!is.finite(weight_error)||weight_error<0||weight_error>=1||
      length(residual_mass)!=1L||!is.finite(residual_mass)||residual_mass<0)stop("Invalid weight error bound",call.=FALSE)
@@ -54,17 +46,35 @@
   # variance; charging ||H|| ||H^-1||^2 for this step loses that structure.
   same<-norm_inverse^2*information_error/(1-norm_inverse*information_error)+norm_inverse*residual
   t<-row_bound*radius
+  se_error<-min(se_error,.vert_se_ball(variances,same,t,weight_error))
+  valid<-is.finite(residual)&&residual<1&&lower>0&&is.finite(radius)&&radius*row_bound<=log(2)&&
+    radius<=1e-8&&norm_inverse*change<1&&is.finite(se_error)&&se_error<=1e-8
+  list(valid=isTRUE(valid),coef=radius,se=se_error,score=g,xy=xyerror,weights=2*shift/lower,covariance=covariance_error,same=same)
+}
+
+.vert_se_ball <- function(variances,same,t,weight_error=0) {
   if(is.finite(same)&&same>=0&&all(variances>same)&&is.finite(t)&&t>=0) {
     up<-expm1(t)*variances+exp(t)*(same+weight_error*(variances+same))
     down<- -expm1(-t)*variances+exp(-t)*(same+weight_error*(variances-same))
     sharp<-max(up/(sqrt(variances+up)+sqrt(variances)),
-      down/(sqrt(variances)+sqrt(pmax(0,variances-down))))*(1+64*eps)
-    se_error<-min(se_error,sharp)
+      down/(sqrt(variances)+sqrt(pmax(0,variances-down))))*(1+64*.Machine$double.eps)
+    return(sharp)
   }
-  valid<-is.finite(residual)&&residual<1&&lower>0&&is.finite(radius)&&radius*row_bound<=log(2)&&
-    radius<=1e-8&&norm_inverse*change<1&&is.finite(se_error)&&se_error<=1e-8
-  list(valid=isTRUE(valid),coef=radius,se=se_error,score=g,xy=xyerror,weights=2*shift/lower,covariance=covariance_error,
-    same=same)
+  Inf
+}
+
+.vert_xy_error <- function(m,response,predictors,intercept) {
+  raw<-attr(m,"raw.error")
+  if(!is.null(raw)) {
+    error<-raw$second[predictors,response]
+    if(intercept)error<-c(raw$first[response],error)
+  } else {
+    quantization<-attr(m,"quantization");if(is.null(quantization))quantization<-0
+    error<-quantization*sqrt(m$scatter[response,response]/m$n)*
+      sqrt(diag(m$scatter[predictors,predictors,drop=FALSE])/m$n)
+    if(intercept)error<-c(0,error)
+  }
+  error
 }
 
 # Invert the same-point covariance/SE budget before buying information. The
@@ -75,7 +85,7 @@
   norm<-2*max(rowSums(abs(inverse)))
   variance<-min(diag(inverse))/2
   if(!is.finite(norm)||norm<=0||!is.finite(variance)||variance<=0)return(0)
-  delta<-min(variance/2,goal*sqrt(variance)/8)
+  delta<-min(variance/2,goal*sqrt(variance))
   delta/(norm^2+delta*norm)
 }
 

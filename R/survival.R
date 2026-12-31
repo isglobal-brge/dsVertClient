@@ -20,7 +20,6 @@
   conns<-.dsvert_datasources(datasources);parsed<-.vert_surv_formula(formula)
   if(!link%in%c("logit","cloglog"))stop("Use the logit or complementary log-log link",call.=FALSE)
   cloglog<-link=="cloglog"
-  if(cloglog&&length(conns)!=2L)stop("The complementary log-log link needs two owners for now",call.=FALSE)
   if(!length(conns)%in%2:3)stop("Discrete-time survival needs two or three owners",call.=FALSE)
   if(!is.numeric(breaks)||!length(breaks)||any(!is.finite(breaks))||any(breaks<=0)||any(diff(breaks)<=0))
     stop("Supply positive increasing breaks, as the cut points of survival::survSplit",call.=FALSE)
@@ -43,7 +42,7 @@
   gram_bound<-diag(gram)
   if(!is.null(attr(m,"raw.error")))gram_bound<-gram_bound+diag(attr(m,"raw.error")$second[predictors,predictors,drop=FALSE])
   traffic<-attr(m,"traffic");profiles<-list(attr(m,"profiles"));tolerance<-if(three)1e-11 else 1e-14
-  evaluations<-iterations<-information_passes<-0L;row_bound<-0;coefficient_goal<-1e-11;last_inverse<-NULL
+  evaluations<-iterations<-information_passes<-0L;row_bound<-0;coefficient_goal<-1e-9;last_inverse<-NULL
   predictor_error<-0
   # Lipschitz constants of each link function in t, for the local predictor
   # error; the cloglog slopes 1/2, 0.63 and 0.43 are certified by MPFR
@@ -162,7 +161,8 @@
       # Three owners: an information pass costs about three score passes, so
       # the metric is the Gram at the null hazards (block diagonal); BFGS
       # corrects it, as for the logistic, and the final information certifies.
-      q<-hazard*(1-hazard);metric<-matrix(0,dimension,dimension)
+      q<-if(cloglog){u<- -log1p(-hazard);u^2/expm1(u)} else hazard*(1-hazard)
+      metric<-matrix(0,dimension,dimension)
       if(p)metric[seq_len(p),seq_len(p)]<-gram*sum(risk*q)/max(m$mass,1)
       metric[cbind(p+seq_len(k),p+seq_len(k))]<-risk*q
       initial<-.vert_inverse(metric)
@@ -363,7 +363,7 @@
 #' @param control Optimizer controls, including maxit.
 #' @param datasources DataSHIELD connections (two or three owners).
 #' @param link \code{"logit"} (default) or \code{"cloglog"}, the complementary
-#'   log-log link of \code{binomial(link = "cloglog")} (two owners).
+#'   log-log link of \code{binomial(link = "cloglog")}.
 #' @export
 ds.vert.survglm <- function(formula,data=NULL,breaks,weights=NULL,subset=NULL,na.action=NULL,
                             offset=NULL,control=list(),datasources=NULL,link=c("logit","cloglog")) {

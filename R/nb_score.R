@@ -12,9 +12,12 @@
   if(intercept) {xy<-c(ysum,xy);first<-mass*m$center[predictors];gram<-rbind(c(mass,first),cbind(first,gram))}
   raw_error<-attr(m,"raw.error")
   y_error<-if(is.null(raw_error))0 else raw_error$first[response]
-  xy_error<-if(is.null(raw_error))rep(0,p) else c(if(intercept)y_error,raw_error$second[predictors,response])
+  xy_error<-.vert_xy_error(m,response,predictors,intercept)
   scale<-c(diag(gram),mass);traffic<-attr(m,"traffic");profiles<-list(attr(m,"profiles"))
-  fraction<-52L;tolerance<-1e-14;row_bound<-0;evaluations<-0L;iterations<-0L;coefficient_goal<-1e-11;last_inverse<-NULL
+  three<-length(conns)==3L
+  fraction<-if(three)56L else 52L;tolerance<-1e-14
+  score_budget<-if(three)1e-6 else tolerance
+  row_bound<-0;evaluations<-0L;iterations<-0L;coefficient_goal<-if(three)1e-8 else 1e-11;last_inverse<-NULL
   previous_error<-Inf;stagnant<-0L
   maxit<-if(is.null(control$maxit))100L else control$maxit
   start<-setNames(rep(0,p+1L),c(design,"log(theta)"))
@@ -27,13 +30,14 @@
     bands<-.vert_model_call(conns,data,base$model,"bands",args)
     row_bound<<-sqrt(sum(vapply(bands,function(z)z$design_radius^2,numeric(1))))
     radius<-lapply(bands,`[[`,"radius")
-    approx<-c(args,list(kind=kind,radius=radius,tolerance=tolerance))
+    budget<-if(kind=="information")tolerance else max(tolerance,score_budget)
+    approx<-c(args,list(kind=kind,radius=radius,tolerance=budget))
     series<-.vert_model_call(conns[1],data,base$model,"series",approx)[[1]]$series
-    z<-.vert_score_pass(base,beta,kind,data,conns,fraction,list(theta=theta,radius=radius,tolerance=tolerance,series=series))
+    z<-.vert_score_pass(base,beta,kind,data,conns,fraction,list(theta=theta,radius=radius,tolerance=budget,series=series))
     predictor_error<-sum(vapply(bands,function(x)if(is.null(x$predictor_error))0 else x$predictor_error,numeric(1)))
-    z$function_error<-z$function_error+c(mean=.25,information=.25,softplus=1)[names(z$function_error)]*predictor_error
+    if(!three)z$function_error<-z$function_error+c(mean=.25,information=.25,softplus=1)[names(z$function_error)]*predictor_error
     traffic<<-Map(`+`,traffic,z$traffic);profiles[[length(profiles)+1L]]<<-z$profiles
-    z$radius<-sum(unlist(radius));z
+    z$radius<-sum(unlist(radius));z$accurate<-budget<=tolerance;z
   }
   evaluate<-function(b) {
     evaluations<<-evaluations+1L;message("Negative-binomial score evaluation ",evaluations,".")
@@ -45,7 +49,10 @@
     egrad<-e[1L+seq_len(p)]+score_scale*z$function_error["mean"]+xy_error
     et<-theta*(e[k]+e[k+3L]+mass*z$function_error["softplus"])+e[k+1L]+(ysum+theta*mass)*z$function_error["mean"]+y_error
     ev<-e[1]+(ysum+theta*mass)*z$function_error["softplus"]+e[k+2L]+sum(e[k+4:5])+sum(abs(b[seq_len(p)])*xy_error)+abs(log(theta))*y_error
-    list(value=value,gradient=c(gradient,gt),error=c(ev,egrad,et),radius=z$radius,
+    if(three&&!z$accurate&&sqrt(sum(c(gradient,gt)^2))<=max(1e-5,4*sqrt(sum(c(egrad,et)^2)))) {
+      score_budget<<-tolerance;return(evaluate(b))
+    }
+    list(value=value,gradient=c(gradient,gt),error=c(ev,egrad,et),radius=z$radius,accurate=z$accurate,
       score_intercept=v[k+1L]-ysum,intercept_error=e[k+1L]+(ysum+theta*mass)*z$function_error["mean"]+y_error,
       saturated=v[k+6L],saturated_error=e[k+6L])
   }
@@ -59,11 +66,16 @@
   }
   repeat {
     theta<-exp(start[p+1]);curvature<-max(1e-4,theta*m$center[response]/(theta+m$center[response]))
-    initial<-matrix(0,p+1,p+1);initial[seq_len(p),seq_len(p)]<-.vert_inverse(gram)/curvature;initial[p+1,p+1]<-1/mass
+    initial<-matrix(0,p+1,p+1);initial[seq_len(p),seq_len(p)]<-.vert_inverse(gram)/curvature
+    # A null-model scale for log(theta), approaching the Poisson-limit Fisher
+    # curvature. This only proposes BFGS steps; the objective search and final
+    # joint-information certificate still decide acceptance.
+    theta_curvature<-if(three)max(1e-4,.5*mass*(m$center[response]/(theta+m$center[response]))^2) else mass
+    initial[p+1,p+1]<-1/theta_curvature
     if(!is.null(last_inverse))initial<-last_inverse
     opt<-.vert_bfgs(evaluate,start,scale,maxit=maxit,initial_inverse=initial,
-      stop_test=function(b,z,h)2*max(rowSums(abs(h)))*sqrt(sum(z$gradient^2))<coefficient_goal||
-        sqrt(sum(z$gradient^2))<=2*sqrt(sum(z$error[-1]^2)))
+      stop_test=function(b,z,h)isTRUE(z$accurate)&&(2*max(rowSums(abs(h)))*sqrt(sum(z$gradient^2))<coefficient_goal||
+        sqrt(sum(z$gradient^2))<=2*sqrt(sum(z$error[-1]^2))))
     if(!opt$converged)stop("The protected negative-binomial score did not converge",call.=FALSE)
     iterations<-iterations+opt$iterations;b<-opt$coefficients;theta<-exp(b[p+1])
     message("Computing negative-binomial information at the final coefficients.")
@@ -75,8 +87,8 @@
     score0<-opt$evaluation
     htheta<-htheta+score0$score_intercept
     h<-rbind(cbind(hbeta,cross),c(cross,htheta));inverse<-.vert_inverse(h)
-    information_error<-(p+1)*max(e)+(p+1)*(ysum+theta*mass)*max(1,row_bound)^2*
-      max(z$function_error)+8*theta^2*e[length(e)]
+    information_error<-.vert_nb_information_error(e,p,theta,ysum+theta*mass,mass,max(1,row_bound),
+      z$function_error,score0$error[p+2L],score0$intercept_error)
     inverse_error<-inverse_bound(h,inverse)
     lower<-1/inverse_error$norm-information_error
     g<-sqrt(sum((abs(score0$gradient)+score0$error[-1])^2));radius<-2*g/lower
@@ -84,28 +96,41 @@
     # For integer y, polygamma differences telescope; t^j |difference| is
     # bounded by (j-1)! y. Link derivatives are bounded by one.
     lipschitz<-32*(ysum+theta*exp(max(0,radius))*mass*(score0$radius+max(1,row_bound)*max(0,radius)+2))*max(1,row_bound)^3
-    valid<-is.finite(radius)&&radius>=0&&radius*max(1,theta)<=1e-8&&lipschitz*radius<lower/2
+    valid<-is.finite(radius)&&radius>=0&&lipschitz*radius<lower/2
+    parameter_error<-.vert_nb_parameter_error(h,inverse,score0$gradient,score0$error[-1],information_error,lipschitz,radius)
+    beta_radius<-min(radius,sqrt(sum(parameter_error[seq_len(p)]^2)))
+    theta_radius<-min(radius,parameter_error[p+1L])
+    theta_error<-theta*expm1(theta_radius)
+    valid<-valid&&is.finite(beta_radius)&&beta_radius<=1e-8&&is.finite(theta_error)&&theta_error<=1e-8
     covariance<-.vert_inverse(expected);theta_info<-(htheta-score0$gradient[p+1])/theta^2
     se_theta<-1/sqrt(theta_info)
     # Bound covariance drift from the certified root ball and factor error.
     change<-p*theta*max(e[np+seq_len(np)])+p*theta*mass*row_bound^2*z$function_error["mean"]+
-      max(rowSums(abs(expected)))*expm1((1+row_bound)*radius)
+      max(rowSums(abs(expected)))*expm1(theta_radius+row_bound*beta_radius)
     expected_error<-inverse_bound(expected,covariance);norm<-expected_error$norm
     cov_error<-if(norm*change<1)norm^2*change/(1-norm*change)+norm*expected_error$residual else Inf
     se_error<-max(cov_error/(sqrt(diag(covariance))+sqrt(pmax(0,diag(covariance)-cov_error))))
-    theta_change<-(ysum+theta*mass)*(row_bound+16)*radius*exp(3*radius)
     theta_total_error<-e[k+2*p+1]+2*theta*e[k+2*p+2]+theta^2*e[k+2*p+3]+score0$intercept_error+
       (ysum+theta*mass)*z$function_error["information"]+2*theta*mass*z$function_error["mean"]
-    theta_info_error<-(theta_total_error+theta_change)/theta^2+
-      abs(theta_info)*expm1(2*radius)
+    # I_theta = D - A, with D=sum(w*(trigamma(theta)-trigamma(y+theta)))
+    # and A=sum(w*(y/(theta+mu)^2 + mu^2/(theta*(theta+mu)^2))).
+    # D and A are nonnegative. On the coefficient ball their relative changes
+    # are bounded by exp(2*r) and exp((3+2*B)*r), respectively.
+    theta_same_error<-theta_total_error/theta^2
+    theta_info_error<-.vert_nb_theta_error(v[k+2*p+3],e[k+2*p+3],theta_info,theta_same_error,row_bound,theta_radius,beta_radius)
     theta_se_error<-if(theta_info>theta_info_error)theta_info_error/(sqrt(theta_info)*sqrt(theta_info-theta_info_error)*(sqrt(theta_info)+sqrt(theta_info-theta_info_error))) else Inf
+    # Saturated NB likelihood also moves with theta. For integer y,
+    # |d saturated/d log(theta)| = theta*(sum_{j=0}^{y-1}1/(theta+j)
+    # - log1p(y/theta)) <= y. Charge its drift on the theta component ball.
+    deviance_error<-2*(score0$error[1]+score0$saturated_error+g*radius+(ysum+y_error)*theta_radius)
     if(valid&&is.finite(se_error)&&se_error<=1e-8&&is.finite(theta_se_error)&&theta_se_error<=1e-8&&
-       score0$error[1]+g*radius<=1e-8*max(1,abs(score0$value)))break
-    error_ratio<-max(radius*max(1,theta),se_error,theta_se_error)/1e-8
+       score0$error[1]+g*radius<=1e-8*max(1,abs(score0$value))&&
+       deviance_error<=1e-8*max(1,abs(2*(score0$value-score0$saturated))))break
+    error_ratio<-max(beta_radius,theta_error,se_error,theta_se_error)/1e-8
     stagnant<-if(is.finite(previous_error)&&error_ratio>=.9*previous_error)stagnant+1L else 0L
     previous_error<-error_ratio
     if(stagnant>=2L)stop("The negative-binomial numerical certificate needs tighter local arithmetic",call.=FALSE)
-    fraction<-fraction+4L;tolerance<-tolerance/16;start<-b;coefficient_goal<-coefficient_goal/16;last_inverse<-inverse
+    fraction<-fraction+4L;tolerance<-tolerance/16;score_budget<-tolerance;start<-b;coefficient_goal<-coefficient_goal/16;last_inverse<-inverse
     message("Refining negative-binomial precision to meet the inference error budget (coefficient bound ",
       signif(radius,3),", SE bound ",signif(se_error,3),", theta SE bound ",signif(theta_se_error,3),").")
     # XY is part of the score's error budget too. Refining only link passes
@@ -124,7 +149,7 @@
     if(intercept){xy<-c(ysum,xy);first<-mass*m$center[predictors];gram<-rbind(c(mass,first),cbind(first,gram))}
     scale<-c(diag(gram),mass);raw_error<-attr(m,"raw.error")
     y_error<-if(is.null(raw_error))0 else raw_error$first[response]
-    xy_error<-if(is.null(raw_error))rep(0,p) else c(if(intercept)y_error,raw_error$second[predictors,response])
+    xy_error<-.vert_xy_error(m,response,predictors,intercept)
   }
   deviance<-2*(score0$value-score0$saturated)
   null_start<-b;null_start[seq_len(p)]<-0
@@ -140,11 +165,41 @@
     rank=p,df.residual=m$n-p,df.null=m$n-as.integer(intercept),nobs=m$n,dispersion=1,
     family=MASS::negative.binomial(theta),formula=stats::as.formula(formula),terms=terms,
     converged=TRUE,iter=iterations,score.evaluations=evaluations,traffic=traffic,profiles=profiles,
-    score.error=radius,se.error=se_error,theta.error=theta*expm1(radius),theta.se.error=theta_se_error,
-    logLik.error=score0$error[1]+g*radius,
+    score.error=beta_radius,se.error=se_error,theta.error=theta_error,theta.se.error=theta_se_error,
+    logLik.error=score0$error[1]+g*radius,deviance.error=deviance_error,
     error.scope="Analytic link approximation, protected quantization and optimizer residual; local floating point is not fully certified")
   fit<-lapply(fit,function(value)if(is.numeric(value)&&length(value)==1L&&!is.matrix(value))unname(value) else value)
   class(fit)<-c("dsvert_negbin","dsvert_glm","negbin","glm","lm");fit
+}
+
+.vert_nb_information_error <- function(error,p,theta,response_mass,mass,row_bound,function_error,score_error,intercept_error) {
+  np<-p*(p+1L)/2L;k<-2L*np
+  beta<-max(error[seq_len(np)])+response_mass*row_bound^2*function_error['information']
+  cross<-max(theta*error[k+seq_len(p)]+error[k+p+seq_len(p)])+
+    row_bound*(theta*mass*function_error['mean']+response_mass*function_error['information'])
+  dispersion<-error[k+2L*p+1L]+2*theta*error[k+2L*p+2L]+theta^2*error[k+2L*p+3L]+
+    score_error+intercept_error+response_mass*function_error['information']+2*theta*mass*function_error['mean']
+  max(p*beta+cross,p*cross+dispersion)*(1+64*.Machine$double.eps*(p+1L))
+}
+
+.vert_nb_parameter_error <- function(h,inverse,gradient,gradient_error,information_error,lipschitz,radius) {
+  n<-length(gradient);eps<-.Machine$double.eps
+  if(!is.finite(radius)||radius<0)return(rep(Inf,n))
+  gamma<-n*eps/(1-n*eps)
+  residual<-max(rowSums(abs(diag(1,n)-inverse%*%h)))+4*gamma*(1+max(rowSums(abs(inverse)%*%abs(h))))
+  norm<-max(rowSums(abs(inverse)))
+  correction<-abs(drop(inverse%*%gradient))+gamma*drop(abs(inverse)%*%abs(gradient))
+  error<-drop(abs(inverse)%*%gradient_error)*(1+2*gamma)
+  # For the already certified root ball, Taylor's formula gives
+  # delta = -V*g + (I-V*H)*delta - V*remainder. The remainder is at most
+  # L*r^2/2; same-point information error contributes ||V||*E*r.
+  (correction+error+residual*radius+norm*(information_error*radius+lipschitz*radius^2/2))*(1+8*gamma+64*eps)
+}
+
+.vert_nb_theta_error <- function(D,D_error,information,information_error,row_bound,radius,beta_radius=radius) {
+  if(!is.finite(radius)||radius<0||!is.finite(beta_radius)||beta_radius<0)return(Inf)
+  upper<-max(0,D+D_error);A<-max(0,upper-information+information_error)
+  information_error+upper*expm1(2*radius)+A*expm1(3*radius+2*row_bound*beta_radius)
 }
 
 logLik.dsvert_negbin <- function(object,...)structure(object$twologlik/2,df=object$rank+1L,nobs=object$nobs,class="logLik")

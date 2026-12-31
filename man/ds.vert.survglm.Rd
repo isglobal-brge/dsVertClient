@@ -19,7 +19,7 @@ period is open.}
 \item{control}{Optimizer controls, including maxit.}
 \item{datasources}{DataSHIELD connections (two or three owners).}
 \item{link}{\code{"logit"} (default) or \code{"cloglog"}, the complementary
-log-log link of \code{binomial(link = "cloglog")} (two owners).}
+log-log link of \code{binomial(link = "cloglog")}.}
 }
 \description{Fits the logistic model that
 \code{glm(event ~ factor(period) + terms, family = binomial)} fits on the rows of

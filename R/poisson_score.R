@@ -1,7 +1,7 @@
 # Safeguarded BFGS accepts an objective/score search or a convex slope search.
 # Curvature/information is requested once at the returned coefficients.
 .vert_bfgs <- function(evaluate,start,scale,tolerance=1e-10,maxit=100L,curvature=1,initial_inverse=NULL,initial_evaluation=NULL,
-                       slope_only=FALSE,stop_test=NULL) {
+                       slope_only=FALSE,stop_test=NULL,contraction_limit=1e-3) {
   if(length(curvature)!=1L||!is.finite(curvature)||curvature<=0)
     stop("The initial optimizer scale must be positive and finite",call.=FALSE)
   metric<-pmax(scale*curvature,.Machine$double.eps)
@@ -28,6 +28,18 @@
         uncertainty<-sum(abs(direction)*trial$error[-1])+
           8*.Machine$double.eps*sum(abs(direction*trial$gradient))
         accepted<-is.finite(endpoint)&&endpoint+uncertainty<=1e-4*slope
+        if(!accepted) {
+          # A Newton-like step can cross the root by a tiny amount.
+          # Accept a certified contraction of the fixed, scaled score norm
+          # instead of repeatedly halving that useful step. Uncertainty enters
+          # the trial's upper norm and the current point's lower norm. This is
+          # an optimizer proposal; callers still require their fit certificate.
+          unit<-sqrt(pmax(scale,1))
+          upper<-sqrt(sum(((abs(current$gradient)+current$error[-1])/unit)^2))
+          lower<-sqrt(sum((pmax(0,abs(current$gradient)-current$error[-1])/unit)^2))
+          next_upper<-sqrt(sum(((abs(trial$gradient)+trial$error[-1])/unit)^2))
+          accepted<-is.finite(next_upper)&&upper<=contraction_limit&&next_upper<=lower/2
+        }
       } else {
         slack<-sum(c(current$error[1],trial$error[1]))+8*.Machine$double.eps*max(1,abs(current$value))
         accepted<-trial$value<=current$value+1e-4*step*slope
