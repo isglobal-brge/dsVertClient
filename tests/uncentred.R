@@ -103,6 +103,20 @@ if(startsWith(kind,'survival-')) {
  Surv<-survival::Surv
  expanded<-survival::survSplit(Surv(time,event)~.,data=d,cut=c(3,6),episode='period')
  ref<-glm(event~factor(period)+age+chol,binomial(link),expanded,control=tight)
+ if(link=='cloglog') {
+  # Fisher scoring can stop on a flat deviance before the coefficients meet
+  # the comparison tolerance. Refine the same pooled-R likelihood using its
+  # observed information, then let glm rebuild the reference at that root.
+  X<-model.matrix(ref);response<-ref$y;b<-coef(ref)
+  for(iteration in seq_len(20L)) {
+   u<-exp(drop(X%*%b));m<-u/expm1(u)
+   score<-drop(crossprod(X,ifelse(response==1,-m,u)))
+   observed<-ifelse(response==1,m*(u-1+m),u)
+   step<-solve(crossprod(X,X*observed),score);b<-b-step
+   if(max(abs(step))<1e-13)break
+  }
+  ref<-glm(event~factor(period)+age+chol,binomial(link),expanded,start=b,control=tight)
+ }
  X<-model.matrix(ref);mu<-fitted(ref);derivative<-ref$family$mu.eta(drop(X%*%coef(ref)));V<-solve(crossprod(X*sqrt(derivative^2/(mu*(1-mu)))))
  errors<-c(coef=max(abs(coef(fit)-coef(ref))),se=max(abs(fit$se-sqrt(diag(V)))),deviance=abs(fit$deviance-deviance(ref))/max(1,deviance(ref)))
 }
