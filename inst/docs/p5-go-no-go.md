@@ -622,13 +622,14 @@ Certificates enclose interior stationary fits; variance boundaries, small-cell p
 Step K remains partial. Everything remains unregistered and tests-only; entry retains the test dealer and piece A remains deferred.
 No production accepted case changes. All 320 workload decisions remain undecided.
 Conditional kernels have no fit price and cannot establish a full GLMM, PQL or correlated GEE fit.
+Small-case coverage: conditional working 4/12; conditional gee 5/12; guarded multinomial 2/4; guarded cox 2/2.
 
 | Family | State |
 | --- | --- |
 | GLMM | conditional binomial/Poisson general working systems only; outer Laplace fitting and conditional-mode certificates pending |
 | PQL | general penalized working-system kernels only; estimated covariance, finite PQL sequence and whole-fit certificate pending |
 | Multinomial | private-cohort covariate/guard compiler added; all four certified R comparisons not yet complete |
-| Cox | general-covariate numerical compiler added; integrated Cox guard pending even for a certified numerical fit |
+| Cox | small general-covariate fits with the specified per-iterate weighted-row guard complete for both rosters; production admission and further tie/entry cases pending |
 | Nonlinear GEE | public-structure conditional exchangeable/AR1/unstructured equations and sandwich kernels; fitted correlation and whole-fit certificate pending |
 
 | Trial | Evidence | Status | Native MB | Rounds | Wall s | CPU s | Peak MB |
@@ -636,11 +637,25 @@ Conditional kernels have no fit price and cannot establish a full GLMM, PQL or c
 | k-cox-2 | diagnostic-only | failed | — | — | 6.19 | 5.88 | 325.7 |
 | k-cox-2-v2 | native-numerical-fit | completed | 85.170 | 2316 | 428.96 | 408.42 | 340.7 |
 | k-cox-3 | native-numerical-fit | completed | 685.542 | 2322 | 69.15 | 65.60 | 776.5 |
+| k-cox-guard-2 | native-numerical-fit | completed | 288.092 | 43302 | 144.04 | 138.31 | 1286.4 |
+| k-cox-guard-3 | native-numerical-fit | completed | 1420.856 | 43314 | 240.11 | 229.65 | 1677.3 |
+| k-gee-binomial-ar1-2 | native-conditional-kernel | completed | 25.971 | 15387 | 125.67 | 121.11 | 566.0 |
 | k-gee-binomial-exchangeable-2 | native-conditional-kernel | completed | 25.971 | 15387 | 126.98 | 122.27 | 568.6 |
+| k-gee-binomial-unstructured-2 | native-conditional-kernel | completed | 25.971 | 15387 | 124.44 | 120.15 | 567.4 |
 | k-gee-poisson-ar1-3 | native-conditional-kernel | completed | 150.891 | 12506 | 139.95 | 134.71 | 794.3 |
+| k-gee-poisson-unstructured-3 | native-conditional-kernel | completed | 150.891 | 12506 | 145.39 | 139.73 | 789.0 |
 | k-multi-3-2 | diagnostic-only | cancelled-superseded | — | — | 39.63 | 38.75 | 854.0 |
 | k-multi-3-2-v2 | diagnostic-only | cancelled-superseded | — | — | 578.68 | 560.64 | 1485.1 |
+| k-multi-3-2-v3 | diagnostic-only | failed | — | — | 870.44 | 840.58 | 1513.3 |
+| k-multi-3-2-v4 | native-numerical-fit | completed | 156.146 | 63881 | 241.12 | 231.47 | 1213.7 |
+| k-multi-3-3-v4 | native-numerical-fit | completed | 639.831 | 63886 | 356.62 | 341.19 | 1546.4 |
+| k-multi-4-2 | diagnostic-only | cancelled-superseded | — | — | 211.45 | 201.83 | 638.2 |
+| k-multi-4-2-v2 | diagnostic-only | failed | — | — | 870.52 | 830.94 | 1292.2 |
+| k-working-binomial-crossed-2 | native-conditional-kernel | completed | 24.890 | 37805 | 189.87 | 182.61 | 1040.1 |
 | k-working-binomial-slope-2 | diagnostic-only | failed | — | — | 0.31 | 0.21 | 141.7 |
 | k-working-binomial-slope-2-v2 | diagnostic-only | failed | — | — | 4.33 | 4.17 | 273.9 |
 | k-working-binomial-slope-2-v3 | diagnostic-only | failed | — | — | 381.19 | 372.06 | 982.1 |
+| k-working-binomial-slope-2-v4 | native-conditional-kernel | completed | 60.715 | 34022 | 747.79 | 722.73 | 1504.8 |
+| k-working-binomial-slope-3-v5 | native-conditional-kernel | completed | 97.599 | 47195 | 366.13 | 350.54 | 1523.2 |
 | k-working-poisson-slope-3 | diagnostic-only | cancelled-superseded | — | — | 107.18 | 102.90 | 669.5 |
+| k-working-poisson-slope-3-v2 | native-conditional-kernel | completed | 118.675 | 24958 | 632.06 | 610.96 | 1302.9 |

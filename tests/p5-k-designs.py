@@ -136,16 +136,33 @@ def family_state(records):
     }
 
 
+def coverage(records):
+    groups = {
+        "conditional_working": ("working", ("family", "scenario", "owners"), {(f, d, o) for f in ("binomial", "poisson") for d in ("slope", "crossed", "incomplete") for o in (2, 3)}),
+        "conditional_gee": ("gee-equation", ("family", "correlation", "owners"), {(f, c, o) for f in ("binomial", "poisson") for c in ("exchangeable", "ar1", "unstructured") for o in (2, 3)}),
+        "guarded_multinomial": ("multinom", ("classes", "owners"), {(k, o) for k in (3, 4) for o in (2, 3)}),
+        "guarded_cox": ("cox", ("owners",), {(2,), (3,)}),
+    }
+    result = {}
+    for name, (kind, keys, expected) in groups.items():
+        found = {tuple(r["result"][key] for key in keys) for r in records
+                 if r.get("kind") == kind and (not name.startswith("guarded") or r["result"]["guard_integrated"])}
+        result[name] = dict(columns=keys, completed=sorted(found), missing=sorted(expected-found), required=len(expected))
+    return result
+
+
 def main(args):
     scratch, ledger, gate_path, scenarios_path = map(Path, args)
     records = [record(p.parent) for p in sorted(scratch.glob("k-*/resources.json"))]
     state = family_state(records)
+    covered = coverage(records)
     ledger.write_text(json.dumps(dict(scope="step-K partial nonlinear generalisation; conditional kernels separated from fits", production_release=False,
-                                     piece_a="deferred", entry="unchanged test dealer", family_state=state, records=records), indent=2) + "\n")
+                                     piece_a="deferred", entry="unchanged test dealer", family_state=state, coverage=covered, records=records), indent=2) + "\n")
     heading = "## Step K nonlinear general-design state"
     lines = [heading, "", "Step K remains partial. Everything remains unregistered and tests-only; entry retains the test dealer and piece A remains deferred.",
              "No production accepted case changes. All 320 workload decisions remain undecided.",
-             "Conditional kernels have no fit price and cannot establish a full GLMM, PQL or correlated GEE fit.", "",
+             "Conditional kernels have no fit price and cannot establish a full GLMM, PQL or correlated GEE fit.",
+             "Small-case coverage: " + "; ".join(f"{name.replace('_', ' ')} {len(v['completed'])}/{v['required']}" for name,v in covered.items()) + ".", "",
              "| Family | State |", "| --- | --- |"]
     lines += [f"| {family} | {status} |" for family, status in state.items()]
     lines += ["", "| Trial | Evidence | Status | Native MB | Rounds | Wall s | CPU s | Peak MB |", "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |"]
