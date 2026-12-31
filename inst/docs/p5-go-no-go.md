@@ -578,7 +578,7 @@ The compiler now sizes that reservation from the public circuit; the process-tre
 | native-i-cox-E100-72-dealer-2 | completed | native-numerical-fit | dealer/arithmetic/iknp | 2.757 | 529.38 | 512.82 | 1180.4 |
 | native-i-cox-E100-72-eda-2 | failed | diagnostic-only | — | unknown | 1733.88 | 1695.33 | 1475.2 |
 | native-i-cox-E100-72-local-dealer-2 | completed | native-numerical-fit | dealer/arithmetic/iknp | 2.757 | 176.83 | 170.93 | 1173.5 |
-| native-i-cox-E100-72-memory-eda-2 | paused | diagnostic-only | — | unknown | 2701.42 | 2534.76 | 1498.7 |
+| native-i-cox-E100-72-memory-eda-2 | completed | native-numerical-fit | MASCOT/edabits/softspoken-k2-libote | 103.799 | 3957.13 | 3679.92 | 1520.8 |
 | native-i-cox-E100-dealer-2 | failed | diagnostic-only | — | unknown | 1320.49 | 1062.83 | 1157.7 |
 | native-i-cox-E100-eda-2 | cancelled-superseded | diagnostic-only | — | unknown | 2734.66 | 2549.78 | 1966.3 |
 | native-i-cox-E100-events-eda-2 | cancelled-superseded | diagnostic-only | — | unknown | 476.25 | 355.84 | 1374.7 |
