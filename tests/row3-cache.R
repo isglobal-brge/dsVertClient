@@ -28,6 +28,9 @@ testthat::local_mocked_bindings(.vert_model_call=function(conns,data,model,actio
   replay(sig,file.path(cache_root,paste0('public-',digest::digest(c(binding,sig)),'.rds')),
     function()original_call(conns,data,model,action,request,number,value))
 },.vert_protected_moments=function(...) {
+  # A second model or a precision refinement can start after a long final
+  # pass. Stop before its fresh admission, not only before its first score.
+  segment_check()
   a<-list(...);nm<-names(a);if(is.null(nm))nm<-rep('',length(a))
   positional<-which(!nzchar(nm));nm[positional]<-setdiff(names(formals(original_moments)),nm[nzchar(nm)])[seq_along(positional)];names(a)<-nm
   a$datasources<-names(a$datasources)
