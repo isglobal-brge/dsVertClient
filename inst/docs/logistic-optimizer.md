@@ -15,10 +15,19 @@ not apply to them.
 Trial passes request sigmoid factors and gradient totals only. For the convex
 negative log likelihood, let `phi(t) = L(beta + t*d)`. Its derivative is
 nondecreasing, so `phi(a)-phi(0) <= a*phi'(a)`. The slope-only line search
-accepts only if an upper bound on the endpoint derivative is at most
+accepts if an upper bound on the endpoint derivative is at most
 `0.0001*phi'(0) < 0`. The bound includes the returned gradient approximation
 and accumulation error plus dot-product rounding. A positive endpoint slope
-alone never authorizes acceptance. Unaccepted steps are halved. A terminal trial whose residual is small, or
+alone never authorizes acceptance. A second acceptance rule requires the
+trial's upper bound on the fixed scaled score norm to be at most half the
+current point's lower bound. Both include the gradient's error intervals;
+the scale is fixed for the optimization. This rule normally applies near a
+root (current upper norm at most 1e-3). Complete three-owner logistic fits
+without an offset or IPW can use this certified contraction at any magnitude
+when they use the ordinary moment path. It avoids halving a useful step just
+because that step slightly crosses the optimum. `test-score-optimizer.R`
+checks both the useful overshoot and refusal when uncertainty prevents a
+proved contraction. Unaccepted steps are halved. A terminal trial whose residual is small, or
 limited by its error bound, proceeds directly to the final certificate; only
 that certificate can authorize returning it.
 
