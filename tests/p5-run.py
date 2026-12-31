@@ -3,6 +3,7 @@
 Usage: python3 tests/p5-run.py OUTPUT_DIRECTORY -- command arguments...
 The caller supplies installed-package paths through the environment.
 """
+import ctypes
 import json
 import hashlib
 import os
@@ -71,7 +72,15 @@ env = os.environ.copy()
 for name in ("GOMAXPROCS", "OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
     env[name] = "1"
 env["GOMAXPROCS"] = str(workers)
-limit_seconds, limit_rss = 895, 2_000_000_000
+limit_seconds, limit_rss = float(os.environ.get("DSVERT_P5_LIMIT_SECONDS", "885")), 2_000_000_000
+if not 0 < limit_seconds <= 885:
+    raise SystemExit("benchmark time limit must be in (0,885]")
+# R system2(timeout=...) can create a separate process group. Adopt orphaned
+# descendants so watchdog termination and CPU accounting cover that group too.
+if sys.platform == "linux":
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.prctl(36, 1, 0, 0, 0) != 0:  # PR_SET_CHILD_SUBREAPER
+        raise OSError(ctypes.get_errno(), "could not enable benchmark subreaper")
 before = resource.getrusage(resource.RUSAGE_CHILDREN)
 observer_before = resource.getrusage(resource.RUSAGE_SELF)
 start = time.monotonic()
@@ -101,8 +110,20 @@ with (root / "run.log").open("w") as log:
         if peak > limit_rss:
             status = "censored-memory"
         if status != "completed":
-            os.killpg(process.pid, signal.SIGKILL)
+            for pid in children:
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
             process.wait()
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline:
+                try:
+                    pid, _ = os.waitpid(-1, os.WNOHANG)
+                except ChildProcessError:
+                    break
+                if pid == 0:
+                    time.sleep(.02)
             break
         time.sleep(.1)
 after = resource.getrusage(resource.RUSAGE_CHILDREN)
@@ -115,7 +136,7 @@ for name, (total, busy) in host_after.items():
 if status == "completed" and process.returncode:
     status = "censored-time" if "P5_CENSORED_TIME:" in (root / "run.log").read_text() else "failed"
 result = dict(status=status, exit_code=process.returncode, command=command, affinity=affinity, workers=workers,
-              cpu_scope="whole process tree; each synthetic owner has one Go thread",
+              cpu_scope=f"whole process tree; shared CPU allocation; each Go process GOMAXPROCS={workers}",
               observer=dict(affinity=affinity, excluded_from_application_cpu_and_rss=True,
                   core_seconds=observer_after.ru_utime+observer_after.ru_stime-observer_before.ru_utime-observer_before.ru_stime),
               watchdog_sha256=watchdog_sha256,

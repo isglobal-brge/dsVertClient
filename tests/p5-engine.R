@@ -43,7 +43,7 @@ local({
     DSVERT_P5_CHANGE=as.character(change),
     DSVERT_P5_MEMORY_MIB=as.character(memory_mib),
     DSVERT_P5_FIELD=Sys.getenv("DSVERT_P5_FIELD","literal"),
-    DSVERT_P5_BITS=Sys.getenv("DSVERT_P5_BITS","arithmetic"),
+    DSVERT_P5_BITS=Sys.getenv("DSVERT_P5_BITS","auto"),
     DSVERT_P5_DEALER_SOCKET=socket, GOMAXPROCS="1")
   if (backend == "dealer") {
     dealer_env <- env; dealer_env["DSVERT_P5_FIXTURE"] <- "dealer-process"
@@ -244,8 +244,8 @@ local({
   }
   result <- list(primitive=primitive,backend=backend,owners=owners,batch=batch,
     relay_profile=relay_profile,
-    field_profile=Sys.getenv("DSVERT_P5_FIELD","literal"), working_memory_bytes=unname(owner_memory[1]),
-    bit_backend=Sys.getenv("DSVERT_P5_BITS","arithmetic"),
+    field_profile=replies[[1]]$FieldProfile, working_memory_bytes=unname(owner_memory[1]),
+    bit_backend=replies[[1]]$BitBackend,
     verification="exact integer identities and rational reciprocal tolerance",
     scope="strict-DSLite-test-workers",mode="inclusive",status="completed",field_bits=field_bits,fraction=if(primitive=="product")0 else fraction,
     mask_bits=64,check_bits=40,ot_bits=128,rounds=rounds,messages=messages,

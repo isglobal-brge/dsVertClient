@@ -11,7 +11,7 @@ for (n in c(1000L, 10000L, 100000L, 1000000L)) for (owners in 2:3) {
 encoded <- vapply(grid,function(x)as.character(jsonlite::toJSON(x,auto_unbox=TRUE,na="null",null="null")),character(1))
 writeLines(c("[",paste(encoded,collapse=",\n"),"]"),args[1])
 lines <- c("# Phase 5 engine measurements and workload gate", "",
-  "Milestones 3b, 4 and 5 remain incomplete. No phase-5 real-data endpoint is registered.",
+  "Milestones 3b, 4, 5 and 6 remain incomplete. No phase-5 real-data endpoint is registered.",
   "The cold n=100,000, p=20 target is 3,600 seconds, 100 GB decimal DSI traffic and",
   "2 GB decimal process-tree RSS on one CPU. Statuses apply to this implementation",
   "and public workload; no catalogue family is removed. Unknown work is not zero.", "",
@@ -20,8 +20,8 @@ lines <- c("# Phase 5 engine measurements and workload gate", "",
   "scores to lane shares, then uses local terms and ordinary pair cross sums.",
   "Cox's score uses zero engine aggregation products; final means use E*p.",
   "Piece B provides checked field-to-integer exits. Piece A is unimplemented.",
-  "A small two-owner test-dealer Breslow fit now has a numerical certificate",
-  "and coxph parity; production entry, guard integration and full-scale prices",
+  "Small two-/three-owner Cox and nonlinear independence GEE fits have numerical certificates",
+  "and R parity; production admission/entry, general fit coverage and full-scale prices",
   "remain unknown. The range-sized MASCOT floor uses tau=4, a minimum 128-bit",
   "field and checked OT. Both base64 relay legs are counted:",
   "owners*(owners-1)*(4*128*128+9*128^2)/8*8/3 bytes/product.",
@@ -83,19 +83,44 @@ for(r in Filter(function(r)grepl("^bench-[de]-",r$id),prices$engine_records)) {
     if(completed)as.character(r$relay_rounds) else "unknown"))
 }
 lines <- c(lines,"","Native batches omit federation and DSI encoding; they cannot establish a DSI saving.","",
-  "| Native batch | Status | Field bits | Wall s/unit if complete | Peer MB/unit if complete | Rounds/batch if complete |",
-  "| --- | --- | --- | --- | --- | --- |")
+  "| Native batch | Status | CPUs | Field bits | Wall s/unit if complete | Peer MB/unit if complete | Rounds/batch if complete |",
+  "| --- | --- | --- | --- | --- | --- | --- |")
 for(r in prices$native_integer_records) {
   completed <- identical(r$status,"completed")
-  lines <- c(lines,sprintf("| %s, %d owners, N=%d | %s | %s | %s | %s | %s |",
-    r$primitive,r$owners,r$batch,r$status,if(is.null(r$field_bits))"unknown" else as.character(r$field_bits),
+  lines <- c(lines,sprintf("| %s, %d owners, N=%d | %s | %d | %s | %s | %s | %s |",
+    r$primitive,r$owners,r$batch,r$status,r$workers,if(is.null(r$field_bits))"unknown" else as.character(r$field_bits),
     if(completed)sprintf("%.4f",r$wall_seconds_per_unit) else "unknown",
     if(completed)sprintf("%.4f",r$raw_bytes_per_unit/1e6) else "unknown",
     if(completed)as.character(r$rounds) else "unknown"))
 }
 lines <- c(lines,"","CPU, peak RSS, hashes, affinities and host contention remain in the JSON observations.",
-  "Independent native and DSI trials ran on separate single CPUs on a shared host. Their wall times",
-  "are not a controlled comparison with the earlier baseline. Arithmetic bits remain default.")
+  "Native and DSI trials used recorded CPU allocations on a shared host. Their wall times",
+  "are not a controlled comparison with the earlier baseline. Measured two-owner f=40 profiles with at least 1,024 requests now select edaBits; other profiles retain arithmetic bits.")
+lines <- c(lines,"","## Step F: native numerical-fit observations", "",
+  "These are complete numerical-stage prices only when the watchdog and the R",
+  "reference/certificate checks both finish. Real MASCOT rows include every engine",
+  "preprocessing operation except the expressly retained step-11 test dealer.",
+  "Dealer rows remain distinct. GEE independence polynomials need no engine product.",
+  "Production admission and entry remain absent. Completed GEE rows distinguish real",
+  "MASCOT guards from dealer guards; neither makes a production or n=100,000 price.",
+  "Native serialized chain plus peer bytes omit federation/DSI encoding.", "",
+  "| Trial | Status | CPUs | Native MB if complete | Native rounds if complete | Wall s | CPU s | Peak MB |",
+  "| --- | --- | --- | --- | --- | --- | --- | --- |")
+for(r in prices$native_fit_records) {
+  completed <- identical(r$status,"completed")
+  lines <- c(lines,sprintf("| %s | %s | %d | %s | %s | %.2f | %.2f | %.1f |",
+    r$id,r$status,r$workers,
+    if(completed)sprintf("%.3f",r$native_serialized_bytes/1e6) else "unknown",
+    if(completed)as.character(r$native_scheduled_rounds) else "unknown",
+    r$process_tree_wall_seconds,r$process_tree_core_seconds,r$process_tree_peak_rss_bytes/1e6))
+}
+lines <- c(lines,"","The ledger retains binary/harness/watchdog hashes, affinity, host contention,",
+  "certificate bounds and R discrepancies. Censored work never earns a unit price.",
+  "All 320 gate rows remain undecided. GEE now checks start-band coverage and",
+  "current weights before final output. The guard contracts fourth moments and tests",
+  "the largest k-1 leverages in its standalone fallback. The GEE public schedules",
+  "require the stronger aggregate predicate and omit unused fallback work. M stays",
+  "inside and only one bit exits per guard. Exact-tie trial status is retained above.")
 lines <- c(lines,"","Instrumented reciprocal stages (nested within the inclusive results above):","",
   "| Backend | Owners | Fixture | Stage | Working MiB/owner | Change | Trials | DSI MB | Owner CPU s | Max owner-observed wall s | Binary hash / relay |",
   "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
@@ -109,7 +134,7 @@ lines <- c(lines,"","Common input setup and the final echo/MAC/release remain se
   "log2 ratio of new/old denominators. Zero uses one step at f=40/field=256; nonzero",
   "bands 1/4 use 11/19 steps at f=64/field=521. Signed truncation/comparison and",
   "both reciprocal schedules are checked against exact functional references before pricing.",
-  "The current baseline uses arithmetic PRandBit/PRandM, not Escudero edaBits.","",
+  "The historical baseline uses arithmetic PRandBit/PRandM. The measured two-owner batch profiles now default to edaBits.","",
   "The payload-last relay profile follows the merged model-call encoder: the opaque",
   "literal ends the named-argument list, reducing strict parsing work. The original",
   "profile and its prices remain separate. The single-literal profile mirrors the",
@@ -143,7 +168,7 @@ lines <- c(lines,"","All ordered pairs execute. Native bytes cover U/check only,
   "| Speed lever | Evidence / status |","| --- | --- |",
   "| Batch 1/64/1,024/16,384 | Full native grid; DSI completed/censored points above, without extrapolating censored trials |",
   "| Range-sized field | Complete public intermediate and mask bounds select the prime; measured product fixtures use 128 bits, truncation 152, comparison 128. No complete fit is assumed to fit 128 bits |",
-  "| Tinier / edaBits | Literal batch 1,024 at each width, with full checks. Completed native batches yield native amortized prices only. Strict DSI censors remain unpriced; arithmetic bits remain the measured default |",
+  "| Tinier / edaBits | Literal batch 1,024 at each width, with full checks. Completed native batches yield native amortized prices only. Strict DSI censors remain unpriced; edaBits are default only for completed two-owner native profiles |",
   "| Working memory | Per-owner generation allowances remain separate from sampled whole-process RSS. The larger-budget experiment retains the same decimal 2 GB watchdog |",
   "| Numerical product levels | Independent carry-tree/reciprocal products share a preprocessing batch, with sacrifice unchanged. The two-owner comparison baseline used 3,005 rounds; batched fixtures use 345. Binary hashes keep their prices separate |",
   "| Opaque payload last | Relay profiles distinguish the merged strict-parser improvement from the original argument order; counts and checks are unchanged |",
@@ -162,10 +187,11 @@ lines <- c(lines,"","All ordered pairs execute. Native bytes cover U/check only,
   "batches and all strict-DSLite observations are listed separately above.",
   "Piece C passes synthetic GEE sandwich and Cox moment comparisons for two",
   "and three owners; piece B exits satisfy the declared range condition.",
-  "The two-owner test-dealer Cox fit composes protected entries, reciprocals,",
-  "means/logs and chain releases, with an actual whole-fit numerical certificate.",
+  "The two-owner Breslow Cox fixtures compose MASCOT reciprocals, protected",
+  "means/logs and chain releases with whole-fit numerical certificates. Entry",
+  "retains the test dealer. GEE includes protected start and final guards.",
   "Its scope is small unit-weight, zero-offset synthetic fixtures with ties and",
-  "strata. Production entry, influence-guard integration, general family",
+  "strata. Production entry, general family and guard",
   "composition, packed-scale cost and outside review remain completion dependencies.",
   "No phase-5 real-data endpoint is registered. M stays inside the engine.", "",
   "The installed cost helper is silent by default and retains the estimate attribute,",

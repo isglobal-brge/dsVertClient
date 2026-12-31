@@ -1,6 +1,6 @@
 # Phase 5 engine measurements and workload gate
 
-Milestones 3b, 4 and 5 remain incomplete. No phase-5 real-data endpoint is registered.
+Milestones 3b, 4, 5 and 6 remain incomplete. No phase-5 real-data endpoint is registered.
 The cold n=100,000, p=20 target is 3,600 seconds, 100 GB decimal DSI traffic and
 2 GB decimal process-tree RSS on one CPU. Statuses apply to this implementation
 and public workload; no catalogue family is removed. Unknown work is not zero.
@@ -10,8 +10,8 @@ Piece C is implemented in tests for both owner rosters: GEE converts cluster
 scores to lane shares, then uses local terms and ordinary pair cross sums.
 Cox's score uses zero engine aggregation products; final means use E*p.
 Piece B provides checked field-to-integer exits. Piece A is unimplemented.
-A small two-owner test-dealer Breslow fit now has a numerical certificate
-and coxph parity; production entry, guard integration and full-scale prices
+Small two-/three-owner Cox and nonlinear independence GEE fits have numerical certificates
+and R parity; production admission/entry, general fit coverage and full-scale prices
 remain unknown. The range-sized MASCOT floor uses tau=4, a minimum 128-bit
 field and checked OT. Both base64 relay legs are counted:
 owners*(owners-1)*(4*128*128+9*128^2)/8*8/3 bytes/product.
@@ -197,21 +197,107 @@ median 29.04 s, 310 rounds). Those are completed single-request prices.
 
 Native batches omit federation and DSI encoding; they cannot establish a DSI saving.
 
-| Native batch | Status | Field bits | Wall s/unit if complete | Peer MB/unit if complete | Rounds/batch if complete |
-| --- | --- | --- | --- | --- | --- |
-| compare, 2 owners, N=1024 | censored-time | unknown | unknown | unknown | unknown |
-| truncpr, 2 owners, N=1024 | censored-time | unknown | unknown | unknown | unknown |
-| compare, 2 owners, N=1024 | completed | 128 | 0.6081 | 3.7533 | 42587 |
-| compare, 2 owners, N=1024 | completed | 128 | 0.2928 | 3.7533 | 42587 |
-| compare, 3 owners, N=1024 | censored-time | unknown | unknown | unknown | unknown |
-| compare, 3 owners, N=1024 | censored-time | unknown | unknown | unknown | unknown |
-| truncpr, 2 owners, N=1024 | censored-time | unknown | unknown | unknown | unknown |
-| truncpr, 2 owners, N=1024 | completed | 152 | 0.4869 | 4.5406 | 17132 |
-| truncpr, 3 owners, N=1024 | censored-time | unknown | unknown | unknown | unknown |
+| Native batch | Status | CPUs | Field bits | Wall s/unit if complete | Peer MB/unit if complete | Rounds/batch if complete |
+| --- | --- | --- | --- | --- | --- | --- |
+| compare, 2 owners, N=1024 | censored-time | 1 | unknown | unknown | unknown | unknown |
+| truncpr, 2 owners, N=1024 | censored-time | 1 | unknown | unknown | unknown | unknown |
+| compare, 2 owners, N=1024 | completed | 1 | 128 | 0.6081 | 3.7533 | 42587 |
+| compare, 2 owners, N=1024 | completed | 1 | 128 | 0.2928 | 3.7533 | 42587 |
+| compare, 3 owners, N=1024 | censored-time | 1 | unknown | unknown | unknown | unknown |
+| compare, 3 owners, N=1024 | censored-time | 1 | unknown | unknown | unknown | unknown |
+| truncpr, 2 owners, N=1024 | censored-time | 1 | unknown | unknown | unknown | unknown |
+| truncpr, 2 owners, N=1024 | completed | 1 | 152 | 0.4869 | 4.5406 | 17132 |
+| truncpr, 3 owners, N=1024 | censored-time | 1 | unknown | unknown | unknown | unknown |
+| compare, 3 owners, N=1024 | censored-time | 1 | unknown | unknown | unknown | unknown |
+| compare, 3 owners, N=1024 | censored-time | 2 | unknown | unknown | unknown | unknown |
+| compare, 3 owners, N=1024 | completed | 4 | 128 | 0.7056 | 21.8246 | 63610 |
+| truncpr, 3 owners, N=1024 | completed | 4 | 152 | 0.8394 | 27.6852 | 42313 |
 
 CPU, peak RSS, hashes, affinities and host contention remain in the JSON observations.
-Independent native and DSI trials ran on separate single CPUs on a shared host. Their wall times
-are not a controlled comparison with the earlier baseline. Arithmetic bits remain default.
+Native and DSI trials used recorded CPU allocations on a shared host. Their wall times
+are not a controlled comparison with the earlier baseline. Measured two-owner f=40 profiles with at least 1,024 requests now select edaBits; other profiles retain arithmetic bits.
+
+## Step F: native numerical-fit observations
+
+These are complete numerical-stage prices only when the watchdog and the R
+reference/certificate checks both finish. Real MASCOT rows include every engine
+preprocessing operation except the expressly retained step-11 test dealer.
+Dealer rows remain distinct. GEE independence polynomials need no engine product.
+Production admission and entry remain absent. Completed GEE rows distinguish real
+MASCOT guards from dealer guards; neither makes a production or n=100,000 price.
+Native serialized chain plus peer bytes omit federation/DSI encoding.
+
+| Trial | Status | CPUs | Native MB if complete | Native rounds if complete | Wall s | CPU s | Peak MB |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| native-f-cox-bounded-dealer-3-1 | completed | 1 | 12434.959 | 1979 | 278.00 | 261.14 | 1070.7 |
+| native-f-cox-efron-dealer-2-1 | completed | 1 | 1065.973 | 8849 | 72.27 | 68.78 | 886.6 |
+| native-f-cox-efron-dealer-2-2 | completed | 1 | 998.949 | 7153 | 98.16 | 88.36 | 490.8 |
+| native-f-cox-efron-dealer-2-public-step | completed | 1 | 998.779 | 6193 | 83.75 | 78.94 | 525.0 |
+| native-f-cox-efron-pairs-dealer-2-1 | completed | 1 | 1066.725 | 1797 | 60.49 | 57.49 | 458.3 |
+| native-f-cox-efron-pairs-mascot-2-w2-1 | completed | 2 | 12636.934 | 75233 | 515.60 | 692.85 | 497.6 |
+| native-f-cox-efron-small-dealer-2-1 | completed | 1 | 998.187 | 3209 | 59.48 | 57.38 | 482.4 |
+| native-f-cox-efron-small-mascot-2-w2-1 | censored-time | 2 | unknown | unknown | 871.17 | 1204.40 | 483.3 |
+| native-f-cox-exact-dealer-2-1 | failed | 1 | unknown | unknown | 170.37 | 162.81 | 558.4 |
+| native-f-cox-exact-dealer-2-2 | completed | 1 | 1194.642 | 11749 | 199.36 | 165.75 | 605.1 |
+| native-f-cox-exact-dealer-2-metric | completed | 1 | 864.372 | 3389 | 72.30 | 68.31 | 510.1 |
+| native-f-cox-exact-dealer-2-public-step | completed | 1 | 864.384 | 3437 | 89.36 | 83.99 | 517.3 |
+| native-f-cox-exact-dealer-2-wide | completed | 1 | 886.977 | 4861 | 85.09 | 80.54 | 539.8 |
+| native-f-cox-exact-mascot-2-w2-1 | censored-time | 2 | unknown | unknown | 871.42 | 1196.68 | 475.7 |
+| native-f-cox-exact-pairs-dealer-2-1 | completed | 1 | 1121.986 | 2007 | 110.18 | 98.68 | 460.9 |
+| native-f-cox-exact-pairs-dealer-2-metric | completed | 1 | 927.291 | 1678 | 62.20 | 58.68 | 450.2 |
+| native-f-cox-exact-pairs-mascot-2-w2-1 | completed | 2 | 30363.703 | 86894 | 695.76 | 980.95 | 494.7 |
+| native-f-cox-exact-small-dealer-2-1 | completed | 1 | 733.518 | 2611 | 73.05 | 70.04 | 485.2 |
+| native-f-cox-exact-small-mascot-2-w2-1 | censored-time | 2 | unknown | unknown | 871.11 | 1211.37 | 459.5 |
+| native-f-cox-sized-dealer-2-1 | failed | 1 | unknown | unknown | 85.15 | 77.41 | 764.8 |
+| native-f-cox-sized-dealer-2-2 | completed | 1 | 898.321 | 2022 | 85.41 | 78.55 | 436.5 |
+| native-f-cox-sized-mascot-2-1 | censored-time | 1 | unknown | unknown | 871.82 | 809.28 | 443.0 |
+| native-f-cox-startstop-dealer-2-1 | completed | 1 | 1178.066 | 3287 | 91.90 | 85.73 | 924.6 |
+| native-f-cox-startstop-dealer-2-2 | completed | 1 | 967.220 | 2429 | 51.93 | 50.28 | 443.7 |
+| native-f-cox-startstop-dealer-2-public-step | completed | 1 | 967.153 | 2049 | 85.59 | 80.31 | 427.4 |
+| native-f-cox-startstop-mascot-2-w2-1 | completed | 2 | 20343.939 | 115303 | 762.92 | 1060.21 | 494.3 |
+| native-f-cox-stratified-dealer-2-public-step | completed | 1 | 898.384 | 2288 | 64.42 | 60.81 | 443.1 |
+| native-f-cox-stratified-mascot-2-1 | censored-time | 1 | unknown | unknown | 871.44 | 817.42 | 416.2 |
+| native-f-cox-stratified-mascot-2-public-step-w1 | completed | 1 | 16042.196 | 101892 | 790.76 | 761.78 | 524.1 |
+| native-f-cox-stratified-mascot-2-w2-1 | completed | 2 | 22312.448 | 129840 | 759.50 | 1091.50 | 519.6 |
+| native-f-cox-tied-dealer-2-1 | failed | 1 | unknown | unknown | 0.65 | 0.24 | 48.6 |
+| native-f-cox-tied-dealer-2-2 | failed | 1 | unknown | unknown | 42.14 | 19.18 | 409.0 |
+| native-f-cox-tied-dealer-2-3 | completed | 1 | 958.214 | 2318 | 102.19 | 47.89 | 795.1 |
+| native-f-cox-tied-dealer-2-public-step | completed | 1 | 898.259 | 1670 | 47.60 | 46.02 | 425.7 |
+| native-f-cox-tied-dealer-3-1 | censored-memory | 1 | unknown | unknown | 186.83 | 1.66 | 2000.5 |
+| native-f-cox-tied-dealer-3-public-step | completed | 1 | 12434.840 | 1755 | 282.83 | 269.45 | 1097.2 |
+| native-f-cox-tied-mascot-2-1 | censored-time | 1 | unknown | unknown | 871.45 | 822.12 | 805.8 |
+| native-f-cox-tied-mascot-2-public-step-w1 | completed | 1 | 11736.725 | 71314 | 596.48 | 571.94 | 473.5 |
+| native-f-cox-tied-mascot-2-w2-1 | completed | 2 | 15174.313 | 86658 | 603.28 | 831.98 | 476.7 |
+| native-f-cox-tied-pairs-dealer-3-w2-1 | completed | 2 | 14359.476 | 1131 | 293.24 | 297.43 | 1090.5 |
+| native-f-cox-tied-pairs-mascot-3-w4-1 | completed | 4 | 31710.316 | 49671 | 564.84 | 1037.06 | 1131.1 |
+| native-f-gee-binomial-2-1 | failed | 1 | unknown | unknown | 0.32 | 0.27 | 46.9 |
+| native-f-gee-binomial-2-2 | completed | 1 | 1288.160 | 118 | 74.71 | 70.88 | 920.0 |
+| native-f-gee-binomial-2-3 | failed | 1 | unknown | unknown | 12.70 | 11.70 | 276.0 |
+| native-f-gee-binomial-2-4 | completed | 1 | 890.545 | 104 | 38.20 | 36.16 | 389.4 |
+| native-f-gee-binomial-3-1 | cancelled-superseded | 1 | unknown | unknown | 213.73 | 196.66 | 1871.2 |
+| native-f-gee-binomial-3-2 | failed | 1 | unknown | unknown | 88.24 | 82.49 | 683.4 |
+| native-f-gee-binomial-3-3 | completed | 1 | 11103.025 | 117 | 284.67 | 265.45 | 1132.2 |
+| native-f-gee-binomial-guard-2-1 | failed | 1 | unknown | unknown | 27.95 | 20.51 | 692.6 |
+| native-f-gee-binomial-guard-2-2 | failed | 1 | unknown | unknown | 83.70 | 60.07 | 907.4 |
+| native-f-gee-binomial-guard-2-3 | completed | 1 | 1026.133 | 7403 | 65.71 | 63.08 | 1033.3 |
+| native-f-gee-binomial-guard-3-1 | cancelled-superseded | 1 | unknown | unknown | 37.93 | 36.49 | 1232.3 |
+| native-f-gee-binomial-guard-3-2 | completed | 1 | 11640.880 | 7418 | 279.95 | 267.21 | 1825.6 |
+| native-f-gee-binomial-mascot-2-1 | completed | 1 | 5908.239 | 13869 | 259.82 | 247.44 | 412.3 |
+| native-f-gee-binomial-mascot-3-w2-1 | completed | 2 | 26291.303 | 19940 | 610.73 | 918.29 | 1205.0 |
+| native-f-gee-poisson-2-1 | completed | 1 | 768.965 | 90 | 43.59 | 39.88 | 386.8 |
+| native-f-gee-poisson-3-1 | completed | 1 | 9636.929 | 101 | 278.42 | 255.54 | 1120.3 |
+| native-f-gee-poisson-guard-2-1 | completed | 1 | 879.229 | 7383 | 79.57 | 74.00 | 1070.0 |
+| native-f-gee-poisson-guard-3-1 | completed | 1 | 10090.560 | 7398 | 209.72 | 202.75 | 1893.2 |
+| native-f-gee-poisson-mascot-2-1 | completed | 1 | 5761.335 | 13849 | 247.82 | 231.21 | 416.1 |
+| native-f-gee-poisson-mascot-3-w2-1 | completed | 2 | 24740.982 | 19920 | 477.50 | 746.68 | 1215.8 |
+
+The ledger retains binary/harness/watchdog hashes, affinity, host contention,
+certificate bounds and R discrepancies. Censored work never earns a unit price.
+All 320 gate rows remain undecided. GEE now checks start-band coverage and
+current weights before final output. The guard contracts fourth moments and tests
+the largest k-1 leverages in its standalone fallback. The GEE public schedules
+require the stronger aggregate predicate and omit unused fallback work. M stays
+inside and only one bit exits per guard. Exact-tie trial status is retained above.
 
 Instrumented reciprocal stages (nested within the inclusive results above):
 
@@ -248,7 +334,7 @@ Warm fixtures include that cold seed and the scheduled Newton steps. Change is t
 log2 ratio of new/old denominators. Zero uses one step at f=40/field=256; nonzero
 bands 1/4 use 11/19 steps at f=64/field=521. Signed truncation/comparison and
 both reciprocal schedules are checked against exact functional references before pricing.
-The current baseline uses arithmetic PRandBit/PRandM, not Escudero edaBits.
+The historical baseline uses arithmetic PRandBit/PRandM. The measured two-owner batch profiles now default to edaBits.
 
 The payload-last relay profile follows the merged model-call encoder: the opaque
 literal ends the named-argument list, reducing strict parsing work. The original
@@ -335,7 +421,7 @@ framing, field correlations, federation envelopes and DSI requests/replies.
 | --- | --- |
 | Batch 1/64/1,024/16,384 | Full native grid; DSI completed/censored points above, without extrapolating censored trials |
 | Range-sized field | Complete public intermediate and mask bounds select the prime; measured product fixtures use 128 bits, truncation 152, comparison 128. No complete fit is assumed to fit 128 bits |
-| Tinier / edaBits | Literal batch 1,024 at each width, with full checks. Completed native batches yield native amortized prices only. Strict DSI censors remain unpriced; arithmetic bits remain the measured default |
+| Tinier / edaBits | Literal batch 1,024 at each width, with full checks. Completed native batches yield native amortized prices only. Strict DSI censors remain unpriced; edaBits are default only for completed two-owner native profiles |
 | Working memory | Per-owner generation allowances remain separate from sampled whole-process RSS. The larger-budget experiment retains the same decimal 2 GB watchdog |
 | Numerical product levels | Independent carry-tree/reciprocal products share a preprocessing batch, with sacrifice unchanged. The two-owner comparison baseline used 3,005 rounds; batched fixtures use 345. Binary hashes keep their prices separate |
 | Opaque payload last | Relay profiles distinguish the merged strict-parser improvement from the original argument order; counts and checks are unchanged |
@@ -356,10 +442,11 @@ Tinier, checked daBits and Escudero edaBits are implemented. Completed native
 batches and all strict-DSLite observations are listed separately above.
 Piece C passes synthetic GEE sandwich and Cox moment comparisons for two
 and three owners; piece B exits satisfy the declared range condition.
-The two-owner test-dealer Cox fit composes protected entries, reciprocals,
-means/logs and chain releases, with an actual whole-fit numerical certificate.
+The two-owner Breslow Cox fixtures compose MASCOT reciprocals, protected
+means/logs and chain releases with whole-fit numerical certificates. Entry
+retains the test dealer. GEE includes protected start and final guards.
 Its scope is small unit-weight, zero-offset synthetic fixtures with ties and
-strata. Production entry, influence-guard integration, general family
+strata. Production entry, general family and guard
 composition, packed-scale cost and outside review remain completion dependencies.
 No phase-5 real-data endpoint is registered. M stays inside the engine.
 
