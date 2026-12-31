@@ -182,7 +182,8 @@ def main(args):
         states[family] = f"{len(c['completed'])}/{c['required']} small certified R comparisons complete" + ("; remaining combinations pending" if c["missing"] else "; both rosters complete in the recorded numerical scope")
     common = ["All additions remain unregistered and tests-only. Entry keeps the test dealer; piece A remains deferred.",
               "No production accepted case changes. All 320 workload decisions remain undecided.",
-              "Conditional convergence work has no full-fit price. Only a passing complete certificate and independent R comparison count.", "",
+              "Conditional convergence work has no full-fit price. Only a passing complete certificate and independent R comparison count.",
+              "GLMM uses refined glmer deviance; PQL uses the independently refined glmmPQL/nlme ML sequence. Unrefined discrepancies remain in the ledger.", "",
               "| Family | State |", "| --- | --- |"] + [f"| {f} | {s} |" for f, s in states.items()]
     heading = "## Step L outer nonlinear fit state"
     lines = [heading, "", *common, "", "| Trial | Evidence | Status | Native MB | Rounds | Wall s | CPU s | Peak MB |", "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |"]
