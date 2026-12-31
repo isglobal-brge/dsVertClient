@@ -25,7 +25,7 @@ sources = {str(p.relative_to(server)): sha(p) for pattern in (
     "inst/dsvert-mpc/internal/guard/*.go", "inst/dsvert-mpc/internal/cross/*.go",
     "inst/dsvert-mpc/internal/ot/*.go", "tests/p5/protected-guard*.R",
     "tests/p5/exact-guard-reference.R", "tests/p5/joint-guard-reference.R",
-    "R/modelGuardDS.R", "bench/leverage/refusals.R",
+    "R/modelLeverage.R", "bench/leverage/refusals.R",
     "inst/dsvert-mpc/go.mod", "inst/dsvert-mpc/go.sum") for p in server.glob(pattern)}
 start = time.monotonic()
 completed = 0
