@@ -37,6 +37,7 @@ testthat::local_mocked_bindings(.vert_score_pass=function(...) {
   write.csv(do.call(rbind,passes),file.path(root,'passes.csv'),row.names=FALSE);z
 },.package='dsVertClient',.env=globalenv())
 tight<-glm.control(epsilon=1e-15,maxit=200);errors<-bounds<-numeric()
+propensity_fit<-propensity_reference<-NULL
 if(family=='binomial') {
   fit<-ds.vert.glm(y~x1+x2,'D',family='binomial',subset=subset,datasources=f$conns)
   ref<-glm(y~x1+x2,binomial,cc,control=tight)
@@ -57,7 +58,17 @@ if(family=='binomial') {
   fit<-ds.vert.ipw(y~t+x1,t~x1+x2,'D',family=outcome_family,subset=subset,datasources=f$conns)
   ps<-glm(t~x1+x2,binomial,cc,control=tight);mu<-fitted(ps);cc$w<-ifelse(cc$t==1,1/mu,1/(1-mu))
   ref<-suppressWarnings(glm(y~t+x1,outcome_family,cc,weights=w,control=tight))
-  errors<-c(propensity=max(abs(coef(fit$propensity)-coef(ps))));bounds<-c(propensity=fit$propensity$score.error);fit<-fit$outcome
+  propensity_fit<-fit$propensity;propensity_reference<-ps
+  ps_se<-sqrt(diag(solve(crossprod(model.matrix(ps)*sqrt(mu*(1-mu))))))
+  errors<-c(propensity=max(abs(coef(propensity_fit)-coef(ps))),propensity_se=max(abs(propensity_fit$se-ps_se)),
+    propensity_deviance=abs(propensity_fit$deviance-ps$deviance)/max(1,abs(ps$deviance)))
+  bounds<-c(propensity=propensity_fit$score.error,propensity_se=propensity_fit$se.error,
+    propensity_deviance=propensity_fit$deviance.error/max(1,abs(ps$deviance)))
+  fit<-fit$outcome
+  if(family=='ipw') {
+    errors<-c(errors,aic=abs(fit$aic-ref$aic)/max(1,abs(ref$aic)))
+    bounds<-c(bounds,aic=fit$aic.error/max(1,abs(ref$aic)))
+  } else stopifnot(is.na(fit$aic))
 } else if(family=='lasso') {
   fit<-ds.vert.lasso(y~x1+x2,'D',family='binomial',lambda=.02,subset=subset,datasources=f$conns)
   ref<-glmnet::glmnet(as.matrix(cc[c('x1','x2')]),cc$y,family='binomial',lambda=.02,thresh=1e-20,maxit=1000000)
@@ -76,5 +87,6 @@ bounds<-setNames(as.numeric(bounds),vapply(strsplit(names(bounds),'.',fixed=TRUE
 result<-data.frame(family=family,n=n,admitted=nrow(cc),p=2,seconds=proc.time()[3]-start,bytes=f$metrics$bytes,calls=f$metrics$calls,
   t(errors),setNames(as.list(bounds),paste0('bound_',names(bounds))))
 print(result);write.csv(result,file.path(root,'result.csv'),row.names=FALSE)
-saveRDS(list(fit=fit,reference=ref,errors=errors,bounds=bounds),file.path(root,'fit.rds'))
+saveRDS(list(fit=fit,reference=ref,propensity=propensity_fit,propensity_reference=propensity_reference,
+  errors=errors,bounds=bounds),file.path(root,'fit.rds'))
 stopifnot(all(errors<=1e-8),all(bounds<=1e-8),all(errors[names(bounds)]<=bounds));f$cleanup();cat('PASS: private three-owner',family,'fit against R\n')
