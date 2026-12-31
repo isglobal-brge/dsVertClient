@@ -48,6 +48,7 @@ class EvidenceTests(unittest.TestCase):
     def pql_fixture(self):
         value = self.fixture()
         value.update(released_group_values=False, sequence_certificate=True,
+                     initial_glm_certificate=value["root_certificate"], initial_coefficients=[0,0], initial_reference_error=0,
                      reference_errors=dict(coefficient=0, variance=0, se=0),
                      sequence_reference_errors=dict(coefficient=0, variance=0, criterion=0),
                      iterations=[dict(working_fit_certificate=True, stopping_decision_certified=True,

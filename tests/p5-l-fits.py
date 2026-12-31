@@ -62,6 +62,11 @@ def validate(value, kind):
 
 
     if kind == "outer-pql":
+        initial = value.get("initial_glm_certificate", {})
+        if not initial or not value.get("initial_coefficients") or not math.isfinite(value.get("initial_reference_error", math.inf)) or not 0 <= value["initial_reference_error"] < 1e-8:
+            raise ValueError("missing initial PQL GLM evidence")
+        if not 0 <= Fraction(initial["Contraction"]) < 1 or not 0 <= Fraction(initial["Coefficient"]) <= Fraction(initial["Radius"]):
+            raise ValueError("invalid initial PQL GLM enclosure")
         sequence_errors = value.get("sequence_reference_errors", {})
         if set(sequence_errors) != {"coefficient", "variance", "criterion"} or any(not math.isfinite(e) or not 0 <= e < 1e-8 for e in sequence_errors.values()):
             raise ValueError("incomplete independent PQL sequence comparison")

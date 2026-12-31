@@ -695,13 +695,20 @@ Conditional convergence work has no full-fit price. Only a passing complete cert
 | Trial | Evidence | Status | Native MB | Rounds | Wall s | CPU s | Peak MB |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | l-gee-binomial-ar1-2-v9 | native-numerical-fit | completed | 142.914 | 77280 | 760.97 | 729.13 | 944.8 |
+| l-gee-binomial-ar1-3-v16 | diagnostic-only | failed | — | — | 870.77 | 843.71 | 1393.6 |
+| l-gee-binomial-ar1-3-v25 | diagnostic-only | failed | — | — | 871.13 | 842.61 | 1394.6 |
 | l-gee-binomial-ar1-3-v9 | diagnostic-only | failed | — | — | 870.89 | 840.62 | 1390.9 |
 | l-gee-binomial-exchangeable-2-v1 | diagnostic-only | failed | — | — | 100.99 | 98.09 | 518.2 |
 | l-gee-binomial-exchangeable-2-v3 | native-numerical-fit | completed | 159.071 | 97272 | 683.13 | 666.56 | 1147.4 |
 | l-gee-binomial-exchangeable-3-v5 | native-numerical-fit | completed | 907.799 | 77310 | 809.54 | 789.14 | 1395.0 |
 | l-gee-binomial-unstructured-2-v14 | native-numerical-fit | completed | 144.695 | 79462 | 638.09 | 618.32 | 981.9 |
+| l-glmm-binomial-slope-2-v23 | diagnostic-only | cancelled-superseded | — | — | 545.13 | 518.01 | 608.1 |
+| l-glmm-binomial-slope-2-v27 | diagnostic-only | cancelled-superseded | — | — | 677.17 | 575.58 | 681.5 |
 | l-modes-binomial-slope-2-v11 | diagnostic-only | cancelled-superseded | — | — | 155.46 | 147.07 | 334.4 |
 | l-modes-binomial-slope-2-v12 | native-conditional-mode | completed | — | — | 217.04 | 203.13 | 333.7 |
 | l-modes-binomial-slope-2-v4 | diagnostic-only | failed | — | — | 12.59 | 12.25 | 179.2 |
 | l-modes-binomial-slope-2-v7 | diagnostic-only | cancelled-superseded | — | — | 271.77 | 77.24 | 277.0 |
 | l-modes-binomial-slope-2-v9 | diagnostic-only | failed | — | — | 18.59 | 18.00 | 211.2 |
+| l-pql-binomial-slope-2-v22 | diagnostic-only | failed | — | — | 361.78 | 349.50 | 288.8 |
+| l-pql-binomial-slope-2-v25 | diagnostic-only | failed | — | — | 3.25 | 3.01 | 149.6 |
+| l-pql-binomial-slope-2-v27 | diagnostic-only | failed | — | — | 502.99 | 484.53 | 332.7 |
