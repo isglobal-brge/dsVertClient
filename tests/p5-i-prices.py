@@ -105,13 +105,18 @@ def main(args):
              'Family evidence is limited to paired signed-covariate unequal-group PQL, balanced complete Gaussian crossings,',
              'intercept-only private-cohort multinomial, and signed binomial random slopes. It does not complete their general designs.',
              'The first, second and fourth use independently refined R references; raw package discrepancies are retained.', '',
-             '| Trial | Status | Scope | Native GB | Active wall s | CPU s | Peak MB |',
-             '| --- | --- | --- | ---: | ---: | ---: | ---: |']
+             'The n=1,000 Cox fixture uses 72 fractional bits selected from its public moment-row bound.',
+             'The failed 64-bit fit remains unpriced. Dealer prices exclude real preprocessing; every price retains its other exclusions in the ledger.', '',
+             '| Trial | Status | Scope | Backend | Native GB | Active wall s | CPU s | Peak MB |',
+             '| --- | --- | --- | --- | ---: | ---: | ---: | ---: |']
     for record in records:
         price = record['price'] or {}
         size = price.get('native_serialized_bytes', price.get('raw_peer_bytes'))
         size = 'unknown' if size is None else f'{size/1e9:.3f}'
-        lines.append(f"| {record['id']} | {record['status']} | {record['scope']} | {size} | {record['wall_seconds']:.2f} | {record['core_seconds']:.2f} | {record['peak_rss_bytes']/1e6:.1f} |")
+        backend = price.get('preprocessing', record.get('result', {}).get('ot', '—'))
+        if isinstance(backend, dict):
+            backend = '/'.join(str(backend[k]) for k in ('backend', 'bit_backend', 'ot_extension') if backend.get(k))
+        lines.append(f"| {record['id']} | {record['status']} | {record['scope']} | {backend} | {size} | {record['wall_seconds']:.2f} | {record['core_seconds']:.2f} | {record['peak_rss_bytes']/1e6:.1f} |")
     gate_path.write_text(gate+'\n\n'+'\n'.join(lines)+'\n')
     print(f"Imported {len(records)} trials; {sum(r['price'] is not None for r in records)} completed native prices.")
 
