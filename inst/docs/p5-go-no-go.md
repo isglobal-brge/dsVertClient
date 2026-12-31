@@ -526,5 +526,7 @@ Dealer and missing-guard exclusions remain explicit in the ledger. Entry retains
 | native-h-multicov-3 | cancelled-superseded | diagnostic-only | 10 | unknown | 518.44 | 87.13 | 445.8 |
 | native-h-multicov-3-nice0 | completed | native-numerical-fit | 0 | 4.571 | 300.25 | 232.73 | 442.4 |
 | native-h-multicov-local-3 | completed | native-numerical-fit | 10 | 2.286 | 456.74 | 117.53 | 371.1 |
+| native-h-pql-2 | completed | native-numerical-fit | 10 | 0.004 | 9.65 | 9.22 | 124.1 |
+| native-h-pql-3 | completed | native-numerical-fit | 10 | 0.023 | 13.36 | 12.87 | 175.0 |
 | native-h-triple-iknp-2-256 | completed | native-checked-preprocessing | 10 | 0.015 | 2.68 | 1.74 | 50.3 |
 | native-h-triple-softspoken-2-256 | completed | native-checked-preprocessing | 10 | 0.012 | 1.21 | 1.03 | 55.5 |

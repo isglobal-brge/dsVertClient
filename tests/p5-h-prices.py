@@ -60,6 +60,7 @@ def read_record(path):
         if not result.get("reference_errors"):
             raise ValueError("completed fit lacks its R comparison")
         r.update(scope="native-numerical-fit", result=result, owners=result["owners"],
+                 family=result.get("family", r.get("family")),
                  rows=result.get("n", r.get("rows")))
         r["price"] = dict(native_serialized_bytes=result["chain"]["serialized_payload_bytes"]
                           + result.get("engine_peer_bytes", 0),
