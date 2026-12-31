@@ -156,6 +156,10 @@
     repeat {
       refine_score()
       evaluations<<-evaluations+1L;message("Logistic score evaluation ",evaluations,".")
+      # A precise propensity near its final score can buy the full enclosure
+      # now, so the subsequent information may certify a Newton correction.
+      if(length(conns)==3L&&precise&&is.null(ipw)&&score_budget<=128*tolerance)
+        score_budget<<-tolerance
       used<-max(tolerance,score_budget)
       z<-run(beta,if(objective)"score" else "gradient")
       if(!objective) { z$value<-c(NA_real_,z$value);z$error<-c(0,z$error) }
@@ -222,6 +226,9 @@
   # decides whether another score/precision round is necessary.
   divisor<-if(length(conns)==3L&&!precise&&is.null(attr(m,"raw.error")))4 else 16
   coefficient_goal<-min(2e-9,certificate_goal/divisor);best<-Inf;increases<-0L
+  strict_coefficient_goal<-coefficient_goal
+  polish_enabled<-length(conns)==3L&&precise&&!length(offsets)&&!is.null(attr(m,"raw.error"))
+  if(polish_enabled)coefficient_goal<-min(2e-8,max(coefficient_goal,256*certificate_goal))
   initial<-NULL
   # The null-model score is the optimizer's first evaluation only at the null
   # start; a supplied start (a warm restart) is evaluated afresh.
@@ -288,7 +295,7 @@
     # requirement remains 1e-8. Budget information for that reported SE; the
     # full certificate independently checks both radii and requests refinement
     # if this provisional metric was optimistic.
-    information_budget<-if(length(conns)==3L).vert_information_budget(final_metric,if(precise&&is.null(ipw))8e-8 else if(precise)16e-8 else 4e-8) else NULL
+    information_budget<-if(length(conns)==3L).vert_information_budget(final_metric,if(precise)8e-8 else 4e-8) else NULL
     if(!is.null(information_budget)&&information_budget>0) {
       information_scale<-if(is.null(gram_bound))length(design)*max(scale) else gram_bound
       sandwich<-.vert_gram_sandwich_bound(m,final_metric,predictors,intercept)
@@ -310,21 +317,62 @@
       h<-matrix(0,length(design),length(design),dimnames=list(design,design))
       for(k in seq_along(pairs)){ij<-pairs[[k]];h[ij[1],ij[2]]<-h[ij[2],ij[1]]<-info$value[k]}
       inverse<-.vert_inverse(h)
-      certify<-function(function_error,weights=weight_error) {
-        norm<-if(is.null(gram_bound))NULL else length(design)*max(info$error)+gram_bound*function_error
+      certify<-function(function_error,weights=weight_error,point=opt$coefficients,
+                        evaluation=opt$evaluation,information=info) {
+        norm<-if(is.null(gram_bound))NULL else length(design)*max(information$error)+gram_bound*function_error
         # |y-mu|<=1 for a binary response, so by Cauchy-Schwarz
         # sum(w*|y-mu|*||x||) <= sqrt(sum(w)*sum(w*||x||^2)).
-        z<-.vert_glm_certificate(m,h,inverse,opt$evaluation$gradient,opt$evaluation$error[-1],
-          info$error+information_scale*function_error,response,predictors,intercept,row_bound,norm,
+        z<-.vert_glm_certificate(m,h,inverse,evaluation$gradient,evaluation$error[-1],
+          information$error+information_scale*function_error,response,predictors,intercept,row_bound,norm,
           weight_error=weights,residual_mass=if(weights>0)(1+1e-6)*sqrt(m$mass*sum(scale)) else 0,
-          weight_score=if(weights>0).vert_ipw_score_shift(m,ipw,(1+1e-6)*sum(scale),weights),coefficients=opt$coefficients,
-          score_link=opt$evaluation$link,
-          information_link=if(length(conns)==3L)list(error=unname(function_error),quantization=info$error))
+          weight_score=if(weights>0).vert_ipw_score_shift(m,ipw,(1+1e-6)*sum(scale),weights),coefficients=point,
+          score_link=evaluation$link,
+          information_link=if(length(conns)==3L)list(error=unname(function_error),quantization=information$error))
         covariance_error<-if(is.null(z$reported))z$covariance else z$reported$covariance.error
         z$valid<-isTRUE(z$valid)&&isTRUE(covariance_error<=1e-8)
         z$hard<-z$valid;z$valid<-z$valid&&z$coef<=certificate_goal;z
       }
       certificate<-certify(info$function_error["information"])
+      if(!certificate$valid&&polish_enabled&&isTRUE(opt$evaluation$accurate)) {
+        correction<-.vert_binomial_polish(m,h,inverse,opt$coefficients,opt$evaluation$gradient,
+          opt$evaluation$error[-1],opt$evaluation$link,
+          list(error=unname(info$function_error["information"]),quantization=info$error),
+          predictors,intercept,row_bound)
+        if(!is.null(correction)) {
+          # The existing admitted-model bands can bound this particular
+          # displacement more sharply than the full design row norm.
+          bands<-.vert_model_call(conns,data,base$model,"bands",list(coefficients=as.list(correction$step)))
+          radii<-vapply(bands,`[[`,numeric(1),"radius")
+          rounding<-vapply(bands,`[[`,numeric(1),"predictor_error")
+          if(any(!is.finite(c(radii,rounding))|c(radii,rounding)<0))
+            stop("Invalid local predictor displacement bounds",call.=FALSE)
+          correction<-.vert_binomial_polish(m,h,inverse,opt$coefficients,opt$evaluation$gradient,
+            opt$evaluation$error[-1],opt$evaluation$link,
+            list(error=unname(info$function_error["information"]),quantization=info$error),
+            predictors,intercept,row_bound,eta_bound=sum(radii+rounding)*(1+64*.Machine$double.eps))
+        }
+        if(!is.null(correction)) {
+          evaluation<-opt$evaluation;information<-info
+          evaluation$gradient<-correction$gradient;evaluation$error[-1]<-correction$error
+          evaluation$link<-correction$score_link
+          information$function_error["information"]<-correction$information_link$error
+          information$function_rounding["information"]<-(information$function_rounding["information"]+
+            correction$information_shift)*(1+8*.Machine$double.eps)
+          candidate<-certify(information$function_error["information"],point=correction$coefficients,
+            evaluation=evaluation,information=information)
+          if(candidate$valid) {
+            opt$coefficients<-correction$coefficients;opt$evaluation<-evaluation
+            info<-information;certificate<-candidate
+            iterations_total<-iterations_total+1L;trials_total<-trials_total+1L
+            message("Certifying the Newton correction from the verified score and information.")
+          }
+        }
+        if(!certificate$valid) {
+          # A failed proposal restores the original stopping requirement and
+          # original point; no transported estimate enters the ordinary search.
+          polish_enabled<-FALSE;coefficient_goal<-strict_coefficient_goal
+        }
+      }
       # This counterfactual is only a refinement decision. Only the complete
       # certificate above can authorize returning a result.
       if(certificate$valid||!certify(info$function_rounding["information"])$valid)break

@@ -167,14 +167,44 @@ original order. Every owner verifies the reordered series and graph, and the
 actual resulting enclosure must pass the same final certificate.
 
 The initial information-budget proposal uses a fourfold allowance for
-ordinary three-owner fits, eightfold for the propensity and sixteenfold for
-the weighted outcome. Acceptance for both owner counts explicitly checks the reported
+ordinary three-owner fits and eightfold for both precise IPW fits. Acceptance for both owner counts explicitly checks the reported
 covariance enclosure against `1e-8` as well. A larger propensity proposal
 failed that check and was discarded. The weighted
 outcome starts at 48 fractional bits and a `1e-10` link-series tolerance.
 These are work-scheduling proposals only: the full
 coefficient, reported-coordinate SE, covariance and deviance certificates
 are evaluated on the returned bounds, with the original refinement fallback.
+
+For three-owner precise fits without offsets, information may also certify
+one Newton correction without a further protected score. This is separate
+from the optimizer's earlier full-score terminal proposal. A relaxed work
+threshold proposes when to buy information; the returned correction must
+still pass the complete certificate, including the propensity's normalized
+goal. Near that point a propensity score buys its full precision before the
+information request. The weighted information proposal is tighter than the
+earlier sixteenfold experiment to reserve error for transporting its point.
+
+Let `d` be the proposed displacement and let `r` contain every `|x_i'd|`.
+The logistic derivative satisfies `|mu''| <= 1/(6*sqrt(3)) < 1/10`, since
+`108 > 100`. Taylor's remainder in each row's mean is therefore at most
+`r^2/20`, and its information weight changes by at most `r/10`.
+Suppose the existing score has shared row error `e_g` and quantization box
+`q_g`, and information has shared derivative error `e_H` and entrywise box
+`Q_H`. The transported score `g + H*d` has shared error
+`e_g + e_H*r + r^2/20` and box `q_g + Q_H*|d|`. The retained information
+matrix has shared error `e_H + r/10` and the original quantization box.
+
+The implementation additionally encloses floating-point matrix products,
+addition, and the difference between the returned double coefficients and
+the original point. It uses upper raw-moment enclosures for absolute score
+scales. The existing admitted-model predictor bands, including their input
+error, may tighten the row-norm displacement bound. Propensity uncertainty
+and affine coordinate transport remain in the full certificate. A rejected
+correction restores the original point and stopping requirement; no
+uncertified transported estimate enters the ordinary search. Tests compare
+the transported score, full matrix, root and covariance with independent
+pooled calculations for weighted/private and uncentred cases, and exercise
+that fallback.
 
 For uncertain IPW weights, the shared score enclosure also keeps the known
 inverse-times-score direction. Write `a = ||A||`, let `s` bound the difference
