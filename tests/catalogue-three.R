@@ -14,7 +14,10 @@ owners<-list(A=c('id','y','count','bin',paste0('x',seq.int(1L,P,by=3L)),'g'),
   B=c('id',if(P>=2L)paste0('x',seq.int(2L,P,by=3L)),'o','w'),
   C=c('id',if(P>=3L)paste0('x',seq.int(3L,P,by=3L))))
 f<-step1_fixture(lapply(owners,function(v)d[sample.int(n),v]),root)
+alignment_start<-proc.time()[3]
 invisible(ds.vert.align('D',id='id',datasources=f$conns))
+writeLines(jsonlite::toJSON(list(seconds=unname(proc.time()[3]-alignment_start),bytes=f$metrics$bytes,
+  calls=f$metrics$calls),auto_unbox=TRUE,pretty=TRUE),file.path(root,'alignment.json'))
 for(name in c('bytes','calls','request_bytes','reply_bytes'))f$metrics[[name]]<-0
 tight<-glm.control(epsilon=1e-15,maxit=200);rhs<-paste0('x',seq_len(P));errors<-bounds<-c();start<-proc.time()[3]
 checkpoint<- -Inf
@@ -30,6 +33,8 @@ if(family=='binomial') {
   original_pass<-getFromNamespace('.vert_score_pass','dsVertClient');passes<-list()
   testthat::local_mocked_bindings(.vert_score_pass=function(...) {
     args<-list(...);t0<-proc.time()[3];bytes<-f$metrics$bytes;calls<-f$metrics$calls
+    saveRDS(list(coefficients=if(is.null(args$coefficients))args[[2]] else args$coefficients,
+      kind=if(is.null(args$kind))args[[3]] else args$kind),file.path(root,'last-parameters.rds'))
     z<-original_pass(...);pr<-z$profiles[[length(z$profiles)]]
     passes[[length(passes)+1L]]<<-data.frame(kind=if(is.null(args$kind))args[[3]] else args$kind,
       seconds=proc.time()[3]-t0,bytes=f$metrics$bytes-bytes,calls=f$metrics$calls-calls,
@@ -122,7 +127,7 @@ if(family=='lmer') {
   }
 }
 elapsed<-proc.time()[3]-start
-result<-data.frame(family=paste('three',family),n=n,p=p,seconds=elapsed,bytes=f$metrics$bytes,calls=f$metrics$calls,t(errors),
-  if(length(bounds))t(bounds))
+result<-data.frame(family=paste('three',family),n=n,p=p,seconds=elapsed,bytes=f$metrics$bytes,calls=f$metrics$calls,t(errors))
+if(length(bounds))result<-cbind(result,as.data.frame(t(bounds)))
 write.csv(result,file.path(root,'result.csv'),row.names=FALSE);print(result)
 stopifnot(length(errors)>0,all(errors<=1e-8));f$cleanup();cat('PASS: three-owner',family,'against R\n')

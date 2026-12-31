@@ -10,16 +10,34 @@
 .vert_row3_score_pass <- function(base,coefficients,kind,data,conns,fraction,approximation) {
   model<-paste0("pass-",paste(format(openssl::rand_bytes(16)),collapse=""))
   on.exit(try(.vert_model_call(conns,data,model,"close"),silent=TRUE),add=TRUE)
-  request<-c(list(model=model,kind=kind,coefficients=as.list(coefficients),producer="row"),approximation)
+  request<-c(list(model=model,kind=kind,coefficients=as.list(coefficients),producer="row",adaptive_outputs=TRUE),approximation)
   started<-proc.time()[3]
   if(nzchar(Sys.getenv("DSVERT_ROW_TRACE")))message(sprintf("row3 %.2f pass request %d",started,nchar(.vert_token(request))))
   prepared<-.vert_model_call(conns,data,base$model,"pass",request)
   preparation<-proc.time()[3]-started
-  sites<-names(conns);A<-sites[1];B<-sites[2];C<-sites[3]
+  sites<-names(conns)
+  order<-prepared[[1L]]$site_order
+  if(!is.null(order)) {
+    order<-as.character(unlist(order,use.names=FALSE))
+    if(length(order)!=3L||anyDuplicated(order)||!setequal(order,sites)||
+       !all(vapply(prepared,function(z)identical(z$site_order,prepared[[1L]]$site_order),logical(1))))
+      stop("Owners received different three-owner roles",call.=FALSE)
+    sites<-order
+  }
+  A<-sites[1];B<-sites[2];C<-sites[3]
   groups<-prepared[[A]]$groups;branches<-prepared[[A]]$branches;combos<-prepared[[A]]$combos
   for(s in sites)if(!identical(prepared[[s]]$groups,groups)||!identical(prepared[[s]]$branches,branches)||
-      !identical(prepared[[s]]$combos,combos)||prepared[[s]]$inputs!=prepared[[A]]$inputs)
+      !identical(prepared[[s]]$combos,combos)||!identical(prepared[[s]]$duplicates,prepared[[A]]$duplicates)||
+      prepared[[s]]$inputs!=prepared[[A]]$inputs)
     stop("Owners received different protected-row graphs",call.=FALSE)
+  known<-if(identical(kind,"score")) .vert_row3_nb_constant(base,coefficients,approximation,prepared) else NULL
+  if(!is.null(known)) {
+    fe<-.vert_row3_function_error(prepared,sites,names(approximation$series))
+    fe$error<-fe$error+known$constant_error;fe$rounding<-fe$rounding+known$constant_error
+    known$constant_error<-NULL
+    return(c(known,list(function_error=fe$error,function_rounding=fe$rounding,profiles=list(),
+      traffic=list(keys=0,inputs=0,replies=0,relay_legs=0),preparation_seconds=unname(preparation))))
+  }
   quantization<-function(g,bits) {
     indices<-unlist(g$outputs);co<-combos[[g$combo]];members<-unlist(co$branches)
     bscale<-prepared[[B]]$branch_scales[[members[1]]]
@@ -48,7 +66,7 @@
     }
   }
   metrics<-list(keys=0,inputs=0,replies=0,relay_legs=0);profiles<-list()
-  keys<-base$plan$keys;keysites<-setNames(sites,unlist(keys))
+  keys<-base$plan$keys[sites];keysites<-setNames(sites,unlist(keys))
   invoke<-function(site,action,request=list(),number=0L) {
     if(nzchar(Sys.getenv("DSVERT_ROW_TRACE")))message(sprintf("row3 %.2f %s %s",proc.time()[3],site,action))
     .vert_model_call(conns[site],data,model,paste0("row-",action),request,number)[[site]]
@@ -60,7 +78,9 @@
     send<-function(value,last) {
       metrics[[category]]<<-metrics[[category]]+nchar(value,type="bytes")
       metrics$relay_legs<<-metrics$relay_legs+2*nchar(value,type="bytes")
-      width<-if(inherits(conns[[to]],"DSLiteConnection"))786432L else 131072L
+      # One literal carries the frame. 960 KiB leaves over 16 KiB for its
+      # header below rly's 1e6-character substring boundary, with fewer parses.
+      width<-if(inherits(conns[[to]],"DSLiteConnection"))983040L else 131072L
       size<-nchar(value);at<-1L
       while(size-at+1L>if(last)width else 0L) {
         take<-min(width,size-at+1L-if(last)width else 0L);number<<-number+1L
@@ -76,6 +96,14 @@
   distribute<-function(replies,action,category)for(from in names(replies))for(key in names(replies[[from]]$messages))
     relay(replies[[from]],from,keysites[[key]],action,category)
   begun<-setNames(lapply(sites,function(s)invoke(s,"begin",list(fraction=fraction))),sites)
+  adjusted<-lapply(begun,`[[`,"groups")
+  if(any(lengths(adjusted)>0L)) {
+    if(any(lengths(adjusted)==0L)||!all(vapply(adjusted,identical,logical(1),y=adjusted[[1L]])))
+      stop("Owners received different output subdivisions",call.=FALSE)
+    if(!identical(.vert_row3_group_totals(groups),.vert_row3_group_totals(adjusted[[1L]])))
+      stop("Output subdivision changed the requested totals",call.=FALSE)
+    groups<-adjusted[[1L]]
+  }
   distribute(begun,"confirm","replies")
   for(lane in seq_len(begun[[1]]$key_lanes)) {
     k<-setNames(lapply(sites,function(s)invoke(s,"keys")),sites);distribute(k,"accept-keys","keys")
@@ -113,15 +141,80 @@
     }
   }
   values<-errors<-numeric()
+  for(s in sites) {
+    local<-prepared[[s]]$local_values
+    if(length(intersect(names(values),names(local))))stop("Duplicate local model totals",call.=FALSE)
+    for(k in names(local)) {
+      values[k]<-local[[k]];errors[k]<-prepared[[s]]$local_errors[[k]]
+    }
+  }
   for(g in groups) {
     value<-check(g$owner);indices<-unlist(g$outputs);q<-quantization(g,fraction)
     values[as.character(indices)]<-value*q$scale
     errors[as.character(indices)]<-q$error+32*.Machine$double.eps*abs(value*q$scale)
   }
+  duplicates<-prepared[[A]]$duplicates
+  for(k in names(duplicates)) {
+    from<-as.character(duplicates[[k]])
+    if(!from%in%names(values)||k%in%names(values))stop("Invalid repeated protected total",call.=FALSE)
+    values[k]<-values[from];errors[k]<-errors[from]
+  }
+  fe<-.vert_row3_function_error(prepared,sites,names(approximation$series))
+  profiles[[1]]$producer<-"protected-row-three"
+  order<-as.character(seq_along(values))
+  list(value=unname(values[order]),error=unname(errors[order]),function_error=fe$error,function_rounding=fe$rounding,
+    profiles=profiles,traffic=metrics,preparation_seconds=unname(preparation))
+}
+
+.vert_row3_group_totals <- function(groups)
+  unlist(lapply(groups,function(g)paste(g$combo,g$owner,unlist(g$outputs),sep="/")),use.names=FALSE)
+
+# Keep only a small number of complete-cohort information accumulators live.
+# Group by the middle owner's pre-column so each batch shares forwarded rows.
+.vert_row3_information_groups <- function(base,sites,width=32L) {
+  cols<-base$columns[-1L]
+  if(attr(base$recipe$terms,"intercept"))cols<-c(list(list(site=sites[1L],factors=list())),cols)
+  owner<-vapply(cols,`[[`,character(1),"site")
+  real<-vapply(cols,function(col)length(col$factors)>0L,logical(1))
+  family<-unlist(lapply(seq_along(cols),function(i)vapply(seq_len(i),function(j) {
+    at<-c(i,j);at<-at[real[at]]
+    if(any(owner[at]==sites[3L])&&any(owner[at]==sites[2L]))at[owner[at]==sites[2L]][1L] else 0L
+  },integer(1))),use.names=FALSE)
+  unlist(lapply(split(seq_along(family),family),function(ids)
+    split(ids,(seq_along(ids)-1L)%/%width)),recursive=FALSE,use.names=FALSE)
+}
+
+.vert_row3_information_piece <- function(base,coefficients,data,conns,fraction,approximation,outputs) {
+  approximation$outputs<-as.list(outputs)
+  .vert_row3_score_pass(base,coefficients,"information",data,conns,fraction,approximation)
+}
+
+.vert_row3_information <- function(base,coefficients,data,conns,fraction,approximation) {
+  sites<-if(is.null(approximation$site_order))names(conns) else as.character(unlist(approximation$site_order))
+  groups<-.vert_row3_information_groups(base,sites);count<-length(coefficients)*(length(coefficients)+1L)/2L
+  if(!identical(sort(unlist(groups,use.names=FALSE)),seq_len(count)))stop("Incomplete information plan",call.=FALSE)
+  values<-errors<-rep(NA_real_,count);profiles<-list();metrics<-list(keys=0,inputs=0,replies=0,relay_legs=0)
+  preparation<-0;fe<-fr<-NULL
+  for(k in seq_along(groups)) {
+    message("Information batch ",k," of ",length(groups),".")
+    ids<-groups[[k]]
+    z<-.vert_row3_information_piece(base,coefficients,data,conns,fraction,approximation,ids)
+    if(length(z$value)!=length(ids)||length(z$error)!=length(ids))stop("Incomplete information batch",call.=FALSE)
+    values[ids]<-z$value;errors[ids]<-z$error;profiles<-c(profiles,z$profiles)
+    metrics<-Map(`+`,metrics,z$traffic);preparation<-preparation+z$preparation_seconds
+    fe<-if(is.null(fe))z$function_error else pmax(fe,z$function_error)
+    fr<-if(is.null(fr))z$function_rounding else pmax(fr,z$function_rounding)
+  }
+  list(value=values,error=errors,function_error=fe,function_rounding=fr,profiles=profiles,
+    traffic=metrics,preparation_seconds=preparation)
+}
+
+.vert_row3_function_error <- function(prepared,sites,funs) {
+  A<-sites[1];B<-sites[2];C<-sites[3]
   # Per-row error of the evaluated separable functions: certified approximation
   # plus local Clenshaw rounding of the three role factors.
   function_error<-function_rounding<-numeric()
-  for(fun in names(approximation$series)) {
+  for(fun in funs) {
     rank<-unlist(prepared[[A]]$ranks[[fun]]);r<-rank[1];L<-rank[2]
     eA<-unlist(prepared[[A]]$function_error[[fun]]);aA<-unlist(prepared[[A]]$function_amplitude[[fun]])
     eB<-matrix(unlist(prepared[[B]]$function_error[[fun]]),L,r);aB<-matrix(unlist(prepared[[B]]$function_amplitude[[fun]]),L,r)
@@ -130,11 +223,45 @@
     rounding<-0
     for(m in seq_len(r))rounding<-rounding+sum((aA[m]+eA[m])*(aB[,m]+eB[,m])*(aC+eC)-aA[m]*aB[,m]*aC+
       12*.Machine$double.eps*(aA[m]+eA[m])*(aB[,m]+eB[,m])*(aC+eC))
-    function_rounding[fun]<-rounding
-    function_error[fun]<-max(vapply(sites,function(s)prepared[[s]]$approximation[[fun]],numeric(1)))+rounding
+    predictor<-sum(vapply(sites,function(s) {
+      e<-prepared[[s]]$predictor_error[[fun]];if(is.null(e))0 else e
+    },numeric(1)))
+    function_rounding[fun]<-rounding+predictor
+    function_error[fun]<-max(vapply(sites,function(s)prepared[[s]]$approximation[[fun]],numeric(1)))+rounding+predictor
   }
-  profiles[[1]]$producer<-"protected-row-three"
-  order<-as.character(seq_along(values))
-  list(value=unname(values[order]),error=unname(errors[order]),function_error=function_error,function_rounding=function_rounding,
-    profiles=profiles,traffic=metrics,preparation_seconds=unname(preparation))
+  list(error=function_error,rounding=function_rounding)
+}
+
+# At an unweighted, offset-free NB intercept model, all link factors are
+# public constants. Reuse the admitted first/cross moments for the link totals;
+# gamma/digamma/saturated totals still come from the response owner.
+.vert_row3_nb_constant <- function(base,coefficients,approximation,prepared) {
+  if(!identical(base$plan$family,"negative.binomial")||is.null(base$plan$offsets)||
+     length(base$plan$offsets)||!is.null(base$plan$weight)||any(coefficients[-1L]!=0)||
+     !is.null(attr(base$moments,"raw.error"))||
+     any(vapply(prepared,function(z)is.null(z$constant_factors),logical(1))))return(NULL)
+  p<-length(coefficients);values<-errors<-numeric()
+  for(z in prepared)for(k in names(z$local_values)) {
+    if(k%in%names(values))stop("Duplicate local model totals",call.=FALSE)
+    values[k]<-z$local_values[[k]];errors[k]<-z$local_errors[[k]]
+  }
+  if(!all(as.character(p+4:8)%in%names(values)))return(NULL)
+  scalar<-function(fun) {
+    a<-unlist(prepared[[1]]$constant_factors[[fun]]);c<-unlist(prepared[[3]]$constant_factors[[fun]])
+    b<-matrix(unlist(prepared[[2]]$constant_factors[[fun]]),length(c),length(a))
+    operations<-length(c)+length(a)+4L;u<-operations*.Machine$double.eps
+    list(value=sum(a*colSums(b*c)),error=if(u<1)u/(1-u)*sum(abs(a)*colSums(abs(b*c))) else Inf)
+  }
+  m<-base$moments;names<-vapply(base$columns,`[[`,character(1),"name");y<-names[1];x<-names[-1]
+  theta<-approximation$theta;ysum<-m$mass*m$center[y]
+  first<-c(m$mass,m$mass*m$center[x]);xy<-c(ysum,m$scatter[x,y]+m$mass*m$center[x]*m$center[y])
+  mean<-scalar("mean");softplus<-scalar("softplus");q<-mean$value;sp<-softplus$value;mass<-ysum+theta*m$mass
+  values['1']<-mass*sp;values[as.character(1L+seq_len(p))]<-q*(xy+theta*first)
+  values[as.character(p+2L)]<-m$mass*sp;values[as.character(p+3L)]<-mass*q
+  eps<-16*.Machine$double.eps
+  errors['1']<-eps*abs(mass*sp);errors[as.character(1L+seq_len(p))]<-eps*abs(q)*(abs(xy)+theta*abs(first))
+  errors[as.character(1L+seq_len(p))]<-errors[as.character(1L+seq_len(p))]+abs(q)*.vert_xy_error(m,y,x,TRUE)
+  errors[as.character(p+2L)]<-eps*abs(m$mass*sp);errors[as.character(p+3L)]<-eps*abs(mass*q)
+  order<-as.character(seq_len(p+8L));list(value=unname(values[order]),error=unname(errors[order]),
+    constant_error=c(mean=mean$error,softplus=softplus$error))
 }

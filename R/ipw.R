@@ -205,6 +205,8 @@ ds.vert.ipw <- function(outcome,treatment,data=NULL,family=stats::gaussian(),est
   kind<-paste(family$family,family$link)
   if(!kind%in%c("gaussian identity","binomial logit","poisson log"))
     stop("The IPW outcome supports gaussian, binomial (logit) and poisson (log) families",call.=FALSE)
+  if(length(conns)==3L&&(kind=="poisson log"||robust||stacked))
+    stop("Three-owner IPW currently supports model-based Gaussian and binomial outcomes",call.=FALSE)
   estimand<-match.arg(estimand,c("ATE","ATT","ATC"))
   if(!is.null(weights)&&(!is.character(weights)||length(weights)!=1L||!nzchar(weights)))
     stop("Name one weight variable with weights=",call.=FALSE)

@@ -44,6 +44,7 @@
   traffic<-attr(m,"traffic");profiles<-list(attr(m,"profiles"));tolerance<-if(three)1e-11 else 1e-14
   score_budget<-if(three)1e-7 else tolerance
   evaluations<-iterations<-information_passes<-0L;row_bound<-0;coefficient_goal<-1e-11;last_inverse<-NULL
+  metric_ready<-!three||!cloglog;initial_evaluation<-NULL
   predictor_error<-0
   # Lipschitz constants of each link function in t, for the local predictor
   # error; the cloglog slopes 1/2, 0.63 and 0.43 are certified by MPFR
@@ -69,7 +70,7 @@
       error<-sum(vapply(bands,function(x)x$predictor_error[[j]],numeric(1)));predictor_error<<-max(predictor_error,error)
       for(fun in names(lipschitz)) {
         label<-paste0(fun,j)
-        if(label%in%names(z$function_error))z$function_error[label]<-z$function_error[label]+lipschitz[[fun]]*error
+        if(!three&&label%in%names(z$function_error))z$function_error[label]<-z$function_error[label]+lipschitz[[fun]]*error
       }
     }
     traffic<<-Map(`+`,traffic,z$traffic);profiles[[length(profiles)+1L]]<<-z$profiles;z
@@ -173,7 +174,8 @@
       # Three owners: an information pass costs about three score passes, so
       # the metric is the Gram at the null hazards (block diagonal); BFGS
       # corrects it, as for the logistic, and the final information certifies.
-      q<-hazard*(1-hazard);metric<-matrix(0,dimension,dimension)
+      q<-if(cloglog){u<- -log1p(-hazard);u^2/expm1(u)} else hazard*(1-hazard)
+      metric<-matrix(0,dimension,dimension)
       if(p)metric[seq_len(p),seq_len(p)]<-gram*sum(risk*q)/max(m$mass,1)
       metric[cbind(p+seq_len(k),p+seq_len(k))]<-risk*q
       initial<-.vert_inverse(metric)
@@ -181,15 +183,19 @@
       message("Computing survival information at the starting coefficients.")
       initial<-.vert_inverse(assemble(run(start,"information"))$h);information_passes<-information_passes+1L
     } else initial<-last_inverse
-    opt<-.vert_bfgs(evaluate,start,scale,maxit=maxit,initial_inverse=initial,slope_only=TRUE,
+    refresh_metric<-!metric_ready
+    opt<-.vert_bfgs(evaluate,start,scale,maxit=maxit,initial_inverse=initial,initial_evaluation=initial_evaluation,slope_only=TRUE,
       stop_test=function(b,z,h)isTRUE(z$accurate)&&(2*max(rowSums(abs(h)))*sqrt(sum(z$gradient^2))<=coefficient_goal||
-        sqrt(sum(z$gradient^2))<=2*sqrt(sum(z$error[-1]^2))))
+        sqrt(sum(z$gradient^2))<=2*sqrt(sum(z$error[-1]^2))||
+        (refresh_metric&&max(abs(z$gradient)/sqrt(pmax(scale,1)))<=1e-4)))
+    initial_evaluation<-NULL
     if(!opt$converged)stop("The protected survival score did not converge",call.=FALSE)
     iterations<-iterations+opt$iterations;b<-opt$coefficients
     message("Computing survival information at the final coefficients.")
     # Cloglog: Fisher's information for the standard errors and the observed
     # information, the score's Jacobian, for the coefficient radius.
     info<-run(b,if(cloglog)"observed" else "information");information_passes<-information_passes+1L
+    metric_ready<-TRUE
     assembled<-assemble(info);h<-assembled$h;e<-assembled$e
     covariance<-.vert_inverse(h)
     # A period predictor moves by at most sqrt(||x||^2+1) times the coefficient
@@ -217,6 +223,14 @@
         sum(z$error)+mass_bound*max(z$function_error)+sum(abs(alpha)*events_error)+
         sum(abs(b[seq_len(p)])*linear_error[-1])+offset_error+certificate$score*certificate$coef
       if(objective_error<=1e-8*max(1,abs(objective)))break
+    }
+    if(refresh_metric) {
+      # Cloglog's observed curvature can differ substantially from the null
+      # Gram metric. Buy it once near the solution, without changing precision
+      # or authorizing this coarse candidate. The final certificate still decides.
+      start<-b;last_inverse<-observed_inverse;initial_evaluation<-opt$evaluation
+      message("Continuing the survival score with the observed information.")
+      next
     }
     ratio<-max(certificate$coef,certificate$se)/1e-8
     stagnant<-if(is.finite(previous_error)&&ratio>=.9*previous_error)stagnant+1L else 0L;previous_error<-ratio
@@ -370,7 +384,7 @@
 #' @param control Optimizer controls, including maxit.
 #' @param datasources DataSHIELD connections (two or three owners).
 #' @param link \code{"logit"} (default) or \code{"cloglog"}, the complementary
-#'   log-log link of \code{binomial(link = "cloglog")} (two owners).
+#'   log-log link of \code{binomial(link = "cloglog")}.
 #' @export
 ds.vert.survglm <- function(formula,data=NULL,breaks,weights=NULL,subset=NULL,na.action=NULL,
                             offset=NULL,control=list(),datasources=NULL,link=c("logit","cloglog")) {

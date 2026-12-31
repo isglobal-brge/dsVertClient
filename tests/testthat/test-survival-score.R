@@ -105,11 +105,12 @@ test_that("cloglog survival certifies its coefficients with the observed informa
   d$z<-.6*d$x+.8*d$z
   d$time<-pmax(.05,round(rexp(n,exp(-.6+.4*d$x-.3*d$z+d$o)),2));d$event<-rbinom(n,1,.8)
   breaks<-c(.5,1.2)
-  mock<-survival_mock(d,breaks,link="cloglog");conns<-list(A='a',B='b');k<-mock$k
+  for(owners in 2:3) {
+  mock<-survival_mock(d,breaks,link="cloglog");conns<-as.list(setNames(letters[seq_len(owners)],LETTERS[seq_len(owners)]));k<-mock$k
   testthat::local_mocked_bindings(
     .dsvert_datasources=function(...)conns,.vert_protected_moments=function(...)mock$base,.vert_request=function(...)list(),
     .vert_model_call=function(conns,data,model,action,request=list(),...) {
-      if(action=='bands')return(setNames(rep(list(list(radius=as.list(rep(8,k)),predictor_error=as.list(rep(0,k)),design_radius=8)),2),c('A','B')))
+      if(action=='bands')return(setNames(rep(list(list(radius=as.list(rep(8,k)),predictor_error=as.list(rep(0,k)),design_radius=8)),owners),names(conns)))
       if(action=='series')return(list(A=list(series=list())))
       list()
     },.vert_score_pass=mock$score,.package='dsVertClient')
@@ -118,6 +119,7 @@ test_that("cloglog survival certifies its coefficients with the observed informa
   expect_lt(max(abs(coef(fit)-ref$coefficients)),1e-8)
   expect_lt(max(abs(fit$se-ref$se)),1e-8)
   expect_lte(fit$score.error,1e-8);expect_lte(fit$se.error,1e-8)
+  }
 })
 
 test_that("the cloglog certificate refuses a tolerance tighter than its radius", {

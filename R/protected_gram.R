@@ -238,10 +238,8 @@
                                     auxiliary=NULL,ipw=NULL,precise=FALSE,survival=NULL,normalize=FALSE) {
   conns<-.dsvert_datasources(datasources)
   if(length(conns)<2L)stop("Use at least two owners",call.=FALSE)
-  # Three or more owners: Gaussian and Poisson models admit a private cohort
-  # (subsets, missing values, zero weights) jointly on the keyed chain. Other
-  # families keep the complete aligned cohort (draft-3 step 17) until their
-  # producers apply every owner's eligibility.
+  # Joint admission supplies every owner's eligibility to the chain and the
+  # three-owner separable-link graph, including both IPW model designs.
   multi<-length(conns)>2L
   if(multi) {
     chainable<-mode=="gram"||(mode%in%c("score-base","score-gram")&&family=="poisson")||(mode%in%c("totals","score-base","score-gram")&&family=="gaussian")||
@@ -249,7 +247,7 @@
     if(!chainable)stop("This iterative model needs the multi-owner separable-link producer",call.=FALSE)
     # Survival always admits its period counts jointly, whatever the cohort.
     joint<-if(identical(family,"survival"))TRUE else
-      joint&&family%in%c("gaussian","poisson")&&na.action%in%c("na.omit","na.exclude")&&is.null(ipw)&&is.null(auxiliary)&&is.null(survival)
+      joint&&na.action%in%c("na.omit","na.exclude")
   }
   if(!is.character(data)||length(data)!=1L)stop("Supply the aligned table name with data=",call.=FALSE)
   model<-paste0("model-",paste(format(openssl::rand_bytes(16)),collapse=""))
@@ -333,6 +331,7 @@
   make_plan<-function(session,keys,final=TRUE) {
     p1<-list(session=session,alignment=prepared[[1]]$alignment,n=prepared[[1]]$n,keys=as.list(keys),
       columns=columns,parameters=p,formula=paste(deparse(recipe$formula),collapse=""),mode=mode)
+    p1$offsets<-lapply(Filter(function(e)identical(e$role,"offset"),recipe$expressions),function(e)e[c("id","site")])
     if(family=="ordinal")p1$levels<-prepared[[recipe$expressions[[1]]$site]]$expressions$e1$levels
     p1$normalize<-normalize;p1$family<-family;p1$precise<-isTRUE(precise);p1$revisions<-lapply(prepared,`[[`,"revision")
     if(family=="survival"){p1$breaks<-as.list(survival$breaks);p1$periods<-periods;if(!is.null(survival$link))p1$link<-survival$link}
@@ -523,18 +522,15 @@
 }
 
 .vert_score_pass <- function(base,coefficients,kind,data,conns,fraction,approximation=NULL) {
+  if(length(conns)==3L&&identical(base$plan$family,"binomial")&&identical(kind,"information")&&
+     length(coefficients)*(length(coefficients)+1)/2>=128L&&!is.null(approximation))
+    return(.vert_row3_information(base,coefficients,data,conns,fraction,approximation))
   # Amortize cold packing keys over at least one minimum-size row block and
   # a sufficiently wide information matrix. Small passes retain their producer.
   row_information<-base$plan$family%in%c("binomial","negative.binomial","ordinal","survival")&&is.null(base$plan$ipw)&&length(conns)==2L&&isTRUE(kind%in%c("information","observed"))&&base$plan$n>=8192L&&
     length(coefficients)*(length(coefficients)+1)/2>=128L
   if(row_information&&!is.null(approximation))return(.vert_row_score_pass(base,coefficients,kind,data,conns,fraction,approximation))
-  if(length(conns)==3L&&identical(kind,"ipw-log"))
-    return(.vert_ipw_three_log_pass(base,coefficients,kind,data,conns,fraction,approximation))
-  if(length(conns)==3L&&identical(base$plan$family,"survival")&&identical(base$plan$link,"cloglog")&&kind!="constants")
-    return(.vert_cloglog_three_pass(base,coefficients,kind,data,conns,fraction,approximation))
-  if(length(conns)==3L&&identical(base$plan$family,"negative.binomial"))
-    return(.vert_nb_three_pass(base,coefficients,kind,data,conns,fraction,approximation))
-  if(length(conns)==3L&&!identical(base$plan$family,"poisson")&&!identical(kind,"constants"))
+  if(length(conns)==3L&&!identical(base$plan$family,"poisson")&&(!identical(kind,"constants")||identical(base$plan$family,"ordinal")||!is.null(base$plan$ipw)))
     return(.vert_row3_score_pass(base,coefficients,kind,data,conns,fraction,approximation))
   if(length(conns)>2L)return(.vert_chain_score_pass(base,coefficients,kind,data,conns,fraction))
   model<-paste0("pass-",paste(format(openssl::rand_bytes(16)),collapse=""))

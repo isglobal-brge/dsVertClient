@@ -69,14 +69,7 @@
   # First bound inversion at this beta, then propagate the coefficient ball
   # in Loewner order. Multiplicative information changes multiply each exact
   # variance; charging ||H|| ||H^-1||^2 for this step loses that structure.
-  t<-row_bound*radius
-  if(is.finite(same)&&same>=0&&all(variances>same)&&is.finite(t)&&t>=0) {
-    up<-expm1(t)*variances+exp(t)*(same+relative*(variances+same))
-    down<- -expm1(-t)*variances+exp(-t)*(same+weight_error/(1+weight_error)*(variances-same))
-    sharp<-max(up/(sqrt(variances+up)+sqrt(variances)),
-      down/(sqrt(variances)+sqrt(pmax(0,variances-down))))*(1+64*eps)
-    se_error<-min(se_error,sharp)
-  }
+  se_error<-min(se_error,.vert_se_ball(variances,same,row_bound*radius,weight_error))
   valid<-is.finite(residual)&&residual<1&&lower>0&&is.finite(radius)&&radius*row_bound<=log(2)&&
     radius<=1e-8&&norm_inverse*change<1&&is.finite(se_error)&&se_error<=1e-8
   reported<-NULL
@@ -90,6 +83,36 @@
     same=same)
 }
 
+.vert_se_ball <- function(variances,same,t,weight_error=0) {
+  relative<-weight_error/(1-weight_error)
+  if(is.finite(same)&&same>=0&&all(variances>same)&&is.finite(t)&&t>=0) {
+    up<-expm1(t)*variances+exp(t)*(same+relative*(variances+same))
+    down<- -expm1(-t)*variances+exp(-t)*(same+weight_error/(1+weight_error)*(variances-same))
+    sharp<-max(up/(sqrt(variances+up)+sqrt(variances)),
+      down/(sqrt(variances)+sqrt(pmax(0,variances-down))))*(1+64*.Machine$double.eps)
+    return(sharp)
+  }
+  Inf
+}
+
+.vert_xy_error <- function(m,response,predictors,intercept) {
+  raw<-attr(m,"raw.error")
+  if(!is.null(raw)) {
+    error<-raw$second[predictors,response]
+    if(intercept)error<-c(raw$first[response],error)
+  } else {
+    quantization<-attr(m,"quantization");if(is.null(quantization))quantization<-0
+    error<-quantization*sqrt(m$scatter[response,response]/m$n)*
+      sqrt(diag(m$scatter[predictors,predictors,drop=FALSE])/m$n)
+    if(intercept)error<-c(0,error)
+  }
+  error
+}
+
+# Invert the same-point covariance/SE budget before buying information. The
+# BFGS metric is a proposal, never a certificate: reserve most of the budget
+# for its uncertainty, the coefficient ball, and local arithmetic. The actual
+# information and unchanged 1e-8 acceptance tests still authorize the fit.
 # Invert the same-point covariance/SE budget before buying information. The
 # BFGS metric is a proposal, never a certificate: reserve most of the budget
 # for its uncertainty, the coefficient ball, and local arithmetic. The actual
@@ -98,7 +121,7 @@
   norm<-2*max(rowSums(abs(inverse)))
   variance<-min(diag(inverse))/2
   if(!is.finite(norm)||norm<=0||!is.finite(variance)||variance<=0)return(0)
-  delta<-min(variance/2,goal*sqrt(variance)/8)
+  delta<-min(variance/2,goal*sqrt(variance))
   delta/(norm^2+delta*norm)
 }
 

@@ -60,12 +60,12 @@ test_that("coefficient balls propagate each variance in Loewner order", {
 })
 
 test_that("the information proposal reserves an SE budget", {
-  for(s in c(.01,1,100)) {
+  for(s in c(.01,1,100))for(multiplier in c(1,4)) {
     inverse<-s*matrix(c(2,.2,.2,1),2)
-    budget<-.vert_information_budget(inverse)
+    budget<-.vert_information_budget(inverse,goal=1e-8*multiplier)
     norm<-max(rowSums(abs(inverse)));delta<-norm^2*budget/(1-norm*budget)
     bound<-delta/(sqrt(min(diag(inverse)))+sqrt(min(diag(inverse))-delta))
-    expect_gt(budget,0);expect_lt(bound,1e-8/8)
+    expect_gt(budget,0);expect_lt(bound,1e-8*multiplier/8)
   }
 })
 test_that("the solved score certifies a root without the worst curvature in every direction", {

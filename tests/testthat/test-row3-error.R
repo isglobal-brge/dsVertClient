@@ -11,3 +11,31 @@ test_that("packed-node product bounds agree with exact rational arithmetic", {
   a<-c(1,1/8,1/64);b<-c(1/4,1/16,1/128);c<-1/2
   expect_lte(sum(.vert_row3_product_error(a,b,c,2^-49)),3*.vert_row3_product_error(max(a),max(b),c,2^-49))
 })
+test_that('output subdivisions retain the exact client total sequence', {
+  original<-list(list(combo=1L,owner='A',outputs=1:4),list(combo=2L,owner='C',outputs=c(7L,9L)))
+  split<-list(list(combo=1L,owner='A',outputs=list(1L,2L)),list(combo=1L,owner='A',outputs=list(3L,4L)),original[[2]])
+  expect_identical(.vert_row3_group_totals(original),.vert_row3_group_totals(split))
+  split[[2]]$combo<-2L
+  expect_false(identical(.vert_row3_group_totals(original),.vert_row3_group_totals(split)))
+})
+
+test_that('information batches reassemble values and their component bounds', {
+  sites<-c('A','B','C');p<-20L
+  cols<-c(list(list(name='y',site='A',factors=list(1))),lapply(seq_len(p),function(i)
+    list(name=paste0('x',i),site=sites[(i-1L)%%3L+1L],factors=list(1))))
+  base<-list(columns=cols,recipe=list(terms=terms(reformulate(paste0('x',seq_len(p)),'y'))))
+  groups<-.vert_row3_information_groups(base,sites)
+  expect_identical(sort(unlist(groups,use.names=FALSE)),1:231)
+  expect_lte(max(lengths(groups)),32L)
+  seen<-list()
+  testthat::local_mocked_bindings(.vert_row3_information_piece=function(base,coefficients,data,conns,fraction,approximation,outputs) {
+    seen[[length(seen)+1L]]<<-outputs
+    list(value=outputs/10,error=outputs*1e-12,function_error=c(information=1e-10),function_rounding=c(information=1e-12),
+      profiles=list(list(outputs=outputs)),traffic=list(keys=1,inputs=2,replies=3,relay_legs=4),preparation_seconds=.5)
+  },.package='dsVertClient')
+  z<-suppressMessages(.vert_row3_information(base,rep(0,p+1L),'D',setNames(as.list(sites),sites),50L,list()))
+  expect_equal(z$value,(1:231)/10);expect_equal(z$error,(1:231)*1e-12)
+  expect_identical(seen,groups);expect_equal(z$function_error,c(information=1e-10))
+  expect_equal(z$traffic$inputs,2*length(groups));expect_equal(z$preparation_seconds,.5*length(groups))
+  expect_equal(length(z$profiles),length(groups))
+})
