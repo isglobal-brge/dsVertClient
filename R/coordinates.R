@@ -19,7 +19,9 @@
   vcov<-T%*%V%*%t(T)
   norm<-sqrt(rowSums(T*T))
   round_beta<-2*(p+1)*eps*drop(abs(T)%*%abs(b))
-  round_var<-8*(p+1)*eps*diag(abs(T)%*%abs(V)%*%t(abs(T)))
+  round_matrix<-8*(p+1)*eps*(abs(T)%*%abs(V)%*%t(abs(T)))
+  round_var<-diag(round_matrix)
+  operator2<-min(sum(T*T),max(rowSums(abs(T)))*max(colSums(abs(T))))
   delta<-norm^2*covariance+round_var;variance<-diag(vcov)
   se<-max(ifelse(variance>delta,delta/(sqrt(variance)+sqrt(pmax(0,variance-delta))),sqrt(delta)))
   if(!is.null(same)&&!is.null(exponent)&&is.finite(same)&&same>=0&&is.finite(exponent)&&exponent>=0) {
@@ -29,8 +31,9 @@
     sharp<-max(up/(sqrt(variance+up)+sqrt(variance)),down/(sqrt(variance)+sqrt(pmax(0,variance-down))))*(1+64*eps)
     se<-min(se,sharp)
   }
-  list(coefficients=beta,covariance=vcov,coef=max(norm*radius+round_beta),se=se,
-    covariance.error=max(delta),same=if(is.null(same))NULL else max(norm^2*same+round_var))
+  list(coefficients=beta,covariance=vcov,coef=sqrt(operator2)*radius+sqrt(sum(round_beta^2)),se=se,
+    covariance.error=operator2*covariance+max(rowSums(round_matrix)),
+    same=if(is.null(same))NULL else operator2*same+max(rowSums(round_matrix)))
 }
 
 .vert_coordinate_fit <- function(fit,m,reported=NULL) {
@@ -62,5 +65,7 @@
     attr(m,"raw.error")<-list(mass=E[1,1],first=setNames(E[-1,1],names(old)),second=E[-1,-1,drop=FALSE])
     dimnames(attr(m,"raw.error")$second)<-list(names(old),names(old))
   }
+  ce<-attr(m,"center.error")
+  if(!is.null(ce))attr(m,"center.error")<-scale*ce+2*eps*(abs(center)+abs(scale*old))
   attr(m,"coordinates")<-NULL;m
 }
