@@ -313,9 +313,12 @@
   if(family=="survival")p<-p+periods-1L
   if(p<1)stop("The model needs at least one parameter",call.=FALSE)
   if(mode=="gram")fraction<-max(fraction,36L+ceiling(log2(max(1,p/5))))
+  # Moments are reused only from the computation a fresh call would run: the
+  # same coordinates (normalize, and the owners centre exactly when the model
+  # has an intercept), so stored values and error bounds equal a fresh result.
   signature<-digest::digest(list(data=data,revision=lapply(prepared,`[[`,"revision"),
     alignment=prepared[[1]]$alignment,weights=weights,offset=offset,subset=subset,na.action=na.action,
-    normalize=normalize,formula_offsets=lapply(recipe$expressions[attr(recipe$terms,"offset")],`[[`,"text"),ipw=ipw,auxiliary=auxiliary,survival=survival),algo="sha256")
+    normalize=normalize,centred=!identical(normalize,FALSE)&&attr(recipe$terms,"intercept")==1L,formula_offsets=lapply(recipe$expressions[attr(recipe$terms,"offset")],`[[`,"text"),ipw=ipw,auxiliary=auxiliary,survival=survival),algo="sha256")
   requested<-vapply(columns,`[[`,character(1),"name")
   definitions<-setNames(lapply(columns,function(col) {
     factors<-lapply(col$factors,function(a) {

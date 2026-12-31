@@ -64,7 +64,9 @@ ds.vert.cor <- function(data, variables=NULL, use="everything", method="pearson"
   f<-stats::reformulate(variables)
   if(!is.null(subset)&&!use%in%c("complete.obs","na.or.complete"))
     stop("Use complete.obs for a privately subsetted correlation",call.=FALSE)
-  z<-.vert_protected_moments(f,data,datasources,subset=subset,joint=use%in%c("complete.obs","na.or.complete"))
+  # The Gaussian fit's producer: exact local coordinates, moments restored to
+  # original units. Both share released moments, so a reuse equals a fresh run.
+  z<-.vert_protected_moments(f,data,datasources,subset=subset,joint=use%in%c("complete.obs","na.or.complete"),normalize="moments")
   out<-.vert_cor(z$moments,vapply(z$columns,`[[`,character(1),"name"))
   attr(out,"traffic")<-attr(z$moments,"traffic");attr(out,"profiles")<-attr(z$moments,"profiles")
   attr(out,"nobs")<-z$moments$n;out
@@ -74,7 +76,7 @@ ds.vert.cor <- function(data, variables=NULL, use="everything", method="pearson"
 #' @export
 ds.vert.pca <- function(data, variables=NULL, center=TRUE, scale.=FALSE,datasources=NULL,subset=NULL,na.action=NULL) {
   if(is.null(variables))stop("Select columns with variables=",call.=FALSE)
-  z<-.vert_protected_moments(stats::reformulate(variables),data,datasources,subset=subset,na.action=.vert_na_action(na.action))
+  z<-.vert_protected_moments(stats::reformulate(variables),data,datasources,subset=subset,na.action=.vert_na_action(na.action),normalize="moments")
   out<-.vert_pca(z$moments,vapply(z$columns,`[[`,character(1),"name"),center,scale.)
   out$traffic<-attr(z$moments,"traffic");out$profiles<-attr(z$moments,"profiles");out$nobs<-z$moments$n;out
 }
