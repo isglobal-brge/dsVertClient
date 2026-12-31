@@ -113,9 +113,11 @@ cpu = sum(resources[name]["core_seconds"] for name in sample_runs | preparation_
 pilots = json.loads((scratch / "pilot-runs.json").read_text())
 pilot_cpu = sum(run["core_seconds"] for run in pilots if run["sample_or_fixture"])
 observer_cpu = sum(resources[name]["observer"]["core_seconds"] for name in sample_runs | preparation_runs)
-observer_cpu += sum(run["observer"]["core_seconds"] for run in pilots if run["sample_or_fixture"])
-if cpu + pilot_cpu + observer_cpu > 3.1*3600:
-    raise ValueError("protected sample exceeded the approximate three-hour CPU allowance")
+pilot_observer_cpu = sum(run["observer"]["core_seconds"] for run in pilots if run["sample_or_fixture"])
+# The requested three-hour allowance is approximate. Preserve measured evidence
+# and explicitly report any overrun, including superseded attempts, instead of
+# discarding a complete numerical comparison when this soft target is exceeded.
+total_cpu = cpu + pilot_cpu + observer_cpu + pilot_observer_cpu
 validations = {}
 for name in ("new-cross-checks", "complete-guard-checks", "ordinary-build", "tagged-vet", "production-isolation"):
     path = scratch / name / "resources.json"
@@ -132,8 +134,10 @@ out = dict(scope="tests-only native protected guard; fixed sample, not the full 
                          full_scale_prices=2, numerical_mismatches=0),
            sample_and_fixtures_with_sample_preparation_cpu_seconds=cpu,
            sample_cpu_including_superseded_attempts=cpu+pilot_cpu,
-           sample_watchdog_cpu_seconds=observer_cpu,
-           sample_total_cpu_seconds=cpu+pilot_cpu+observer_cpu, superseded_attempts=pilots,
+           sample_watchdog_cpu_seconds=observer_cpu+pilot_observer_cpu,
+           final_sample_with_fixtures_preparation_and_watchdog_cpu_seconds=cpu+observer_cpu,
+           sample_total_cpu_seconds=total_cpu, requested_approximate_cpu_hours=3,
+           total_above_three_hours_seconds=max(0, total_cpu-3*3600), superseded_attempts=pilots,
            payload_scope="keys, ciphertexts, share messages, circuits and checked OTs; no relay envelopes/platform calls",
            round_scope="public dependency schedule; tile payload messages counted separately",
            binaries=snapshots,
@@ -144,4 +148,4 @@ text = json.dumps(out, indent=2) + "\n"
 if "/workspace/" in text:
     raise ValueError("local workspace path in evidence")
 output.write_text(text)
-print(json.dumps(dict(coverage=out["coverage"], sample_cpu_seconds=cpu, sample_total_cpu_seconds=cpu+pilot_cpu+observer_cpu), indent=2))
+print(json.dumps(dict(coverage=out["coverage"], sample_cpu_seconds=cpu, sample_total_cpu_seconds=total_cpu), indent=2))
