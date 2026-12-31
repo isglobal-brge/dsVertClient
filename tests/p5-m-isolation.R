@@ -14,5 +14,5 @@ for(owners in 2:3) {
 # or generic worker command can source either R harness.
 files <- c(list.files("R",full.names=TRUE),"NAMESPACE","DESCRIPTION")
 text <- unlist(lapply(files,readLines,warn=FALSE))
-stopifnot(!any(grepl("p5-hidden-counts|joint-guard-reference|runHiddenCounts|runJointGuard",text,fixed=FALSE)))
+stopifnot(!any(grepl("p5-hidden-counts|joint-guard-reference|protected-guard|runHiddenCounts|runJointGuard|GuardFixture|GuardProtected",text,fixed=FALSE)))
 cat("PASS: production cross-owner table gate and test-only call boundary\n")
