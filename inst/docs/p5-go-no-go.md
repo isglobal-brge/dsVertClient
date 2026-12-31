@@ -748,7 +748,9 @@ GLMM uses refined glmer deviance; PQL uses the independently refined glmmPQL/nlm
 | l-pql-poisson-slope-2-v50 | native-numerical-fit | completed | 106.036 | 31230 | 563.86 | 545.84 | 412.0 |
 | l-pql-poisson-slope-3-v50 | native-numerical-fit | completed | 323.361 | 31243 | 832.49 | 801.07 | 476.6 |
 
-## Step O protected influence guard
+## Step O protected influence guard (historical)
+
+Superseded by Step P below; this paragraph and its table preserve the Step O snapshot.
 
 Two-owner draft-3 H3-H6 runs in a tests-only native fixture. The three-owner
 truncation component is separate; three-owner layer two is refused, and folding
@@ -772,3 +774,52 @@ preflight, not a physical or protocol maximum. The n=100,000 count model is
 Fable's 2-3 GB estimate. G8's uncondensed masked row-product returns remain a cost
 limitation. Current implementation details and conservative readings are in
 server `p5-o.md`; complete workload decisions remain pending.
+
+
+## Step P protected joint guard
+
+Draft-3 arithmetic now composes with draft-4 GMW for three owners in the test
+executable. All three shares remain; there is no fold, and each evaluated band
+opens only its root bit. Two-owner half-gates stream in chunks. Masked Gram
+replies are condensed, ciphertext polynomials use the existing exact compact
+codec, and constant H4 factors use Lattigo scalar multiplication. Nothing is
+registered or released; outside review and the existing production gates remain.
+All 320 fitted-workload decisions remain undecided: these are guard prices.
+
+Complete native runs at n=100,000, p=20, rho=1 use final column splits 10+10 and
+7+7+6. GB are decimal; time and RSS cover the application process tree on one core.
+
+| Owners | Native GB | Both relay legs GB | Scheduled rounds | Wall s | CPU s | Peak RSS GB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 2.880767 | 5.761534 | 173 | 130.86 | 126.55 | 1.620718 |
+| 3 | 6.699246 | 13.398493 | 1772 | 369.40 | 359.63 | 1.611010 |
+
+Payload includes keys, encrypted arithmetic, share messages, masks/floods,
+certificate, circuits and checked OTs, including initial labels and nonce
+recipients. Both relay legs exclude transport envelopes. R input preparation is
+separately recorded. Rounds describe the public dependency schedule; this is
+not a deployed network-latency result. Shared-host contention is retained in
+the resource evidence. Both commands meet 2 GB and 15 minutes. Separately run
+R preparation, including local QR and the numerical observer, adds 7.20 s and
+3.62 s respectively; stage sums are 138.06 s and 373.01 s without queue delays.
+
+The fixed stratified sample is complete: all seven Step M families at every
+n=300/1,000/10,000 and raw p=5/10/20 cell, original replicate 1, both rosters
+and rho=1/4. All 252 decisions across 126 designs equal Step N. Every design
+executes encrypted arithmetic; 200 circuit root bits are opened. There are
+186 passes, 52 layer-one refusals and 14 layer-two refusals. All nine named
+fixtures per roster also match at both bands. No full-grid refusal rate is
+inferred from this sample.
+
+The final sample, fixtures, sample preparation and watchdogs use 2.82 CPU hours.
+Including superseded attempts, the total is 3.23 CPU hours (13.5 minutes above the
+nominal three-hour target). The server's `p5-p-results.json` records complete
+coverage, source/binary/input fingerprints, compiler metadata, resource limits
+and superseded attempts. Earlier completed strata retain their source snapshots;
+the final prices include buffered OS reads for the unchanged flood sampler.
+
+The full native guard regression suite, signed cross-arithmetic checks, tagged
+vet, ordinary build and production isolation checks pass. Two complete native
+guards with opposite expected decisions overlap on one core for each roster;
+that validation uses 150.74 seconds and 201 MB peak RSS. `p5-p.md` describes the
+implementation and conservative J8/K1 allowance. Outside review remains required.
