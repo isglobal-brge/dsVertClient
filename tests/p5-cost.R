@@ -113,6 +113,13 @@ test_that("native numerical fits retain certificates without completing the prot
       expect_true(r$result$preprocessing$dealer_entry_only)
     }
   }
+  for(fixture in c("efron-pairs","exact-pairs","startstop")) {
+    completed <- Filter(function(r)r$family=="cox" && r$fixture==fixture &&
+      r$owners==2 && r$status=="completed" && r$preprocessing=="MASCOT",
+      prices$native_fit_records)
+    expect_true(length(completed)>0)
+    for(r in completed)expect_equal(r$rows,if(fixture=="startstop")24 else 16)
+  }
 })
 
 test_that("three-owner native batch prices require complete bounded trials", {
