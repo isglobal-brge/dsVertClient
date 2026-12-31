@@ -99,13 +99,9 @@
   hazard<-events/risk
   if(any(!is.finite(hazard))||any(hazard<=0|hazard>=1))stop("Every survival period needs events and survivors",call.=FALSE)
   start<-setNames(c(rep(0,p),if(cloglog)log(-log1p(-hazard)) else stats::qlogis(hazard)),labels)
-  if(three&&cloglog) {
-    # Decide when to buy information in the reported coefficient units. This
-    # is only a stopping proposal; the final coefficient and SE bounds decide.
-    unit<-.vert_survival_reported(rep(0,dimension),diag(dimension),
-      list(coef=1,covariance=0,same=0,exponent=0),p,k,parsed$intercept,m)$coef
-    coefficient_goal<-1e-8/max(1,unit)
-  }
+  # Keep the score proposal tight before buying cloglog information. Its
+  # Fisher SE certificate also charges movement to the root; stopping merely
+  # at the reported coefficient goal can require another complete matrix pass.
   mass_bound<-sum(risk)+sum(risk_error)
   evaluate<-function(b) {
     evaluations<<-evaluations+1L;message("Survival score evaluation ",evaluations,".")
