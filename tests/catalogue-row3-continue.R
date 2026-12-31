@@ -57,7 +57,7 @@ wrapper<-c(
 "    path<-file.path(cache_root,sprintf('information-%03d-%03d.rds',pass_number,piece_number));cached<-file.exists(path)",
 "    if(cached) {old<-readRDS(path);if(!same_request(signature,old$signature))stop('Checkpoint information request changed');z<-old$pass;message('Reusing information batch ',piece_number,'.')}",
 "    else {",
-"      if(new_pieces>=2L||proc.time()[3]-start>600)stop(structure(list(message='Completed bounded information segment',call=NULL),class=c('benchmark_checkpoint','error','condition')))",
+"      if(proc.time()[3]-start>600)stop(structure(list(message='Completed bounded information segment',call=NULL),class=c('benchmark_checkpoint','error','condition')))",
 "      z<-original_piece(base,coefficients,data,conns,fraction,approximation,outputs);new_pieces<<-new_pieces+1L",
 "      old<-list(signature=signature,pass=z,seconds=proc.time()[3]-t0,bytes=f$metrics$bytes-bytes,calls=f$metrics$calls-calls)",
 "      saveRDS(old,paste0(path,'.tmp'));stopifnot(file.rename(paste0(path,'.tmp'),path))",
