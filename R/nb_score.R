@@ -1,7 +1,7 @@
 .vert_nb <- function(formula,data,weights,subset,offset,control,datasources,na.action,init.theta=NULL) {
   conns<-.dsvert_datasources(datasources)
   base<-.vert_protected_moments(formula,data,conns,subset,fraction=52L,family="negative.binomial",
-    weights=weights,offset=offset,mode="score-gram",retain=TRUE,na.action=na.action)
+    weights=weights,offset=offset,mode="score-gram",retain=TRUE,normalize=TRUE,na.action=na.action)
   on.exit(try(.vert_model_call(conns,data,base$model,"close"),silent=TRUE),add=TRUE)
   on.exit(try(.vert_request(conns,call("vertCloseDS",session=base$plan$session)),silent=TRUE),add=TRUE)
   m<-base$moments;terms<-base$recipe$terms;intercept<-attr(terms,"intercept")==1L
@@ -40,14 +40,14 @@
     z<-run(b,"score");theta<-exp(b[p+1]);v<-z$value;e<-z$error;k<-p+2L
     gradient<-v[1L+seq_len(p)]-xy
     gt<-theta*(v[k]+v[k+3L])-v[k+1L]+ysum
-    value<-v[1]-sum(b[seq_len(p)]*xy)+ysum*log(theta)-v[k+2L]-sum(v[k+4:5])
+    value<-v[1]-sum(b[seq_len(p)]*xy)+ysum*log(theta)-v[k+2L]-sum(v[k+3L+seq_along(conns)])
     score_scale<-sqrt(diag(gram))*(sqrt(m$scatter[response,response]+mass*m$center[response]^2)+theta*sqrt(mass))
     egrad<-e[1L+seq_len(p)]+score_scale*z$function_error["mean"]+xy_error
     et<-theta*(e[k]+e[k+3L]+mass*z$function_error["softplus"])+e[k+1L]+(ysum+theta*mass)*z$function_error["mean"]+y_error
-    ev<-e[1]+(ysum+theta*mass)*z$function_error["softplus"]+e[k+2L]+sum(e[k+4:5])+sum(abs(b[seq_len(p)])*xy_error)+abs(log(theta))*y_error
+    ev<-e[1]+(ysum+theta*mass)*z$function_error["softplus"]+e[k+2L]+sum(e[k+3L+seq_along(conns)])+sum(abs(b[seq_len(p)])*xy_error)+abs(log(theta))*y_error
     list(value=value,gradient=c(gradient,gt),error=c(ev,egrad,et),radius=z$radius,
       score_intercept=v[k+1L]-ysum,intercept_error=e[k+1L]+(ysum+theta*mass)*z$function_error["mean"]+y_error,
-      saturated=v[k+6L],saturated_error=e[k+6L])
+      saturated=v[k+4L+length(conns)],saturated_error=e[k+4L+length(conns)])
   }
   pairs<-unlist(lapply(seq_len(p),function(i)lapply(seq_len(i),function(j)c(i,j))),recursive=FALSE);np<-length(pairs)
   unpack<-function(v) {h<-matrix(0,p,p,dimnames=list(design,design));for(k in seq_along(pairs)){ij<-pairs[[k]];h[ij[1],ij[2]]<-h[ij[2],ij[1]]<-v[k]};h}
@@ -101,12 +101,14 @@
     theta_info_error<-(theta_total_error+theta_change)/theta^2+
       abs(theta_info)*expm1(2*radius)
     theta_se_error<-if(theta_info>theta_info_error)theta_info_error/(sqrt(theta_info)*sqrt(theta_info-theta_info_error)*(sqrt(theta_info)+sqrt(theta_info-theta_info_error))) else Inf
+    reported<-.vert_coordinate_report(.vert_coordinate_matrix(m,design),b[seq_len(p)],covariance,radius,cov_error)
+    valid<-valid&&reported$coef<=1e-8&&reported$se<=1e-8
     if(valid&&is.finite(se_error)&&se_error<=1e-8&&is.finite(theta_se_error)&&theta_se_error<=1e-8&&
        score0$error[1]+g*radius<=1e-8*max(1,abs(score0$value)))break
     error_ratio<-max(radius*max(1,theta),se_error,theta_se_error)/1e-8
     stagnant<-if(is.finite(previous_error)&&error_ratio>=.9*previous_error)stagnant+1L else 0L
     previous_error<-error_ratio
-    if(stagnant>=2L)stop("The negative-binomial numerical certificate needs tighter local arithmetic",call.=FALSE)
+    if(stagnant>=2L)stop("The negative-binomial numerical certificate could not meet the numerical error bound. Check for nearly redundant columns or extreme weights and refit; if this persists, ask the administrator to update dsVert.",call.=FALSE)
     fraction<-fraction+4L;tolerance<-tolerance/16;start<-b;coefficient_goal<-coefficient_goal/16;last_inverse<-inverse
     message("Refining negative-binomial precision to meet the inference error budget (coefficient bound ",
       signif(radius,3),", SE bound ",signif(se_error,3),", theta SE bound ",signif(theta_se_error,3),").")
@@ -114,7 +116,7 @@
     # would leave the original moment error as an irreducible stopping floor.
     old<-base
     base<-.vert_protected_moments(formula,data,conns,subset,fraction=fraction,family="negative.binomial",
-      weights=weights,offset=offset,mode="score-gram",retain=TRUE,na.action=na.action)
+      weights=weights,offset=offset,mode="score-gram",retain=TRUE,normalize=TRUE,na.action=na.action)
     .vert_model_call(conns,data,old$model,"close")
     .vert_request(conns,call("vertCloseDS",session=old$plan$session))
     if(!identical(lapply(base$prepared,`[[`,"revision"),lapply(old$prepared,`[[`,"revision"))||
@@ -146,6 +148,7 @@
     logLik.error=score0$error[1]+g*radius,
     error.scope="Analytic link approximation, protected quantization and optimizer residual; local floating point is not fully certified")
   fit<-lapply(fit,function(value)if(is.numeric(value)&&length(value)==1L&&!is.matrix(value))unname(value) else value)
+  fit<-.vert_coordinate_fit(fit,m,reported)
   class(fit)<-c("dsvert_negbin","dsvert_glm","negbin","glm","lm");fit
 }
 

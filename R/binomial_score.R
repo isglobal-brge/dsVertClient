@@ -214,7 +214,7 @@
     if(certificate_goal<1e-8&&isTRUE(certificate$hard)&&deviance_error<=1e-8*max(1,abs(deviance))&&
        certificate$coef>=.5*best){message("Accepting the smallest certified logistic radius reachable here.");break}
     best<-min(best,certificate$coef);increases<-increases+1L
-    if(increases>8L)stop("The logistic numerical certificate needs tighter local arithmetic",call.=FALSE)
+    if(increases>8L)stop("The logistic numerical certificate could not meet the numerical error bound. Check for nearly redundant columns or extreme weights and refit; if this persists, ask the administrator to update dsVert.",call.=FALSE)
     fraction<-fraction+4L;tolerance<-tolerance/16;epsilon<-epsilon/4;start<-opt$coefficients
     message("Increasing logistic approximation and accumulation precision to meet the inference error budget.")
     old<-base

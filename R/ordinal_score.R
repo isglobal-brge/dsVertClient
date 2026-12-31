@@ -3,7 +3,7 @@
   formula<-stats::as.formula(formula)
   if(attr(stats::terms(formula),"intercept")!=1L)stop("A proportional-odds model requires cutpoint intercepts",call.=FALSE)
   base<-.vert_protected_moments(formula,data,conns,subset,fraction=56L,family="ordinal",
-    weights=weights,offset=offset,mode="score-gram",retain=TRUE,na.action=na.action)
+    weights=weights,offset=offset,mode="score-gram",retain=TRUE,normalize=TRUE,na.action=na.action)
   on.exit(try(.vert_model_call(conns,data,base$model,"close"),silent=TRUE),add=TRUE)
   on.exit(try(.vert_request(conns,call("vertCloseDS",session=base$plan$session)),silent=TRUE),add=TRUE)
   m<-base$moments;levels<-unlist(base$plan$levels,use.names=FALSE);k<-length(levels)-1L
@@ -21,7 +21,8 @@
       args<-list(coefficients=as.list(coefficients),cutpoints=as.list(cuts))
       bands<-.vert_model_call(conns,data,base$model,"bands",args)
       row_bound<<-sqrt(sum(vapply(bands,function(x)x$design_radius^2,numeric(1))))
-      radius<-lapply(seq_len(k),function(j)lapply(bands,function(x)x$radius[[j]]))
+      radius<-if(length(conns)==3L)rep(list(lapply(bands,function(x)max(unlist(x$radius)))),k) else
+        lapply(seq_len(k),function(j)lapply(bands,function(x)x$radius[[j]]))
       args<-c(args,list(kind=kind,radius=radius,tolerance=tolerance))
       series<-.vert_model_call(conns[1],data,base$model,"series",args)[[1]]$series
       approximation<-list(cutpoints=as.list(cuts),radius=radius,tolerance=tolerance,series=series)
@@ -39,7 +40,7 @@
   constants<-function() {
     z<-run(rep(0,dimension),"constants");counts<<-z$value[seq_len(k+1L)];count_error<<-z$error[seq_len(k+1L)]
     linear<<-z$value[k+1L+seq_len(size)];linear_error<<-z$error[k+1L+seq_len(size)]
-    yoffset<<-sum(tail(z$value,2L));offset_error<<-sum(tail(z$error,2L))
+    yoffset<<-sum(tail(z$value,length(conns)));offset_error<<-sum(tail(z$error,length(conns)))
     mass<<-sum(counts);mass_bound<<-mass+sum(count_error)
   }
   counts<-count_error<-linear<-linear_error<-mass<-mass_bound<-yoffset<-offset_error<-NULL;constants()
@@ -101,6 +102,9 @@
     covariance<-.vert_inverse(h)
     gap_min<-min(diff(cuts));L<-max(sqrt(row_bound^2+1),sqrt(2)*(1+exp(-gap_min/2))/(-expm1(-gap_min/2)))
     certificate<-.vert_ordinal_certificate(h,covariance,opt$evaluation$gradient,opt$evaluation$error[-1],e,L,gap_min)
+    reported<-.vert_coordinate_report(.vert_coordinate_matrix(m,labels,ordinal=TRUE),b,covariance,
+      certificate$coef,certificate$covariance)
+    certificate$valid<-certificate$valid&&reported$coef<=1e-8&&reported$se<=1e-8
     if(certificate$valid) {
       z<-run(b,"objective")
       objective<-unname(sum(z$value)-sum(cuts*counts[seq_len(k)])+sum(b[seq_len(p)]*linear[-1])+yoffset+gap$value)
@@ -110,16 +114,17 @@
     }
     ratio<-max(certificate$coef,certificate$se)/1e-8
     stagnant<-if(is.finite(previous_error)&&ratio>=.9*previous_error)stagnant+1L else 0L;previous_error<-ratio
-    if(stagnant>=2L)stop("The ordinal numerical certificate needs tighter local arithmetic",call.=FALSE)
+    if(stagnant>=2L)stop("The ordinal numerical certificate could not meet the numerical error bound. Check for nearly redundant columns or extreme weights and refit; if this persists, ask the administrator to update dsVert.",call.=FALSE)
     fraction<-fraction+4L;tolerance<-tolerance/16;coefficient_goal<-coefficient_goal/8;start<-b;last_inverse<-covariance
     message("Refining ordinal precision to meet the inference error budget.");constants()
   }
+  b<-reported$coefficients;cuts<-b[p+seq_len(k)];covariance<-reported$covariance
   fit<-list(coefficients=setNames(b[seq_len(p)],predictors),zeta=setNames(cuts,labels[p+seq_len(k)]),
     covariance=covariance,Hessian=h,se=sqrt(diag(covariance)),deviance=2*objective,aic=2*objective+2*dimension,
     edf=dimension,df.residual=mass-dimension,n=m$n,nobs=mass,lev=levels,method="logistic",
     formula=formula,terms=base$recipe$terms,convergence=0L,converged=TRUE,niter=iterations,
     score.evaluations=evaluations,information.passes=information_passes,traffic=traffic,profiles=profiles,
-    score.error=certificate$coef,se.error=certificate$se,deviance.error=2*objective_error,
+    score.error=reported$coef,se.error=reported$se,deviance.error=2*objective_error,
     error.scope="Analytic link approximation, protected quantization and optimizer residual; local floating point is not fully certified")
   class(fit)<-c("dsvert_polr","polr");fit
 }

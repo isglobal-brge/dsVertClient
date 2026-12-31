@@ -20,12 +20,11 @@
   conns<-.dsvert_datasources(datasources);parsed<-.vert_surv_formula(formula)
   if(!link%in%c("logit","cloglog"))stop("Use the logit or complementary log-log link",call.=FALSE)
   cloglog<-link=="cloglog"
-  if(cloglog&&length(conns)!=2L)stop("The complementary log-log link needs two owners for now",call.=FALSE)
   if(!length(conns)%in%2:3)stop("Discrete-time survival needs two or three owners",call.=FALSE)
   if(!is.numeric(breaks)||!length(breaks)||any(!is.finite(breaks))||any(breaks<=0)||any(diff(breaks)<=0))
     stop("Supply positive increasing breaks, as the cut points of survival::survSplit",call.=FALSE)
   prepare<-function(fraction).vert_protected_moments(parsed$formula,data,conns,subset,fraction=fraction,family="survival",
-    weights=weights,offset=offset,mode="score-gram",retain=TRUE,na.action=na.action,
+    weights=weights,offset=offset,mode="score-gram",retain=TRUE,normalize=TRUE,na.action=na.action,
     survival=list(time=parsed$time,breaks=breaks,link=if(cloglog)"cloglog"))
   # Three owners: the certified three-owner series and four quantized factors
   # start coarser, as for the logistic; the certificate refines both.
@@ -199,7 +198,7 @@
         sqrt(row_bound^2+1),Inf),h,covariance,e,sqrt(row_bound^2+1))
     # Bounds for the reported (contrast) coefficients: |t'd| <= ||t||_1 ||d||_2 and
     # |t'(C-C*)t| <= ||t||_1^2 ||C-C*||_inf.
-    reported<-.vert_survival_reported(b,covariance,certificate,p,k,parsed$intercept)
+    reported<-.vert_survival_reported(b,covariance,certificate,p,k,parsed$intercept,m)
     certificate$valid<-certificate$valid&&reported$coef<=1e-8&&reported$se<=1e-8
     if(certificate$valid) {
       z<-run(b,"objective");alpha<-b[p+seq_len(k)]
@@ -211,7 +210,7 @@
     }
     ratio<-max(certificate$coef,certificate$se)/1e-8
     stagnant<-if(is.finite(previous_error)&&ratio>=.9*previous_error)stagnant+1L else 0L;previous_error<-ratio
-    if(stagnant>=2L)stop("The survival numerical certificate needs tighter local arithmetic",call.=FALSE)
+    if(stagnant>=2L)stop("The survival numerical certificate could not meet the numerical error bound. Check for nearly redundant columns or extreme weights and refit; if this persists, ask the administrator to update dsVert.",call.=FALSE)
     fraction<-fraction+4L;tolerance<-tolerance/16;coefficient_goal<-coefficient_goal/8;start<-b
     last_inverse<-if(cloglog)observed_inverse else covariance
     message("Refining survival precision to meet the inference error budget.")
@@ -329,24 +328,20 @@
 
 # glm(event ~ factor(period) + terms) on survSplit rows: the intercept is the
 # first period and later periods are contrasts with it; slopes follow.
-.vert_survival_reported <- function(b,covariance,certificate,p,k,intercept) {
+.vert_survival_reported <- function(b,covariance,certificate,p,k,intercept,m=NULL) {
   dimension<-p+k;transform<-matrix(0,dimension,dimension)
   for(j in seq_len(k))transform[j,p+j]<-1
   if(intercept&&k>1L)transform[2:k,p+1L]<- -1
   for(i in seq_len(p))transform[k+i,i]<-1
-  vcov<-transform%*%covariance%*%t(transform);norm<-rowSums(abs(transform))
-  variance<-diag(vcov);delta<-norm^2*certificate$covariance
-  se<-if(is.finite(certificate$covariance))max(ifelse(variance>delta,delta/(sqrt(variance)+sqrt(pmax(0,variance-delta))),sqrt(delta))) else Inf
-  if(!is.null(certificate$same)&&is.finite(certificate$same)&&is.finite(certificate$exponent)) {
-    # |t'(C-C(b))t| <= ||t||_1^2 same; C(b*) within exp(+-exponent) C(b).
-    same<-norm^2*certificate$same;x<-certificate$exponent
-    if(all(variance>same)) {
-      up<-expm1(x)*variance+exp(x)*same;down<- -expm1(-x)*variance+exp(-x)*same
-      sharp<-max(up/(sqrt(variance+up)+sqrt(variance)),down/(sqrt(variance)+sqrt(pmax(0,variance-down))))*(1+64*.Machine$double.eps)
-      se<-min(se,sharp)
-    }
+  if(!is.null(m)&&!is.null(attr(m,"coordinates"))) {
+    coordinate<-attr(m,"coordinates");predictors<-names(m$center)[-1L]
+    C<-diag(1,dimension)
+    diag(C)[seq_len(p)]<-1/coordinate$scale[predictors]
+    for(j in p+seq_len(k))C[j,seq_len(p)]<- -coordinate$center[predictors]/coordinate$scale[predictors]
+    transform<-transform%*%C
   }
-  list(coefficients=drop(transform%*%b),covariance=vcov,coef=max(norm)*certificate$coef,se=se)
+  .vert_coordinate_report(transform,b,covariance,certificate$coef,certificate$covariance,
+    certificate$same,certificate$exponent)
 }
 
 #' Discrete-time survival regression
