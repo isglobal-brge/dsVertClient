@@ -244,14 +244,15 @@ test_that("direct async fan-out launches, polls, fetches, and keeps peers alive"
 })
 
 test_that("a consumed terminal async error does not poison Armadillo or Opal", {
-  # DSOpal raises its message only for a command Opal reported FAILED.
+  # DSOpal raises its message only for a command Opal reported FAILED;
+  # Opal 6.3.3 words the error as below.
   messages <- c(
     armadillo = paste0(
       "Command 'publicCapabilityDS' failed on armadillo: Error whilst ",
       "evaluating request -> expected remote miss"),
     opal = paste0(
-      "Command 'publicCapabilityDS()' failed on 'site': Error : ",
-      "expected remote miss"))
+      "Command 'publicCapabilityDS()' failed on 'site': Error while ",
+      "evaluating 'dsVert::publicCapabilityDS()' -> Error : expected remote miss"))
   for (kind in names(messages)) {
     .dsvert_dsi_clear_poisoned_sessions()
     withr::defer(.dsvert_dsi_clear_poisoned_sessions())
@@ -303,7 +304,9 @@ test_that("only DSOpal's failed-command message settles an Opal fetch", {
   settled <- function(message, connection = list(name = "hospital1"))
     .dsvert_dsi_sync_failure_is_settled(connection, simpleError(message))
   failed <- paste0("Command 'dsvertLocalMomentsDS(data_name = \"DA2\",\n",
-                   "    variable = \"x\")' failed on 'hospital1': Error : no such column")
+                   "    variable = \"x\")' failed on 'hospital1': Error while evaluating ",
+                   "'dsVert::dsvertLocalMomentsDS(data_name = \"DA2\", variable = \"x\")' ",
+                   "-> Error : Variable 'x' not found in data frame 'DA2'")
   expect_true(settled(failed))
   expect_true(settled(failed, list()))
   expect_true(settled("Command 'f()' failed on 'hospital1': <no message>"))
