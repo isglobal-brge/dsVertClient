@@ -42,6 +42,7 @@
   gram_bound<-diag(gram)
   if(!is.null(attr(m,"raw.error")))gram_bound<-gram_bound+diag(attr(m,"raw.error")$second[predictors,predictors,drop=FALSE])
   traffic<-attr(m,"traffic");profiles<-list(attr(m,"profiles"));tolerance<-if(three)1e-11 else 1e-14
+  score_budget<-if(three)1e-7 else tolerance
   evaluations<-iterations<-information_passes<-0L;row_bound<-0;coefficient_goal<-1e-11;last_inverse<-NULL
   predictor_error<-0
   # Lipschitz constants of each link function in t, for the local predictor
@@ -49,7 +50,7 @@
   # intervals in dsVert's tests (1 is used for 0.63).
   lipschitz<-if(cloglog)c(cmean=.5,cinformation=1,csoftplus=1,cobserved=.43) else c(mean=.25,information=.25,softplus=1)
   maxit<-if(is.null(control$maxit))100L else control$maxit
-  run<-function(b,kind) {
+  run<-function(b,kind,budget=tolerance) {
     coefficients<-c(0,b[seq_len(p)]);alpha<-b[p+seq_len(k)];approximation<-NULL
     if(kind!="constants") {
       args<-list(coefficients=as.list(unname(coefficients)),periods=as.list(unname(alpha)))
@@ -59,9 +60,9 @@
       # factor in score passes; it covers each period's shifted predictor.
       common<-lapply(bands,function(x)max(unlist(x$radius)))
       radius<-rep(list(common),k)
-      args<-c(args,list(kind=kind,radius=radius,tolerance=tolerance))
+      args<-c(args,list(kind=kind,radius=radius,tolerance=budget))
       series<-.vert_model_call(conns[1],data,base$model,"series",args)[[1]]$series
-      approximation<-list(periods=as.list(unname(alpha)),radius=radius,tolerance=tolerance,series=series)
+      approximation<-list(periods=as.list(unname(alpha)),radius=radius,tolerance=budget,series=series)
     }
     z<-.vert_score_pass(base,unname(coefficients),kind,data,conns,fraction,approximation)
     if(kind!="constants")for(j in seq_len(k)) {
@@ -91,7 +92,16 @@
   mass_bound<-sum(risk)+sum(risk_error)
   evaluate<-function(b) {
     evaluations<<-evaluations+1L;message("Survival score evaluation ",evaluations,".")
-    z<-run(b,"gradient");bound<-max(z$function_error)
+    used<-max(tolerance,score_budget)
+    z<-run(b,"gradient",used);bound<-max(z$function_error)
+    result<-function(gradient,error) {
+      if(used>tolerance&&(sqrt(sum(gradient^2))<=4*sqrt(sum(error^2))||
+         max(abs(gradient)/sqrt(pmax(scale,1)))<=1e-4)) {
+        score_budget<<-tolerance
+        return(evaluate(b))
+      }
+      list(value=NA_real_,gradient=gradient,error=c(0,error),accurate=used<=tolerance)
+    }
     if(cloglog) {
       # Exact exponentials of the at-risk rows without an event, minus the
       # event rows' certified u/expm1(u) totals; no linear term.
@@ -99,7 +109,7 @@
       e<-matrix(z$error[seq_len(size*k)],size,k)+matrix(z$error[size*k+seq_len(size*k)],size,k)
       gradient<-c(rowSums(v[-1,,drop=FALSE]),v[1,])
       error<-c(rowSums(e[-1,,drop=FALSE])+sqrt(k*mass_bound*gram_bound)*bound,e[1,]+(events+events_error)*bound)
-      return(list(value=NA_real_,gradient=gradient,error=c(0,error)))
+      return(result(gradient,error))
     }
     # Three owners return each period's intercept total and the slope totals
     # summed over periods; two owners every period's totals.
@@ -112,7 +122,7 @@
     # w*|x| is at most sqrt(k * person-period mass * sum(w*x^2)).
     error<-c(slope_error+linear_error[-1]+sqrt(k*mass_bound*gram_bound)*bound,
       total_error+events_error+(risk+risk_error)*bound)
-    list(value=NA_real_,gradient=gradient,error=c(0,error))
+    result(gradient,error)
   }
   pairs<-unlist(lapply(seq_len(p),function(i)lapply(seq_len(i),function(j)c(i,j))),recursive=FALSE);np<-length(pairs)
   # Bounds on sum over person-periods of w*|x_a*x_b| for every information
@@ -172,8 +182,8 @@
       initial<-.vert_inverse(assemble(run(start,"information"))$h);information_passes<-information_passes+1L
     } else initial<-last_inverse
     opt<-.vert_bfgs(evaluate,start,scale,maxit=maxit,initial_inverse=initial,slope_only=TRUE,
-      stop_test=function(b,z,h)2*max(rowSums(abs(h)))*sqrt(sum(z$gradient^2))<=coefficient_goal||
-        sqrt(sum(z$gradient^2))<=2*sqrt(sum(z$error[-1]^2)))
+      stop_test=function(b,z,h)isTRUE(z$accurate)&&(2*max(rowSums(abs(h)))*sqrt(sum(z$gradient^2))<=coefficient_goal||
+        sqrt(sum(z$gradient^2))<=2*sqrt(sum(z$error[-1]^2))))
     if(!opt$converged)stop("The protected survival score did not converge",call.=FALSE)
     iterations<-iterations+opt$iterations;b<-opt$coefficients
     message("Computing survival information at the final coefficients.")

@@ -13,9 +13,10 @@
   gram_bound<-diag(gram)
   if(!is.null(attr(m,"raw.error")))gram_bound<-gram_bound+diag(attr(m,"raw.error")$second[predictors,predictors,drop=FALSE])
   traffic<-attr(m,"traffic");profiles<-list(attr(m,"profiles"));fraction<-56L;tolerance<-1e-14
+  score_budget<-if(length(conns)==3L)1e-7 else tolerance
   evaluations<-iterations<-information_passes<-0L;row_bound<-0;coefficient_goal<-1e-11;last_inverse<-NULL
   maxit<-if(is.null(control$maxit))100L else control$maxit
-  run<-function(b,kind) {
+  run<-function(b,kind,budget=tolerance) {
     coefficients<-c(0,b[seq_len(p)]);cuts<-b[p+seq_len(k)];approximation<-NULL
     if(kind!="constants") {
       args<-list(coefficients=as.list(coefficients),cutpoints=as.list(cuts))
@@ -23,9 +24,9 @@
       row_bound<<-sqrt(sum(vapply(bands,function(x)x$design_radius^2,numeric(1))))
       radius<-if(length(conns)==3L)rep(list(lapply(bands,function(x)max(unlist(x$radius)))),k) else
         lapply(seq_len(k),function(j)lapply(bands,function(x)x$radius[[j]]))
-      args<-c(args,list(kind=kind,radius=radius,tolerance=tolerance))
+      args<-c(args,list(kind=kind,radius=radius,tolerance=budget))
       series<-.vert_model_call(conns[1],data,base$model,"series",args)[[1]]$series
-      approximation<-list(cutpoints=as.list(cuts),radius=radius,tolerance=tolerance,series=series)
+      approximation<-list(cutpoints=as.list(cuts),radius=radius,tolerance=budget,series=series)
     }
     z<-.vert_score_pass(base,coefficients,kind,data,conns,fraction,approximation)
     if(kind!="constants")for(j in seq_len(k)) {
@@ -62,12 +63,18 @@
   evaluate<-function(b) {
     if(any(diff(b[p+seq_len(k)])<=0))return(list(value=Inf,gradient=rep(Inf,dimension),error=rep(0,dimension+1L)))
     evaluations<<-evaluations+1L;message("Ordinal score evaluation ",evaluations,".")
-    z<-run(b,"gradient");v<-matrix(z$value,size,k);e<-matrix(z$error,size,k);gap<-gap_terms(b[p+seq_len(k)])
+    used<-max(tolerance,score_budget)
+    z<-run(b,"gradient",used);v<-matrix(z$value,size,k);e<-matrix(z$error,size,k);gap<-gap_terms(b[p+seq_len(k)])
     gradient<-c(linear[-1]-rowSums(v[-1,,drop=FALSE]),v[1,]-counts[seq_len(k)]+gap$gradient)
     bound<-max(z$function_error)
     error<-c(linear_error[-1]+rowSums(e[-1,,drop=FALSE])+2*sqrt(mass_bound*gram_bound)*bound,
       e[1,]+count_error[seq_len(k)]+mass_bound*bound+gap$gradient_error)
-    list(value=NA_real_,gradient=gradient,error=c(0,error))
+    if(used>tolerance&&(sqrt(sum(gradient^2))<=4*sqrt(sum(error^2))||
+       max(abs(gradient)/sqrt(pmax(scale,1)))<=1e-4)) {
+      score_budget<<-tolerance
+      return(evaluate(b))
+    }
+    list(value=NA_real_,gradient=gradient,error=c(0,error),accurate=used<=tolerance)
   }
   pairs<-unlist(lapply(seq_len(p),function(i)lapply(seq_len(i),function(j)c(i,j))),recursive=FALSE);np<-length(pairs)
   scale<-c(diag(gram),rep(mass,k));previous_error<-Inf;stagnant<-0L
@@ -80,8 +87,8 @@
     initial[p+seq_len(k),p+seq_len(k)]<-.vert_inverse(diag((counts[seq_len(k)]+counts[1L+seq_len(k)])*q*(1-q),k)+gap_terms(cuts)$hessian)
     if(!is.null(last_inverse))initial<-last_inverse
     opt<-.vert_bfgs(evaluate,start,scale,maxit=maxit,initial_inverse=initial,slope_only=TRUE,
-      stop_test=function(b,z,h)2*max(rowSums(abs(h)))*sqrt(sum(z$gradient^2))<=coefficient_goal||
-        sqrt(sum(z$gradient^2))<=2*sqrt(sum(z$error[-1]^2)))
+      stop_test=function(b,z,h)isTRUE(z$accurate)&&(2*max(rowSums(abs(h)))*sqrt(sum(z$gradient^2))<=coefficient_goal||
+        sqrt(sum(z$gradient^2))<=2*sqrt(sum(z$error[-1]^2))))
     if(!opt$converged)stop("The protected ordinal score did not converge",call.=FALSE)
     iterations<-iterations+opt$iterations;b<-opt$coefficients;cuts<-b[p+seq_len(k)];gap<-gap_terms(cuts)
     message("Computing ordinal information at the final coefficients.")

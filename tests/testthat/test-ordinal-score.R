@@ -1,4 +1,5 @@
 test_that("joint ordinal slopes, every cutpoint and inference agree with polr", {
+  for(owners in 2:3) {
   source(test_path('..','catalogue-reference.R'),local=TRUE)
   set.seed(917);n<-1000L
   d<-data.frame(x=rnorm(n),z=rnorm(n),o=rnorm(n,sd=.1),w=runif(n,.7,1.3))
@@ -10,19 +11,20 @@ test_that("joint ordinal slopes, every cutpoint and inference agree with polr", 
   traffic<-list(keys=0,inputs=0,replies=0,relay_legs=0);attr(m,'traffic')<-traffic;attr(m,'profiles')<-list()
   base<-list(moments=m,recipe=list(terms=terms(y~x+z+offset(o))),columns=lapply(colnames(all),function(name)list(name=name)),
     model='test',plan=list(session='test',n=n,levels=as.list(levels(d$y))))
-  conns<-list(A='a',B='b')
+  conns<-as.list(setNames(letters[seq_len(owners)],LETTERS[seq_len(owners)]));budgets<-numeric()
   testthat::local_mocked_bindings(
     .dsvert_datasources=function(...)conns,.vert_protected_moments=function(...)base,.vert_request=function(...)list(),
     .vert_model_call=function(conns,data,model,action,request=list(),...) {
-      if(action=='bands')return(setNames(rep(list(list(radius=as.list(rep(4,k)),predictor_error=as.list(rep(0,k)),design_radius=8)),2),c('A','B')))
+      if(action=='bands')return(setNames(rep(list(list(radius=as.list(rep(4,k)),predictor_error=as.list(rep(0,k)),design_radius=8)),owners),names(conns)))
       if(action=='series')return(list(A=list(series=list())))
       list()
     },
     .vert_score_pass=function(base,coefficients,kind,data,conns,fraction,approximation=NULL) {
       if(kind=='constants') {
-        value<-c(vapply(seq_len(k+1),function(j)sum(w*(y==j)),numeric(1)),drop(crossprod(x,w*(y<=k))),0,sum(w*(y<=k)*d$o))
+        value<-c(vapply(seq_len(k+1),function(j)sum(w*(y==j)),numeric(1)),drop(crossprod(x,w*(y<=k))),rep(0,owners-1L),sum(w*(y<=k)*d$o))
         fe<-numeric()
       } else {
+        if(kind=='gradient')budgets<<-c(budgets,approximation$tolerance)
         eta<-drop(x%*%coefficients)+d$o;cuts<-unlist(approximation$cutpoints)
         v<-sapply(cuts,function(a)a-eta);q<-plogis(v)
         active<-sapply(seq_len(k),function(j)as.numeric(y==j|y==j+1))
@@ -49,4 +51,7 @@ test_that("joint ordinal slopes, every cutpoint and inference agree with polr", 
   expect_equal(as.numeric(logLik(fit)),as.numeric(logLik(ref)),tolerance=1e-8)
   expect_equal(fit$df.residual,ref$df.residual,tolerance=1e-8)
   expect_equal(nobs(fit),nobs(ref),tolerance=1e-8)
+  expect_lte(tail(budgets,1),1e-14)
+  if(owners==3L)expect_gt(budgets[1],1e-14)
+  }
 })
