@@ -56,8 +56,8 @@
 .vert_model_call <- function(conns,data,model,action,request=list(),number=0L,value=NULL) {
   if(is.null(value))value<-.vert_token(request)
   send<-function(action,value,number) {
-    if(nchar(value,type="bytes")>1024L&&(action=="argument"||action=="row-put-raw"||
-       (startsWith(action,"row-")&&endsWith(action,"-last")))) {
+    if(nchar(value,type="bytes")>1024L&&(action%in%c("argument","row-put-raw","chain-put-raw")||
+       ((startsWith(action,"row-")||startsWith(action,"chain-"))&&endsWith(action,"-last")))) {
       header<-.vert_token(list(data=data,model=model,action=action,number=as.integer(number)))
       return(.vert_request(conns,call("vertModelDS",paste0(sprintf("%08d",nchar(header,type="bytes")),header,value))))
     }
