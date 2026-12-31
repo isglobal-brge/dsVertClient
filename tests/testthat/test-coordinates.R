@@ -1,0 +1,13 @@
+test_that("coefficient, covariance and cutpoint transformations preserve predictors", {
+  m<-structure(list(),coordinates=list(center=c(age=50,chol=200),scale=c(age=16,chol=64)))
+  labels<-c("(Intercept)","age","chol");T<-.vert_coordinate_matrix(m,labels)
+  b<-setNames(c(.3,.4,-.2),labels);V<-diag(c(.02,.03,.04))
+  z<-.vert_coordinate_report(T,b,V,1e-12,1e-12)
+  X<-cbind(1,c(20,50,70),c(100,200,300));Z<-cbind(1,(X[,2]-50)/16,(X[,3]-200)/64)
+  expect_equal(drop(X%*%z$coefficients),drop(Z%*%b),tolerance=1e-14)
+  expect_equal(X%*%z$covariance%*%t(X),Z%*%V%*%t(Z),tolerance=1e-13)
+  expect_gt(z$coef,1e-12)
+  O<-.vert_coordinate_matrix(m,c("age","chol","low|high"),TRUE)
+  theta<-c(.4,-.2,.3);raw<-drop(O%*%theta)
+  expect_equal(raw[3]-drop(X[,-1]%*%raw[1:2]),theta[3]-drop(Z[,-1]%*%theta[1:2]),tolerance=1e-14)
+})

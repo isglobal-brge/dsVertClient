@@ -4,7 +4,7 @@
 # error); residual_mass bounds sum(w_used*|y-mu|*||x||) at the returned point.
 .vert_glm_certificate <- function(m,h,inverse,gradient,score_error,information_error,
                                   response,predictors,intercept,row_bound=NULL,information_norm=NULL,
-                                  weight_error=0,residual_mass=0,weight_score=NULL) {
+                                  weight_error=0,residual_mass=0,weight_score=NULL,coefficients=NULL) {
   eps<-.Machine$double.eps;dimension<-nrow(h)
   residual<-max(rowSums(abs(diag(1,dimension)-h%*%inverse)))+
     (dimension*eps/(1-dimension*eps))*max(rowSums(abs(h)%*%abs(inverse)))
@@ -63,7 +63,14 @@
   }
   valid<-is.finite(residual)&&residual<1&&lower>0&&is.finite(radius)&&radius*row_bound<=log(2)&&
     radius<=1e-8&&norm_inverse*change<1&&is.finite(se_error)&&se_error<=1e-8
-  list(valid=isTRUE(valid),coef=radius,se=se_error,score=g,xy=xyerror,weights=2*shift/lower,covariance=covariance_error,
+  reported<-NULL
+  if(!is.null(attr(m,"coordinates"))&&!is.null(coefficients)) {
+    T<-.vert_coordinate_matrix(m,names(coefficients))
+    reported<-.vert_coordinate_report(T,coefficients,inverse,radius,covariance_error,
+      same=if(weight_error==0)same else NULL,exponent=row_bound*radius)
+    valid<-valid&&is.finite(reported$coef)&&reported$coef<=1e-8&&is.finite(reported$se)&&reported$se<=1e-8
+  }
+  list(reported=reported,valid=isTRUE(valid),coef=radius,se=se_error,score=g,xy=xyerror,weights=2*shift/lower,covariance=covariance_error,
     same=same)
 }
 

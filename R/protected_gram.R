@@ -231,7 +231,7 @@
 
 .vert_protected_moments <- function(formula,data,datasources,subset=NULL,fraction=36L,weights=NULL,offset=NULL,
                                     mode="gram",family="gaussian",retain=FALSE,joint=TRUE,na.action="na.omit",
-                                    auxiliary=NULL,ipw=NULL,precise=FALSE,survival=NULL) {
+                                    auxiliary=NULL,ipw=NULL,precise=FALSE,survival=NULL,normalize=FALSE) {
   conns<-.dsvert_datasources(datasources)
   if(length(conns)<2L)stop("Use at least two owners",call.=FALSE)
   # Three or more owners: Gaussian and Poisson models admit a private cohort
@@ -313,7 +313,7 @@
   if(mode=="gram")fraction<-max(fraction,36L+ceiling(log2(max(1,p/5))))
   signature<-digest::digest(list(data=data,revision=lapply(prepared,`[[`,"revision"),
     alignment=prepared[[1]]$alignment,weights=weights,offset=offset,subset=subset,na.action=na.action,
-    formula_offsets=lapply(recipe$expressions[attr(recipe$terms,"offset")],`[[`,"text"),ipw=ipw,auxiliary=auxiliary,survival=survival),algo="sha256")
+    normalize=normalize,formula_offsets=lapply(recipe$expressions[attr(recipe$terms,"offset")],`[[`,"text"),ipw=ipw,auxiliary=auxiliary,survival=survival),algo="sha256")
   requested<-vapply(columns,`[[`,character(1),"name")
   definitions<-setNames(lapply(columns,function(col) {
     factors<-lapply(col$factors,function(a) {
@@ -330,7 +330,7 @@
     p1<-list(session=session,alignment=prepared[[1]]$alignment,n=prepared[[1]]$n,keys=as.list(keys),
       columns=columns,parameters=p,formula=paste(deparse(recipe$formula),collapse=""),mode=mode)
     if(family=="ordinal")p1$levels<-prepared[[recipe$expressions[[1]]$site]]$expressions$e1$levels
-    p1$family<-family;p1$precise<-isTRUE(precise);p1$revisions<-lapply(prepared,`[[`,"revision")
+    p1$normalize<-normalize;p1$family<-family;p1$precise<-isTRUE(precise);p1$revisions<-lapply(prepared,`[[`,"revision")
     if(family=="survival"){p1$breaks<-as.list(survival$breaks);p1$periods<-periods;if(!is.null(survival$link))p1$link<-survival$link}
     if(joint) {
       p1$metadata<-do.call(c,unname(lapply(prepared,`[[`,"expressions")))
@@ -392,6 +392,10 @@
   }
   estimate<-.vert_mpc_preflight(plan,length(conns),fraction)
   planned<-.vert_model_call(conns,data,model,"plan",plan)
+  coordinates<-list(center=setNames(rep(0,length(columns)),requested),scale=setNames(rep(1,length(columns)),requested))
+  for(site in planned)for(i in names(site$coordinates)) {
+    j<-as.integer(i);coordinates$center[j]<-site$coordinates[[i]]$center;coordinates$scale[j]<-site$coordinates[[i]]$scale
+  }
   # Three or more owners: weighted, offset, interaction and total products run
   # on the keyed chain, one local factor per owner and row.
   chained<-length(conns)>2L&&any(vapply(planned,function(x)!is.null(x$chain),logical(1)))
@@ -495,6 +499,8 @@
       attr(moments,"ipw.square")<-c(value=unname(values[["mass"]]+sum(values[square])),error=unname(errors[["mass"]]+sum(errors[square])))
     }
   }
+  if(!identical(normalize,FALSE))attr(moments,"coordinates")<-coordinates
+  if(identical(normalize,"moments"))moments<-.vert_restore_moments(moments)
   if(mode=="gram").vert_gram_cache[[signature]]<-moments
   retained<-isTRUE(retain)
   list(moments=moments,recipe=recipe,columns=columns,prepared=prepared,

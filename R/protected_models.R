@@ -24,7 +24,7 @@ ds.vert.glm <- function(formula, data=NULL, family=stats::gaussian(),
   refine<-.vert_refinement("The Gaussian fit",8L)
   repeat {
     refine()
-    value<-.vert_protected_moments(formula,data,datasources,subset,fraction,weights,offset,na.action=na.action)
+    value<-.vert_protected_moments(formula,data,datasources,subset,fraction,weights,offset,na.action=na.action,normalize="moments")
     profiles<-c(profiles,attr(value$moments,"profiles"))
     used<-attr(value$moments,"traffic")
     for(name in names(traffic))traffic[[name]]<-traffic[[name]]+used[[name]]

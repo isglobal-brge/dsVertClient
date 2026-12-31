@@ -59,7 +59,7 @@
   terms<-stats::terms(stats::as.formula(formula))
   conns<-.dsvert_datasources(datasources);ipw<-model_options$ipw
   prepare<-function(fraction)do.call(.vert_protected_moments,c(list(formula=formula,data=data,datasources=conns,subset=subset,
-    fraction=fraction,family="poisson",weights=weights,offset=offset,mode="score-base",retain=TRUE,na.action=na.action),model_options))
+    fraction=fraction,family="poisson",weights=weights,offset=offset,mode="score-base",retain=TRUE,normalize=TRUE,na.action=na.action),model_options))
   base<-prepare(40L);weight_error<-.vert_ipw_error(base$moments,ipw)
   on.exit(try(.vert_model_call(conns,data,base$model,"close"),silent=TRUE),add=TRUE)
   on.exit(try(.vert_request(conns,call("vertCloseDS",session=base$plan$session)),silent=TRUE),add=TRUE)
@@ -135,10 +135,10 @@
     }
     certificate<-.vert_glm_certificate(m,h,inverse,opt$evaluation$gradient,opt$evaluation$error[-1],
       info$error,response,predictors,intercept,row_bound,weight_error=weight_error,residual_mass=unname(residual_mass),
-      weight_score=shift)
+      weight_score=shift,coefficients=opt$coefficients)
     if(!certificate$valid&&weight_error>0) {
       plain<-.vert_glm_certificate(m,h,inverse,opt$evaluation$gradient,opt$evaluation$error[-1],
-        info$error,response,predictors,intercept,row_bound)
+        info$error,response,predictors,intercept,row_bound,coefficients=opt$coefficients)
       if(plain$valid).vert_ipw_precision(.vert_ipw_factor(certificate,plain,1e-8))
     }
     deviance<-2*(constants[1]-sum(opt$coefficients*xy)-m$mass*m$center[response]+opt$evaluation$mu)
@@ -173,5 +173,6 @@
     score.error=certificate$coef,se.error=certificate$se,deviance.error=deviance_error,
     error.scope="Protected quantization and optimizer residual; local floating point is not fully certified",stage=attr(m,"stage"))
   if(!is.null(ipw)){fit$revisions<-lapply(base$prepared,`[[`,"revision");fit$weight.error<-weight_error}
+  fit<-.vert_coordinate_fit(fit,m,certificate$reported)
   class(fit)<-c("dsvert_glm","glm","lm");fit
 }

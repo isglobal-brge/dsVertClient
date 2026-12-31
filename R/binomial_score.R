@@ -4,7 +4,7 @@
   # warm restart); the remaining options describe the protected model.
   moment_options<-model_options[setdiff(names(model_options),c("fraction","tolerance","start"))]
   prepare<-function(fraction)do.call(.vert_protected_moments,c(list(formula=formula,data=data,datasources=conns,
-    subset=subset,fraction=fraction,family="binomial",weights=weights,offset=offset,mode="score-gram",retain=TRUE,na.action=na.action),moment_options))
+    subset=subset,fraction=fraction,family="binomial",weights=weights,offset=offset,mode="score-gram",retain=TRUE,normalize=TRUE,na.action=na.action),moment_options))
   precise<-isTRUE(model_options$precise);ipw<-model_options$ipw
   # Three owners multiply four quantized factors over many slots. At 44 bits the
   # score quantization bound (1.4e-8 at n=200) dominates the coefficient radius
@@ -98,7 +98,7 @@
   if(length(offsets))constants()
   start<-setNames(rep(0,length(design)),design)
   if(intercept)start[1]<-qlogis(m$center[response])
-  if(!is.null(model_options$start)&&identical(names(model_options$start),design))start[]<-model_options$start
+  if(!is.null(model_options$start)&&identical(names(model_options$start),design))start[]<-solve(.vert_coordinate_matrix(m,design),model_options$start)
   if(any(!is.finite(start)))stop("A constant binomial outcome has no finite intercept estimate",call.=FALSE)
   epsilon<-if(is.null(control$epsilon))1e-10 else control$epsilon
   maxit<-if(is.null(control$maxit))100L else control$maxit
@@ -180,7 +180,7 @@
         z<-.vert_glm_certificate(m,h,inverse,opt$evaluation$gradient,opt$evaluation$error[-1],
           info$error+information_scale*function_error,response,predictors,intercept,row_bound,norm,
           weight_error=weights,residual_mass=if(weights>0)(1+1e-6)*sqrt(m$mass*sum(scale)) else 0,
-          weight_score=if(weights>0).vert_ipw_score_shift(m,ipw,(1+1e-6)*sum(scale),weights))
+          weight_score=if(weights>0).vert_ipw_score_shift(m,ipw,(1+1e-6)*sum(scale),weights),coefficients=opt$coefficients)
         z$hard<-z$valid;z$valid<-z$valid&&z$coef<=certificate_goal;z
       }
       certificate<-certify(info$function_error["information"])
@@ -247,5 +247,6 @@
     fit$aic<-NA_real_
     fit$aic.reason<-"R rounds non-integer binomial weights in its AIC; that rounding of protected weights is not computed"
   }
+  fit<-.vert_coordinate_fit(fit,m,certificate$reported)
   class(fit)<-c("dsvert_glm","glm","lm");fit
 }

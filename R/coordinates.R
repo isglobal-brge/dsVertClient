@@ -1,0 +1,66 @@
+# Columns z=(x-c)/s use exact local dyadic transforms. The released constants
+# define a fixed change of coordinates, not estimates of unknown parameters.
+.vert_coordinate_matrix <- function(m,labels,ordinal=FALSE) {
+  q<-length(labels);T<-diag(1,q);dimnames(T)<-list(labels,labels)
+  z<-attr(m,"coordinates");if(is.null(z))return(T)
+  selected<-intersect(labels,names(z$scale));index<-match(selected,labels)
+  diag(T)[index]<-1/z$scale[selected]
+  if("(Intercept)"%in%labels)T["(Intercept)",index]<- -z$center[selected]/z$scale[selected]
+  if(ordinal) {
+    cuts<-setdiff(seq_len(q),index)
+    for(i in cuts)T[i,index]<-z$center[selected]/z$scale[selected]
+  }
+  T
+}
+
+.vert_coordinate_report <- function(T,b,V,radius,covariance,same=NULL,exponent=NULL) {
+  p<-ncol(T);eps<-.Machine$double.eps
+  beta<-drop(T%*%b);names(beta)<-rownames(T)
+  vcov<-T%*%V%*%t(T)
+  norm<-sqrt(rowSums(T*T))
+  round_beta<-2*(p+1)*eps*drop(abs(T)%*%abs(b))
+  round_var<-8*(p+1)*eps*diag(abs(T)%*%abs(V)%*%t(abs(T)))
+  delta<-norm^2*covariance+round_var;variance<-diag(vcov)
+  se<-max(ifelse(variance>delta,delta/(sqrt(variance)+sqrt(pmax(0,variance-delta))),sqrt(delta)))
+  if(!is.null(same)&&!is.null(exponent)&&is.finite(same)&&same>=0&&is.finite(exponent)&&exponent>=0) {
+    e<-norm^2*same+round_var
+    up<-expm1(exponent)*variance+exp(exponent)*e
+    down<- -expm1(-exponent)*variance+exp(-exponent)*e
+    sharp<-max(up/(sqrt(variance+up)+sqrt(variance)),down/(sqrt(variance)+sqrt(pmax(0,variance-down))))*(1+64*eps)
+    se<-min(se,sharp)
+  }
+  list(coefficients=beta,covariance=vcov,coef=max(norm*radius+round_beta),se=se,
+    covariance.error=max(delta),same=if(is.null(same))NULL else max(norm^2*same+round_var))
+}
+
+.vert_coordinate_fit <- function(fit,m,reported=NULL) {
+  if(is.null(attr(m,"coordinates")))return(fit)
+  T<-.vert_coordinate_matrix(m,names(fit$coefficients))
+  if(is.null(reported))reported<-.vert_coordinate_report(T,fit$coefficients,fit$covariance,
+    fit$score.error,fit$covariance.error)
+  fit$coefficients<-reported$coefficients;fit$covariance<-reported$covariance
+  fit$se<-sqrt(diag(fit$covariance));fit$score.error<-reported$coef;fit$se.error<-reported$se
+  fit$covariance.error<-reported$covariance.error;fit$covariance.same<-reported$same
+  if(!is.null(fit$row.bound))fit$row.bound<-fit$row.bound*norm(solve(T),"2")*(1+32*.Machine$double.eps*nrow(T))
+  fit$coordinates<-attr(m,"coordinates");fit
+}
+
+# Restore centered sufficient statistics directly; never form large raw sums
+# and then subtract the squared original mean. Error matrices follow the same
+# affine congruence, using absolute entries for interval radii.
+.vert_restore_moments <- function(m) {
+  z<-attr(m,"coordinates");if(is.null(z))return(m)
+  old<-m$center;scale<-z$scale;center<-z$center;eps<-.Machine$double.eps
+  m$center<-center+scale*old;m$scatter<-m$scatter*outer(scale,scale)
+  e<-attr(m,"scatter.error")
+  if(!is.null(e))attr(m,"scatter.error")<-e*outer(scale,scale)
+  raw<-attr(m,"raw.error")
+  if(!is.null(raw)) {
+    T<-rbind(c(1,rep(0,length(old))),cbind(center,diag(scale,length(old))))
+    E<-rbind(c(raw$mass,raw$first),cbind(raw$first,raw$second))
+    E<-abs(T)%*%E%*%t(abs(T))
+    attr(m,"raw.error")<-list(mass=E[1,1],first=setNames(E[-1,1],names(old)),second=E[-1,-1,drop=FALSE])
+    dimnames(attr(m,"raw.error")$second)<-list(names(old),names(old))
+  }
+  attr(m,"coordinates")<-NULL;m
+}
