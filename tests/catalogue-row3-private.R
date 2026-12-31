@@ -72,7 +72,11 @@ if(family=='binomial') {
 } else if(family=='lasso') {
   fit<-ds.vert.lasso(y~x1+x2,'D',family='binomial',lambda=.02,subset=subset,datasources=f$conns)
   ref<-glmnet::glmnet(as.matrix(cc[c('x1','x2')]),cc$y,family='binomial',lambda=.02,thresh=1e-20,maxit=1000000)
-  errors<-c(coef=max(abs(fit$coefficients-as.matrix(coef(ref)))),deviance=max(abs(fit$dev.ratio-ref$dev.ratio)));bounds<-c(coef=max(fit$coefficient.error))
+  reference_deviance<-ref$nulldev*(1-ref$dev.ratio)
+  errors<-c(coef=max(abs(fit$coefficients-as.matrix(coef(ref)))),
+    deviance=max(abs(fit$deviance-reference_deviance)/pmax(1,abs(reference_deviance))),
+    deviance_ratio=max(abs(fit$dev.ratio-ref$dev.ratio)),rows=abs(fit$nobs-nrow(cc)))
+  bounds<-c(coef=max(fit$coefficient.error),deviance=max(fit$deviance.error/pmax(1,abs(reference_deviance))))
 } else stop('Unknown family')
 if(family!='lasso') {
   se<-if(inherits(ref,'glm')&&ref$family$family=='binomial') {
