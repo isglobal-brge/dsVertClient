@@ -25,3 +25,22 @@ test_that('continuation preserves every verified output and its enclosures', {
   wrong<-b;wrong$value<-Inf
   expect_error(row3_merge_pieces(list(a,wrong),c(2,1)))
 })
+
+test_that('continuation keeps completed requests and separates new product families', {
+  source(test_path('..','row3-piece-merge.R'),local=TRUE)
+  ids<-as.integer(seq(2,120,by=2));families<-c(rep(0L,43),rep(2L,7),rep(5L,10))
+  chunks<-row3_information_chunks(ids,families,list(ids[1:12]))
+  expect_identical(chunks[[1]],1:12)
+  expect_identical(lengths(chunks),c(12L,24L,7L,7L,10L))
+  expect_identical(unlist(chunks,use.names=FALSE),seq_along(ids))
+  expect_true(all(vapply(chunks[-1],function(at)length(unique(families[at]))==1L,logical(1))))
+  expect_identical(row3_information_chunks(ids,families,list(ids)),list(seq_along(ids)))
+  expect_error(row3_information_chunks(ids,families,list(ids[c(1:11,13)])))
+  expect_error(row3_information_chunks(ids,families,list(integer())))
+  expect_error(row3_information_chunks(ids,families,width=0))
+  base<-list(columns=c(list(list(site='A',factors=list('y'))),
+    lapply(c('A','B','C'),function(s)list(site=s,factors=list('x')))),
+    recipe=list(terms=terms(y~a+b+c)))
+  expect_identical(row3_information_families(base,c('A','B','C')),
+    c(0L,0L,0L,0L,0L,0L,0L,0L,3L,0L))
+})

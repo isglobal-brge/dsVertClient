@@ -8,9 +8,9 @@
 # exceed six minutes under contention, so it needs room inside an 840-second
 # external deadline. A completed pass is still checked and saved in full.
 # Already verified information batches keep their exact request binding. New
-# batches use complete requests of at most 12 outputs, checkpointing only after
-# each native request closes. This leaves room for batches that combine several
-# middle-owner products; their actual enclosures are assembled without averaging.
+# batches use complete requests of at most 24 outputs in one middle-owner
+# family, checkpointing only after each native request closes. Persist the
+# subdivision and preserve any completed prefix from an earlier subdivision.
 source('tests/row3-piece-merge.R')
 invocation_started<-proc.time()[3]
 cache_root<-Sys.getenv('DSVERT_BENCH_CACHE');stopifnot(nzchar(cache_root),!nzchar(Sys.getenv('DSVERT_START_NEAR')))
@@ -71,7 +71,20 @@ wrapper<-c(
 "    path<-file.path(cache_root,sprintf('information-%03d-%03d.rds',pass_number,piece_number));cached<-file.exists(path)",
 "    if(cached) {old<-readRDS(path);if(!same_request(signature,old$signature))stop('Checkpoint information request changed');z<-old$pass;message('Reusing information batch ',piece_number,'.')}",
 "    else {",
-"      chunks<-unname(split(seq_along(outputs),(seq_along(outputs)-1L)%/%12L));records<-vector('list',length(chunks))",
+"      plan_path<-sub('[.]rds$','-plan.rds',path)",
+"      if(file.exists(plan_path)) {plan<-readRDS(plan_path);if(!same_request(plan$signature,signature))stop('Checkpoint information plan changed');chunks<-plan$chunks}",
+"      else {",
+"        completed<-list();part<-1L",
+"        repeat {",
+"          child_path<-sub('[.]rds$',sprintf('-part-%03d.rds',part),path);if(!file.exists(child_path))break",
+"          record<-readRDS(child_path);expected<-signature;expected$parent_outputs<-outputs;expected$outputs<-record$signature$outputs",
+"          if(!same_request(record$signature,expected))stop('Checkpoint information prefix changed')",
+"          completed[[part]]<-record$signature$outputs;part<-part+1L",
+"        }",
+"        sites<-if(is.null(approximation$site_order))names(conns) else as.character(unlist(approximation$site_order))",
+"        chunks<-row3_information_chunks(outputs,row3_information_families(base,sites)[outputs],completed)",
+"        saveRDS(list(signature=signature,chunks=chunks),paste0(plan_path,'.tmp'));stopifnot(file.rename(paste0(plan_path,'.tmp'),plan_path))",
+"      };records<-vector('list',length(chunks))",
 "      for(part in seq_along(chunks)) {",
 "        child_signature<-signature;child_signature$parent_outputs<-outputs;child_signature$outputs<-outputs[chunks[[part]]]",
 "        child_path<-sub('[.]rds$',sprintf('-part-%03d.rds',part),path);child_cached<-file.exists(child_path)",
