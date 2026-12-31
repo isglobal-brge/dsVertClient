@@ -182,3 +182,46 @@ test_that('negative-binomial starts use only released log-linear moments', {
   m$scatter[-1,-1]<-0
   expect_null(.vert_nb_proposal(m,'y',c('x','z')))
 })
+
+test_that('a rejected three-owner NB precision proposal restores the former sequence', {
+  set.seed(6142);n<-250L;d<-data.frame(x=rnorm(n),z=rnorm(n))
+  d$y<-rnbinom(n,mu=exp(.2+.3*d$x-.2*d$z),size=2)
+  X<-model.matrix(~x+z,d);y<-d$y;p<-ncol(X);all<-as.matrix(d[c('y','x','z')])
+  center<-colMeans(all);m<-.vert_moments(n,n,center,crossprod(sweep(all,2,center)))
+  traffic<-list(keys=0,inputs=0,replies=0,relay_legs=0);attr(m,'traffic')<-traffic;attr(m,'profiles')<-list()
+  base<-list(moments=m,recipe=list(terms=terms(y~x+z)),columns=lapply(colnames(all),function(name)list(name=name)),
+    model='test',plan=list(session='test',n=n,offsets=list()),prepared=list())
+  conns<-list(A='a',B='b',C='c');admitted<-fractions<-tolerances<-numeric();information<-0L
+  testthat::local_mocked_bindings(
+    .dsvert_datasources=function(...)conns,
+    .vert_protected_moments=function(...) {admitted<<-c(admitted,list(...)$fraction);base},
+    .vert_request=function(...)list(),
+    .vert_model_call=function(conns,data,model,action,request=list(),...) {
+      if(action=='bands')return(setNames(rep(list(list(radius=1,design_radius=5,predictor_error=0)),3),names(conns)))
+      if(action=='series')return(list(A=list(series=list())))
+      list()
+    },.vert_score_pass=function(base,coefficients,kind,data,conns,fraction,approximation=NULL) {
+      t<-approximation$theta;mu<-exp(drop(X%*%coefficients));q<-mu/(t+mu);sp<-log1p(mu/t)
+      pack<-function(h)unlist(lapply(seq_len(p),function(i)h[i,seq_len(i)]))
+      if(kind=='score') {
+        value<-c(sum((y+t)*sp),drop(crossprod(X,(y+t)*q)),sum(sp),sum((y+t)*q),
+          sum(lgamma(y+t)-lgamma(t)-lgamma(y+1)),sum(digamma(t)-digamma(y+t)),0,0,
+          sum((y+t)*log1p(y/t)-ifelse(y==0,0,y*log(y/t))-lgamma(y+t)+lgamma(t)+lgamma(y+1)))
+        fe<-c(mean=0,softplus=0)
+        if(approximation$tolerance<=1e-12){fractions<<-c(fractions,fraction);tolerances<<-c(tolerances,approximation$tolerance)}
+        error<-rep(1e-13,length(value))
+      } else {
+        information<<-information+1L
+        value<-c(pack(crossprod(X,X*((y+t)*q*(1-q)))),pack(crossprod(X,X*q)),drop(crossprod(X,q)),
+          drop(crossprod(X,(y+t)*q*(1-q))),sum((y+t)*q*(1-q)),sum(q),sum(trigamma(t)-trigamma(y+t)))
+        fe<-c(mean=0,information=0);error<-rep(if(information==1L)1e-3 else 1e-13,length(value))
+      }
+      list(value=value,error=error,function_error=fe,traffic=traffic,profiles=list())
+    },.package='dsVertClient')
+  fit<-suppressMessages(.vert_nb(y~x+z,'D',NULL,NULL,NULL,list(),conns,'na.omit'))
+  ref<-MASS::glm.nb(y~x+z,d,control=glm.control(epsilon=1e-15,maxit=200))
+  expect_equal(admitted[1:2],c(52,56));expect_true(all(c(50,56)%in%fractions))
+  expect_true(all(c(1e-12,1e-14)%in%tolerances));expect_gte(information,2L)
+  expect_lt(max(abs(coef(fit)-coef(ref))),1e-8);expect_lt(abs(fit$theta-ref$theta),1e-8)
+  expect_true(all(c(fit$score.error,fit$se.error,fit$theta.error,fit$theta.se.error)<=1e-8))
+})

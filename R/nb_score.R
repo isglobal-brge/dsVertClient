@@ -49,9 +49,12 @@
   xy_error<-.vert_xy_error(m,response,predictors,intercept)
   scale<-c(diag(gram),mass);traffic<-attr(m,"traffic");profiles<-list(attr(m,"profiles"))
   three<-length(conns)==3L
-  fraction<-if(three)56L else 52L;tolerance<-1e-14
+  # First accurate proposal only; retain the former full-precision sequence
+  # when any coefficient, SE, theta or statistic certificate rejects it.
+  precision_proposal<-three
+  fraction<-if(three)50L else 52L;tolerance<-if(three)1e-12 else 1e-14
   score_budget<-if(three)1e-6 else tolerance
-  row_bound<-0;evaluations<-0L;iterations<-0L;coefficient_goal<-if(three)1e-8 else 1e-11;last_inverse<-NULL
+  row_bound<-0;evaluations<-0L;iterations<-0L;coefficient_goal<-if(three)1e-10 else 1e-11;last_inverse<-NULL
   information_passes<-0L;information_target<-NULL
   previous_error<-Inf;stagnant<-0L
   maxit<-if(is.null(control$maxit))100L else control$maxit
@@ -116,7 +119,7 @@
       dim*eps/(1-dim*eps)*max(rowSums(abs(h)%*%abs(inverse)))
     list(norm=if(residual<1)max(rowSums(abs(inverse)))/(1-residual) else Inf,residual=residual)
   }
-  refine<-.vert_refinement("The negative-binomial fit",8L)
+  refine<-.vert_refinement("The negative-binomial fit",if(three)9L else 8L)
   repeat {
     refine()
     theta<-exp(start[p+1]);curvature<-max(1e-4,theta*m$center[response]/(theta+m$center[response]))
@@ -194,7 +197,11 @@
     stagnant<-if(is.finite(previous_error)&&error_ratio>=.9*previous_error)stagnant+1L else 0L
     previous_error<-error_ratio
     if(stagnant>=2L)stop("The negative-binomial numerical certificate could not meet the numerical error bound. Check for nearly redundant columns or extreme weights and refit; if this persists, ask the administrator to update dsVert.",call.=FALSE)
-    fraction<-fraction+4L;tolerance<-tolerance/16;score_budget<-tolerance;start<-b;coefficient_goal<-coefficient_goal/16;last_inverse<-inverse
+    if(precision_proposal) {
+      fraction<-56L;tolerance<-1e-14;precision_proposal<-FALSE
+      previous_error<-Inf;stagnant<-0L
+    } else {fraction<-fraction+4L;tolerance<-tolerance/16}
+    score_budget<-tolerance;start<-b;coefficient_goal<-coefficient_goal/16;last_inverse<-inverse
     message("Refining negative-binomial precision to meet the inference error budget (coefficient bound ",
       signif(radius,3),", SE bound ",signif(se_error,3),", theta SE bound ",signif(theta_se_error,3),").")
     # XY is part of the score's error budget too. Refining only link passes
@@ -216,6 +223,8 @@
     xy_error<-.vert_xy_error(m,response,predictors,intercept)
   }
   deviance<-2*(score0$value-score0$saturated)
+  # The null fit has its own optimizer; keep its previous precision schedule.
+  if(precision_proposal){fraction<-56L;tolerance<-1e-14;score_budget<-tolerance}
   null_start<-b;null_start[seq_len(p)]<-0
   if(intercept) {
     null_start[1]<-log(max(m$center[response],.Machine$double.eps))
