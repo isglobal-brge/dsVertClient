@@ -1,3 +1,8 @@
+# Correlation and PCA reuse uncentred Gaussian moments (development)
+
+- After `ds.vert.glm`, `ds.vert.cor` and `ds.vert.pca` again reuse the fit's moments without protected work: both now request the moments the Gaussian fit computes (exact local coordinates, restored to original units), so a reuse equals a fresh computation at the same precision, values and error bounds alike. A fresh correlation costs what those moments cost: n = 3,000, six columns, two owners 8.0 s and 62 MB, against 4.7 s and 29 MB with the earlier standardised columns; three owners use the keyed chain. Private-cohort correlations of strongly uncentred columns are exact: columns near 1e4 were off by 5e-6, now by 1e-12.
+- Cached moments are keyed on their coordinates (the normalisation and whether owners centre): a model without an intercept computes its own moments, and moments in local coordinates (GEE, lmer) are never returned as original units. Several column sets of the same rows stay cached, so a correlation of other columns keeps a fit's moments. `tests/step2c-reuse.R`.
+
 # Quiet cost preflight (development)
 
 - Ordinary fits keep their cost estimate attribute without printing a preflight. Use `options(dsvert.cost.show=TRUE)` for a short time and traffic summary, or `options(dsvert.cost.only=TRUE)` to display it and stop before model uploads. Unknown estimates use one plain sentence.
