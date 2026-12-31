@@ -40,13 +40,17 @@ testthat::local_mocked_bindings(.vert_model_call=function(conns,data,model,actio
   for(j in seq_along(a))if(inherits(a[[j]],'formula'))a[[j]]<-paste(deparse(a[[j]]),collapse=' ')
   path<-file.path(cache_root,sprintf('moments-%03d.rds',moment_number+1L))
   if(file.exists(path)) {
-    old<-readRDS(path)$signature
+    saved<-readRDS(path);old<-saved$signature
     request<-row3_request(c(binding,list(request=a)))
     expected<-row3_request(old[c('dataset','implementation','request')])
     if(!identical(request,expected)) {
       saveRDS(list(expected=expected,request=request),file.path(root,'admission-mismatch.rds'))
       stop('Checkpoint admission request changed before native calculation')
     }
+    # Seed only the production cache of released moments after the full
+    # dataset/build/request comparison. Fresh owner preparation and admission
+    # still run, and its own exact plan signature decides whether reuse fits.
+    if(exists('.vert_save_score_moments',ns,inherits=FALSE))ns$.vert_save_score_moments(saved$value)
   }
   value<-original_moments(...);moment_number<<-moment_number+1L
   sig<-list(number=moment_number,columns=value$columns,recipe=value$recipe$formula,request=a)

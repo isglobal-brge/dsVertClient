@@ -233,6 +233,24 @@
 
 .vert_gram_cache <- new.env(parent=emptyenv())
 
+# Released score moments may serve a later fit after fresh preparation and
+# admission. Keep a bounded, process-local cache; never cache native state,
+# shares, masks or session keys. Oversized entries simply run normally.
+.vert_score_cache <- new.env(parent=emptyenv())
+.vert_save_score_moments <- function(moments) {
+  key<-attr(moments,"score.signature")
+  if(is.null(key))return(invisible(NULL))
+  limit<-16*1024^2
+  if(as.numeric(object.size(moments))>limit)return(invisible(NULL))
+  .vert_score_cache[[key]]<-moments
+  keys<-setdiff(ls(.vert_score_cache,all.names=TRUE),key)
+  size<-function()sum(vapply(as.list(.vert_score_cache),function(x)as.numeric(object.size(x)),numeric(1)))
+  while(length(keys)&&size()>limit) {
+    rm(list=keys[1L],envir=.vert_score_cache);keys<-keys[-1L]
+  }
+  invisible(NULL)
+}
+
 .vert_protected_moments <- function(formula,data,datasources,subset=NULL,fraction=36L,weights=NULL,offset=NULL,
                                     mode="gram",family="gaussian",retain=FALSE,joint=TRUE,na.action="na.omit",
                                     auxiliary=NULL,ipw=NULL,precise=FALSE,survival=NULL,normalize=FALSE) {
@@ -410,6 +428,26 @@
   # Three or more owners: weighted, offset, interaction and total products run
   # on the keyed chain, one local factor per owner and row.
   chained<-length(conns)>2L&&any(vapply(planned,function(x)!is.null(x$chain),logical(1)))
+  score_signature<-NULL
+  if(chained&&mode=="score-gram") {
+    # This point is deliberately after all owners' current plan, disclosure
+    # checks and (for private cohorts) fresh joint admission. Bind the exact
+    # plan, coordinates, definitions and precision, not just column names.
+    stable_plan<-plan;stable_plan$session<-NULL
+    score_signature<-digest::digest(list(plan=stable_plan,coordinates=coordinates,
+      definitions=definitions,cohort=cohort,fraction=fraction),algo="sha256")
+    cached<-.vert_score_cache[[score_signature]]
+    if(!is.null(cached)) {
+      attr(cached,"traffic")<-if(joint)admission$traffic else list(keys=0,inputs=0,replies=0,relay_legs=0)
+      attr(cached,"profiles")<-admission$profiles
+      attr(cached,"cost.estimate")<-estimate
+      attr(cached,"cost.actual")<-list(scope="fresh preparation and admission; reused released moments",
+        traffic=attr(cached,"traffic"),complete_fit=FALSE)
+      retained<-isTRUE(retain)
+      return(list(moments=cached,recipe=recipe,columns=columns,prepared=prepared,
+        model=model,plan=plan,cost_estimate=estimate))
+    }
+  }
   if(mode=="gram")message("Computing model moments for ",plan$n," aligned people.")
   runs<-if(chained)list() else lapply(seq_along(.vert_pairs(plan$keys)),function(direction).vert_cross_run(conns,data,model,plan,direction,fraction))
   locals<-.vert_model_call(conns,data,model,"local")
@@ -519,6 +557,10 @@
   }
   if(!identical(normalize,FALSE))attr(moments,"coordinates")<-coordinates
   if(identical(normalize,"moments"))moments<-.vert_restore_moments(moments)
+  if(!is.null(score_signature)) {
+    attr(moments,"score.signature")<-score_signature
+    .vert_save_score_moments(moments)
+  }
   if(mode=="gram") {
     # Keep other column sets of these rows; drop the entries that this result
     # serves under the same conditions, at least as precisely.
