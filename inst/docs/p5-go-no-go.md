@@ -691,8 +691,8 @@ GLMM uses refined glmer deviance; PQL uses the independently refined glmmPQL/nlm
 
 | Family | State |
 | --- | --- |
-| GLMM | 4/8 small certified R comparisons complete; remaining combinations pending |
-| PQL | 3/8 small certified R comparisons complete; remaining combinations pending |
+| GLMM | 6/8 small certified R comparisons complete; remaining combinations pending |
+| PQL | 5/8 small certified R comparisons complete; remaining combinations pending |
 | Nonlinear GEE | 12/12 small certified R comparisons complete; both rosters complete in the recorded numerical scope |
 
 | Trial | Evidence | Status | Native MB | Rounds | Wall s | CPU s | Peak MB |
@@ -722,11 +722,14 @@ GLMM uses refined glmer deviance; PQL uses the independently refined glmmPQL/nlm
 | l-glmm-binomial-slope-2-v35 | native-numerical-fit | completed | 140.605 | 87797 | 747.26 | 721.42 | 920.7 |
 | l-glmm-binomial-slope-3-v39 | diagnostic-only | failed | — | — | 870.32 | 842.11 | 951.9 |
 | l-glmm-binomial-slope-3-v47 | native-numerical-fit | completed | 356.668 | 60372 | 725.72 | 701.19 | 986.5 |
+| l-glmm-poisson-crossed-2-v51 | native-numerical-fit | completed | 126.004 | 55933 | 439.51 | 422.95 | 741.9 |
+| l-glmm-poisson-slope-2-v50 | native-numerical-fit | completed | 110.566 | 48578 | 476.69 | 455.28 | 724.3 |
 | l-modes-binomial-slope-2-v11 | diagnostic-only | cancelled-superseded | — | — | 155.46 | 147.07 | 334.4 |
 | l-modes-binomial-slope-2-v12 | native-conditional-mode | completed | — | — | 217.04 | 203.13 | 333.7 |
 | l-modes-binomial-slope-2-v4 | diagnostic-only | failed | — | — | 12.59 | 12.25 | 179.2 |
 | l-modes-binomial-slope-2-v7 | diagnostic-only | cancelled-superseded | — | — | 271.77 | 77.24 | 277.0 |
 | l-modes-binomial-slope-2-v9 | diagnostic-only | failed | — | — | 18.59 | 18.00 | 211.2 |
+| l-pql-binomial-crossed-2-v50 | native-numerical-fit | completed | 51.132 | 24067 | 370.48 | 356.67 | 296.5 |
 | l-pql-binomial-slope-2-v22 | diagnostic-only | failed | — | — | 361.78 | 349.50 | 288.8 |
 | l-pql-binomial-slope-2-v25 | diagnostic-only | failed | — | — | 3.25 | 3.01 | 149.6 |
 | l-pql-binomial-slope-2-v27 | diagnostic-only | failed | — | — | 502.99 | 484.53 | 332.7 |
@@ -736,3 +739,4 @@ GLMM uses refined glmer deviance; PQL uses the independently refined glmmPQL/nlm
 | l-pql-binomial-slope-3-v48 | native-numerical-fit | completed | 203.697 | 22805 | 508.12 | 491.32 | 395.1 |
 | l-pql-poisson-slope-2-v44 | diagnostic-only | failed | — | — | 880.35 | 841.14 | 425.4 |
 | l-pql-poisson-slope-2-v50 | native-numerical-fit | completed | 106.036 | 31230 | 563.86 | 545.84 | 412.0 |
+| l-pql-poisson-slope-3-v50 | native-numerical-fit | completed | 323.361 | 31243 | 832.49 | 801.07 | 476.6 |
