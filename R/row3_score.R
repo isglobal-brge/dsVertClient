@@ -214,6 +214,15 @@
     at<-c(i,j);at<-at[real[at]]
     if(any(owner[at]==sites[3L])&&any(owner[at]==sites[2L]))at[owner[at]==sites[2L]][1L] else 0L
   },integer(1))),use.names=FALSE)
+  # With larger cohorts, combining middle-owner products adds padded node
+  # positions and enlarges the native buffers. Keep each product family in
+  # its own bounded requests; every information total still appears once.
+  n<-base$moments$n
+  if(length(n)==1L&&is.finite(n)&&n>=8192L) {
+    width<-min(width,24L)
+    return(unname(unlist(lapply(split(seq_along(family),family),function(ids)
+      unname(split(ids,(seq_along(ids)-1L)%/%width))),recursive=FALSE)))
+  }
   # Put equal middle-owner products together, then fill complete batches.
   # A separate partly empty batch per product repeats all input uploads and
   # probes. The server packs more nodes when a batch spans several products,
