@@ -59,7 +59,8 @@ for folder in sorted((root / "qualified").glob("*")):
             value = json.loads(state.read_text())
             record["partial"] = dict(passes=value["Pass"], refinement=value["Refinement"],
                 native_model_seconds=value["Seconds"], cost=value["Cost"],
-                final_stage=value["Final"] is not None, complete_fit_price=False)
+                final_stage=value["Final"] is not None, complete_fit_price=False,
+                payload_scope="completed checkpoints only; failed-attempt payload may be unavailable")
     if (folder / "superseded.json").exists():
         record["status"] = "superseded incomplete observation"
         record["superseded"] = json.loads((folder / "superseded.json").read_text())
