@@ -747,3 +747,28 @@ GLMM uses refined glmer deviance; PQL uses the independently refined glmmPQL/nlm
 | l-pql-poisson-slope-2-v44 | diagnostic-only | failed | — | — | 880.35 | 841.14 | 425.4 |
 | l-pql-poisson-slope-2-v50 | native-numerical-fit | completed | 106.036 | 31230 | 563.86 | 545.84 | 412.0 |
 | l-pql-poisson-slope-3-v50 | native-numerical-fit | completed | 323.361 | 31243 | 832.49 | 801.07 | 476.6 |
+
+## Step O protected influence guard
+
+Two-owner draft-3 H3-H6 runs in a tests-only native fixture. The three-owner
+truncation component is separate; three-owner layer two is refused, and folding
+into the two-party circuit is removed. No production endpoint or accepted case
+changes. Outside review is still required. The requested 12,600-design protected
+suite is incomplete (21/12,600 designs, 42 decisions, no disagreements in that
+sample); the server's `p5-o-results.json` records completed coverage
+and never substitutes Step N's numerical study for encrypted execution.
+
+| Shape (two owners, ten whitened columns each) | Native payload GB | Both relay legs GB | Scheduled rounds | Component seconds | Peak RSS GB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| n=10,000, p=20 | 1.4881 | 2.9762 | 173 | 79.59 | 1.579 |
+| n=11,361, p=20 | 1.4993 | 2.9986 | 173 | 82.11 | 1.723 |
+
+These include keys, actual ciphertext serialization, 40 shared Newton steps,
+reused uploads, masks, flooding, the entrywise certificate and half-gates/checked
+OT. They exclude transport envelopes and platform calls; local preparation is
+separately measured. The maximum is this materialized circuit's allocation
+preflight, not a physical or protocol maximum. The n=100,000 count model is
+5.968 GB native / 11.936 GB relayed, not an executed price. It does not confirm
+Fable's 2-3 GB estimate. G8's uncondensed masked row-product returns remain a cost
+limitation. Current implementation details and conservative readings are in
+server `p5-o.md`; complete workload decisions remain pending.
