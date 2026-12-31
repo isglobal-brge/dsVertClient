@@ -131,7 +131,9 @@ certification limitation stated above remains.
 
 For eligible three-owner binomial IPW score moments, the admitted raw-moment
 layout now uses the existing protected row graph. The graph shares repeated
-weight factors and design columns across outputs, in batches of 48.
+weight factors and design columns across outputs, in batches of 24.
+Larger moment batches exceeded the benchmark scratch allowance; information
+retains its separate 48-output schedule.
 Already released local totals are added once. Every owner's private cohort
 mask remains a factor. External weights, cross-owner components and columns
 with multiple factors retain the original product-chain implementation.
