@@ -454,3 +454,41 @@ The installed cost helper is silent by default and retains the estimate attribut
 including cached fits. options(dsvert.cost.show=TRUE) displays a short summary;
 options(dsvert.cost.only=TRUE) displays it and stops before model uploads. Full cold/reused estimates,
 owner memory preflight and full-fit actual-versus-estimated accounting remain unknown.
+
+## Step G scale calibration and family kernels
+
+All n=100,000 gate decisions remain undecided. These observations cannot be extrapolated to that gate.
+Conditional likelihood kernels are separate from fitted models. Incomplete runs have no price.
+Native bytes exclude production admission/entry and DSI encoding. Dealer rows also exclude real engine preprocessing.
+Only the GEE scale fit includes the protected influence guard. No new production family is admitted.
+
+| Trial | Status | Scope / preprocessing | CPUs | Native GB | Wall s | CPU s | Peak MB |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| native-g-compare-three-onecore | censored-time | native-only / unpriced | 1 | unknown | 870.23 | 447.37 | 230.7 |
+| native-g-cox-E100-2 | cancelled-superseded | native-only / unpriced | 1 | unknown | 293.19 | 131.00 | 308.9 |
+| native-g-cox-E100-2-v2 | censored-time | native-only / unpriced | 1 | unknown | 877.14 | 461.62 | 1164.1 |
+| native-g-edabit-profile | censored-time | native-only / unpriced | 1 | unknown | 871.14 | 274.46 | 172.9 |
+| native-g-gee-binomial-200-2 | failed | native-only / unpriced | 1 | unknown | 24.07 | 3.43 | 183.5 |
+| native-g-gee-binomial-200-2-v2 | failed | native-only / unpriced | 1 | unknown | 11.07 | 3.43 | 188.6 |
+| native-g-gee-binomial-200-2-v3 | failed | native-only / unpriced | 1 | unknown | 11.64 | 3.24 | 189.2 |
+| native-g-gee-binomial-200-2-v4 | cancelled-superseded | native-only / unpriced | 1 | unknown | 515.66 | 259.78 | 283.1 |
+| native-g-gee-binomial-200-2-v5 | completed | native-numerical-fit / MASCOT | 1 | 8.479 | 650.69 | 506.46 | 488.0 |
+| native-g-glmm-binomial-2 | cancelled-superseded | native-only / unpriced | 1 | unknown | 217.68 | 69.29 | 310.4 |
+| native-g-glmm-binomial-2-final | completed | conditional-laplace-kernel / dealer | 1 | 0.014 | 37.37 | 34.72 | 408.8 |
+| native-g-glmm-binomial-2-v2 | completed | conditional-laplace-kernel / dealer | 1 | 0.014 | 84.01 | 38.09 | 412.8 |
+| native-g-glmm-binomial-3 | completed | conditional-laplace-kernel / dealer | 1 | 0.070 | 112.60 | 54.92 | 528.0 |
+| native-g-glmm-binomial-3-final | completed | conditional-laplace-kernel / dealer | 1 | 0.070 | 52.93 | 49.44 | 535.4 |
+| native-g-glmm-poisson-2 | completed | conditional-laplace-kernel / dealer | 1 | 0.013 | 62.70 | 29.85 | 383.8 |
+| native-g-glmm-poisson-2-final | completed | conditional-laplace-kernel / dealer | 1 | 0.013 | 31.78 | 29.39 | 390.2 |
+| native-g-glmm-poisson-3 | completed | conditional-laplace-kernel / dealer | 1 | 0.067 | 62.40 | 43.37 | 506.5 |
+| native-g-glmm-poisson-3-final | completed | conditional-laplace-kernel / dealer | 1 | 0.067 | 45.92 | 42.72 | 512.6 |
+| native-g-multinom3-2 | cancelled-superseded | native-only / unpriced | 1 | unknown | 419.72 | 112.03 | 806.0 |
+| native-g-multinom3-2-direct | completed | native-numerical-fit / chain-only | 1 | 0.455 | 65.03 | 45.49 | 186.2 |
+| native-g-multinom3-2-score | completed | native-numerical-fit / chain-only | 1 | 2.861 | 421.81 | 267.25 | 688.9 |
+| native-g-multinom3-2-v2 | failed | native-only / unpriced | 1 | unknown | 651.09 | 331.99 | 687.9 |
+| native-g-multinom3-3-direct | completed | native-numerical-fit / chain-only | 1 | 2.286 | 135.16 | 107.90 | 376.2 |
+| native-g-multinom3-3-score | cancelled-superseded | native-only / unpriced | 1 | unknown | 326.90 | 254.87 | 902.8 |
+| native-g-multinom4-2 | failed | native-only / unpriced | 1 | unknown | 38.54 | 31.01 | 165.4 |
+| native-g-multinom4-2-tight | completed | native-numerical-fit / dealer | 1 | 0.120 | 61.40 | 32.52 | 168.2 |
+| native-g-multinom4-3 | failed | native-only / unpriced | 1 | unknown | 114.82 | 70.74 | 365.4 |
+| native-g-multinom4-3-tight | completed | native-numerical-fit / dealer | 1 | 1.106 | 77.23 | 64.21 | 364.0 |
