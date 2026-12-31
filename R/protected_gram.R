@@ -240,8 +240,8 @@
   # producers apply every owner's eligibility.
   multi<-length(conns)>2L
   if(multi) {
-    chainable<-mode=="gram"||(mode%in%c("score-base","score-gram")&&family=="poisson")||(mode%in%c("totals","score-base")&&family=="gaussian")||
-      (length(conns)==3L&&mode=="score-gram"&&family%in%c("binomial","survival"))
+    chainable<-mode=="gram"||(mode%in%c("score-base","score-gram")&&family=="poisson")||(mode%in%c("totals","score-base","score-gram")&&family=="gaussian")||
+      (length(conns)==3L&&mode=="score-gram"&&family%in%c("binomial","survival","negative.binomial","ordinal"))
     if(!chainable)stop("This iterative model needs the multi-owner separable-link producer",call.=FALSE)
     # Survival always admits its period counts jointly, whatever the cohort.
     joint<-if(identical(family,"survival"))TRUE else
@@ -423,7 +423,8 @@
       add<-function(full,value,error) {
         name<-strsplit(full,"#",fixed=TRUE)[[1]][1]
         if(!name%in%names(values)){values[name]<<-0;errors[name]<<-0}
-        values[name]<<-values[name]+value;errors[name]<<-errors[name]+error
+        errors[name]<<-errors[name]+error+2*.Machine$double.eps*(abs(values[name])+abs(value))
+        values[name]<<-values[name]+value
       }
       for(group in groups)for(k in seq_along(group$outputs)) {
         id<-as.character(group$outputs[[k]]);add(group$names[[k]],chain$values[[id]],chain$errors[[id]])
@@ -456,13 +457,19 @@
     for(i in seq_along(columns))for(j in seq_len(i)) {
       if(mode=="score-base"&&i!=j&&j!=1L)next
       name<-paste(i,j,sep=":");g[i,j]<-g[j,i]<-values[[name]]-mass*center[i]*center[j]
-      bound<-errors[[name]]+abs(center[i])*errors[[paste0("mean:",j)]]+
-        abs(center[j])*errors[[paste0("mean:",i)]]+abs(center[i]*center[j])*errors[["mass"]]
+      fi<-values[[paste0("mean:",i)]];fj<-values[[paste0("mean:",j)]]
+      ei<-errors[[paste0("mean:",i)]];ej<-errors[[paste0("mean:",j)]];em<-errors[["mass"]]
+      if(mass<=em)stop("The cohort mass cannot be resolved; check the weights and refit",call.=FALSE)
+      bound<-errors[[name]]+(abs(fi)*ej+abs(fj)*ei+ei*ej)/(mass-em)+abs(fi*fj)*em/(mass*(mass-em))+
+        8*.Machine$double.eps*(abs(values[[name]])+abs(mass*center[i]*center[j]))
       err[i,j]<-err[j,i]<-bound
     }
     moments<-if(mode=="score-base")structure(list(n=n,mass=mass,center=center,scatter=g),class="vert_score_moments") else
       .vert_moments(n,mass,center,g)
     attr(moments,"scatter.error")<-err
+    attr(moments,"center.error")<-(errors[paste0("mean:",seq_along(columns))]+abs(center)*errors[["mass"]])/(mass-errors[["mass"]])+
+      2*.Machine$double.eps*abs(center)
+    names(attr(moments,"center.error"))<-requested
     raw_error<-g
     for(i in seq_along(columns))for(j in seq_len(i)) {
       name<-paste(i,j,sep=":")
@@ -513,6 +520,12 @@
   row_information<-base$plan$family%in%c("binomial","negative.binomial","ordinal","survival")&&is.null(base$plan$ipw)&&length(conns)==2L&&isTRUE(kind%in%c("information","observed"))&&base$plan$n>=8192L&&
     length(coefficients)*(length(coefficients)+1)/2>=128L
   if(row_information&&!is.null(approximation))return(.vert_row_score_pass(base,coefficients,kind,data,conns,fraction,approximation))
+  if(length(conns)==3L&&identical(kind,"ipw-log"))
+    return(.vert_ipw_three_log_pass(base,coefficients,kind,data,conns,fraction,approximation))
+  if(length(conns)==3L&&identical(base$plan$family,"survival")&&identical(base$plan$link,"cloglog")&&kind!="constants")
+    return(.vert_cloglog_three_pass(base,coefficients,kind,data,conns,fraction,approximation))
+  if(length(conns)==3L&&identical(base$plan$family,"negative.binomial"))
+    return(.vert_nb_three_pass(base,coefficients,kind,data,conns,fraction,approximation))
   if(length(conns)==3L&&!identical(base$plan$family,"poisson")&&!identical(kind,"constants"))
     return(.vert_row3_score_pass(base,coefficients,kind,data,conns,fraction,approximation))
   if(length(conns)>2L)return(.vert_chain_score_pass(base,coefficients,kind,data,conns,fraction))

@@ -23,10 +23,10 @@
   .vert_open_cross(profile,left,right,alpha,masked=masked)
 }
 
-.vert_chain_score_pass <- function(base,coefficients,kind,data,conns,fraction) {
+.vert_chain_score_pass <- function(base,coefficients,kind,data,conns,fraction,extra=list()) {
   model<-paste0("pass-",paste(format(openssl::rand_bytes(16)),collapse=""))
   on.exit(try(.vert_model_call(conns,data,model,"close"),silent=TRUE),add=TRUE)
-  prepared<-.vert_model_call(conns,data,base$model,"pass",list(model=model,kind=kind,coefficients=as.list(coefficients)))
+  prepared<-.vert_model_call(conns,data,base$model,"pass",c(list(model=model,kind=kind,coefficients=as.list(coefficients)),extra))
   if(kind=="constants"&&all(vapply(prepared,function(x)length(x$local_constants)==2L&&!isTRUE(x$has_offsets),logical(1)))) {
     values<-Reduce(`+`,lapply(prepared,function(x)unlist(x$local_constants)))
     return(list(value=c(values,rep(0,length(conns)),base$plan$n),error=c(8*.Machine$double.eps*base$plan$n*abs(values),rep(0,length(conns)+1L)),
