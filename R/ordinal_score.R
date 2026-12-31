@@ -141,7 +141,7 @@
     gap_min<-min(diff(cuts));L<-max(sqrt(row_bound^2+1),sqrt(2)*(1+exp(-gap_min/2))/(-expm1(-gap_min/2)))
     certificate<-.vert_ordinal_certificate(h,covariance,opt$evaluation$gradient,opt$evaluation$error[-1],e,L,gap_min)
     reported<-.vert_coordinate_report(.vert_coordinate_matrix(m,labels,ordinal=TRUE),b,covariance,
-      certificate$coef,certificate$covariance)
+      certificate$coef,certificate$covariance,same=certificate$same,exponent=L*certificate$coef)
     certificate$valid<-certificate$valid&&reported$coef<=1e-8&&reported$se<=1e-8
     if(certificate$valid) {
       z<-run(b,"objective")
@@ -188,7 +188,7 @@
   same<-if(norm*error<1)norm^2*error/(1-norm*error)+norm*residual else Inf
   se<-min(se,.vert_se_ball(diag(inverse),same,L*radius))
   if(is.finite(same)&&is.finite(radius))ce<-min(ce,expm1(L*radius)*norm+exp(L*radius)*same)
-  list(valid=isTRUE(radius<=1e-8&&radius*L<=log(2)&&radius<=gap/(2*sqrt(2))&&se<=1e-8),coef=radius,se=se,score=score,covariance=ce)
+  list(valid=isTRUE(radius<=1e-8&&radius*L<=log(2)&&radius<=gap/(2*sqrt(2))&&se<=1e-8),coef=radius,se=se,score=score,covariance=ce,same=same)
 }
 
 vcov.dsvert_polr <- function(object,...)object$covariance

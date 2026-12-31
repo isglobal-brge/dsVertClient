@@ -14,15 +14,7 @@
     stop("Invalid information error bound",call.=FALSE)
   information_error<-information_norm
   lower<-1/norm_inverse-information_error
-  raw_error<-attr(m,"raw.error")
-  if(!is.null(raw_error)) {
-    xyerror<-raw_error$second[predictors,response]
-    if(intercept)xyerror<-c(raw_error$first[response],xyerror)
-  } else {
-    xyerror<-attr(m,"quantization")*sqrt(m$scatter[response,response]/m$n)*
-      sqrt(diag(m$scatter[predictors,predictors,drop=FALSE])/m$n)
-    if(intercept)xyerror<-c(0,xyerror)
-  }
+  xyerror<-.vert_xy_error(m,response,predictors,intercept)
   g<-sqrt(sum((abs(gradient)+score_error+xyerror)^2))
   if(length(weight_error)!=1L||!is.finite(weight_error)||weight_error<0||weight_error>=1||
      length(residual_mass)!=1L||!is.finite(residual_mass)||residual_mass<0)stop("Invalid weight error bound",call.=FALSE)
@@ -109,10 +101,6 @@
   error
 }
 
-# Invert the same-point covariance/SE budget before buying information. The
-# BFGS metric is a proposal, never a certificate: reserve most of the budget
-# for its uncertainty, the coefficient ball, and local arithmetic. The actual
-# information and unchanged 1e-8 acceptance tests still authorize the fit.
 # Invert the same-point covariance/SE budget before buying information. The
 # BFGS metric is a proposal, never a certificate: reserve most of the budget
 # for its uncertainty, the coefficient ball, and local arithmetic. The actual
