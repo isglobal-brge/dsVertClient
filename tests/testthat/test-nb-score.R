@@ -130,6 +130,19 @@ test_that('constant NB link totals reuse only the admitted moments', {
   expected<-c(sum(y+theta)*sp,drop(crossprod(X,(y+theta)*q)),n*sp,sum(y+theta)*q,unlist(local))
   expect_equal(z$value,unname(expected),tolerance=1e-12)
   expect_true(all(z$error>=0))
+  # Released affine moments can be rounded independently. Their complete
+  # component enclosures must survive the constant-link shortcut.
+  first<-colSums(d);second<-crossprod(d)
+  for(j in seq_len(30L)) {
+    mass<-n+runif(1,-1e-5,1e-5);sf<-first+runif(3,-1e-5,1e-5)
+    sg<-second+matrix(runif(9,-1e-4,1e-4),3)
+    perturbed<-list(n=n,mass=mass,center=sf/mass,scatter=sg-tcrossprod(sf)/mass)
+    attr(perturbed,'raw.error')<-list(mass=1e-5,first=setNames(rep(1e-5,3),names(first)),
+      second=matrix(1e-4,3,3,dimnames=dimnames(second)))
+    base$moments<-perturbed
+    bounded<-.vert_row3_nb_constant(base,b,list(theta=theta),prepared)
+    expect_true(all(abs(bounded$value-expected)<=bounded$error))
+  }
   expect_null(.vert_row3_nb_constant(base,c(.3,.1,0),list(theta=theta),prepared))
   base$plan$offsets<-list(list(id='offset',site='A'))
   expect_null(.vert_row3_nb_constant(base,b,list(theta=theta),prepared))

@@ -271,7 +271,6 @@
 .vert_row3_nb_constant <- function(base,coefficients,approximation,prepared) {
   if(!identical(base$plan$family,"negative.binomial")||is.null(base$plan$offsets)||
      length(base$plan$offsets)||!is.null(base$plan$weight)||any(coefficients[-1L]!=0)||
-     !is.null(attr(base$moments,"raw.error"))||
      any(vapply(prepared,function(z)is.null(z$constant_factors),logical(1))))return(NULL)
   p<-length(coefficients);values<-errors<-numeric()
   for(z in prepared)for(k in names(z$local_values)) {
@@ -289,12 +288,22 @@
   theta<-approximation$theta;ysum<-m$mass*m$center[y]
   first<-c(m$mass,m$mass*m$center[x]);xy<-c(ysum,m$scatter[x,y]+m$mass*m$center[x]*m$center[y])
   mean<-scalar("mean");softplus<-scalar("softplus");q<-mean$value;sp<-softplus$value;mass<-ysum+theta*m$mass
+  raw<-attr(m,"raw.error");mass_error<-if(is.null(raw))0 else raw$mass
+  first_error<-if(is.null(raw))rep(0,p) else c(mass_error,raw$first[x])
+  y_error<-if(is.null(raw))0 else raw$first[y]
+  # Affine admission releases these raw moments with component enclosures.
+  # Reconstructing their first/cross totals and multiplying constant links
+  # must charge those enclosures, including the mass in theta*mass.
+  eps<-16*.Machine$double.eps
+  first_error<-first_error+eps*abs(first)
+  xy_error<-.vert_xy_error(m,y,x,TRUE)+eps*c(abs(ysum),abs(m$scatter[x,y])+abs(m$mass*m$center[x]*m$center[y]))
+  total_error<-y_error+abs(theta)*mass_error+eps*(abs(ysum)+abs(theta*m$mass))
   values['1']<-mass*sp;values[as.character(1L+seq_len(p))]<-q*(xy+theta*first)
   values[as.character(p+2L)]<-m$mass*sp;values[as.character(p+3L)]<-mass*q
-  eps<-16*.Machine$double.eps
-  errors['1']<-eps*abs(mass*sp);errors[as.character(1L+seq_len(p))]<-eps*abs(q)*(abs(xy)+theta*abs(first))
-  errors[as.character(1L+seq_len(p))]<-errors[as.character(1L+seq_len(p))]+abs(q)*.vert_xy_error(m,y,x,TRUE)
-  errors[as.character(p+2L)]<-eps*abs(m$mass*sp);errors[as.character(p+3L)]<-eps*abs(mass*q)
+  errors['1']<-abs(sp)*total_error+eps*abs(mass*sp)
+  errors[as.character(1L+seq_len(p))]<-abs(q)*(xy_error+abs(theta)*first_error)+eps*abs(q)*(abs(xy)+abs(theta*first))
+  errors[as.character(p+2L)]<-abs(sp)*mass_error+eps*abs(m$mass*sp)
+  errors[as.character(p+3L)]<-abs(q)*total_error+eps*abs(mass*q)
   order<-as.character(seq_len(p+8L));list(value=unname(values[order]),error=unname(errors[order]),
     constant_error=c(mean=mean$error,softplus=softplus$error))
 }
