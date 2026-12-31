@@ -67,6 +67,9 @@ if(family%in%c('gaussian','poisson','binomial')) {
     stopifnot(errors['binomial_coef']<=fit$score.error,errors['binomial_se']<=fit$se.error,
       abs(fit$deviance-deviance(ref))<=fit$deviance.error)
     if(!is.null(fit$covariance.error))stopifnot(errors['binomial_covariance']<=fit$covariance.error)
+    bounds[c('binomial_bound_coef','binomial_bound_se','binomial_bound_deviance')]<-
+      c(fit$score.error,fit$se.error,fit$deviance.error/max(1,deviance(ref)))
+    if(!is.null(fit$covariance.error))bounds['binomial_bound_covariance']<-fit$covariance.error
     if(n==200L&&P==5L&&!nzchar(Sys.getenv('DSVERT_START_NEAR')))stopifnot(fit$information.passes==1L)
     saveRDS(fit,file.path(root,'fit.rds'))
     saveRDS(ref,file.path(root,'reference.rds'))
@@ -133,5 +136,9 @@ if(family=='lmer') {
 elapsed<-proc.time()[3]-start
 result<-data.frame(family=paste('three',family),n=n,p=p,seconds=elapsed,bytes=f$metrics$bytes,calls=f$metrics$calls,t(errors))
 if(length(bounds))result<-cbind(result,as.data.frame(t(bounds)))
+if(family=='binomial') {
+  result$owners<-3L;result$variant<-'centred'
+  result$score_evaluations<-fit$score.evaluations;result$information_passes<-fit$information.passes
+}
 write.csv(result,file.path(root,'result.csv'),row.names=FALSE);print(result)
 stopifnot(length(errors)>0,all(errors<=1e-8));f$cleanup();cat('PASS: three-owner',family,'against R\n')
