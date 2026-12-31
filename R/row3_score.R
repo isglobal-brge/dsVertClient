@@ -180,25 +180,42 @@
     at<-c(i,j);at<-at[real[at]]
     if(any(owner[at]==sites[3L])&&any(owner[at]==sites[2L]))at[owner[at]==sites[2L]][1L] else 0L
   },integer(1))),use.names=FALSE)
-  unlist(lapply(split(seq_along(family),family),function(ids)
-    split(ids,(seq_along(ids)-1L)%/%width)),recursive=FALSE,use.names=FALSE)
+  # Put equal middle-owner products together, then fill complete batches.
+  # A separate partly empty batch per product repeats all input uploads and
+  # probes. The server packs more nodes when a batch spans several products,
+  # keeping its live forwarded-row budget unchanged.
+  ids<-unlist(split(seq_along(family),family),use.names=FALSE)
+  unname(split(ids,(seq_along(ids)-1L)%/%width))
 }
 
-.vert_row3_information_piece <- function(base,coefficients,data,conns,fraction,approximation,outputs) {
+.vert_row3_information_piece <- function(base,coefficients,data,conns,fraction,approximation,outputs,kind="information") {
   approximation$outputs<-as.list(outputs)
-  .vert_row3_score_pass(base,coefficients,"information",data,conns,fraction,approximation)
+  .vert_row3_score_pass(base,coefficients,kind,data,conns,fraction,approximation)
 }
 
-.vert_row3_information <- function(base,coefficients,data,conns,fraction,approximation) {
+.vert_row3_information <- function(base,coefficients,data,conns,fraction,approximation,kind="information") {
   sites<-if(is.null(approximation$site_order))names(conns) else as.character(unlist(approximation$site_order))
-  groups<-.vert_row3_information_groups(base,sites);count<-length(coefficients)*(length(coefficients)+1L)/2L
+  q<-length(coefficients);triangle<-q*(q+1L)/2L
+  family<-base$plan$family
+  if(is.null(family)||identical(family,"binomial")) {
+    groups<-.vert_row3_information_groups(base,sites);count<-triangle
+  } else {
+    count<-switch(family,negative.binomial=2L*triangle+2L*q+3L,
+      ordinal=(q-1L)*q/2L+q*length(approximation$cutpoints),
+      survival=((q-1L)*q/2L+q*length(approximation$periods))*if(kind=="observed")2L else 1L)
+    # Encrypted output accumulators dominate scratch for multi-function
+    # information. Bound their number independently of periods or columns.
+    ids<-seq_len(count);groups<-unname(split(ids,(ids-1L)%/%16L))
+  }
   if(!identical(sort(unlist(groups,use.names=FALSE)),seq_len(count)))stop("Incomplete information plan",call.=FALSE)
   values<-errors<-rep(NA_real_,count);profiles<-list();metrics<-list(keys=0,inputs=0,replies=0,relay_legs=0)
   preparation<-0;fe<-fr<-NULL
   for(k in seq_along(groups)) {
     message("Information batch ",k," of ",length(groups),".")
     ids<-groups[[k]]
-    z<-.vert_row3_information_piece(base,coefficients,data,conns,fraction,approximation,ids)
+    z<-if(identical(kind,"information"))
+      .vert_row3_information_piece(base,coefficients,data,conns,fraction,approximation,ids) else
+      .vert_row3_information_piece(base,coefficients,data,conns,fraction,approximation,ids,kind)
     if(length(z$value)!=length(ids)||length(z$error)!=length(ids))stop("Incomplete information batch",call.=FALSE)
     values[ids]<-z$value;errors[ids]<-z$error;profiles<-c(profiles,z$profiles)
     metrics<-Map(`+`,metrics,z$traffic);preparation<-preparation+z$preparation_seconds

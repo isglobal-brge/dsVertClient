@@ -26,7 +26,7 @@ test_that('information batches reassemble values and their component bounds', {
   base<-list(columns=cols,recipe=list(terms=terms(reformulate(paste0('x',seq_len(p)),'y'))))
   groups<-.vert_row3_information_groups(base,sites)
   expect_identical(sort(unlist(groups,use.names=FALSE)),1:231)
-  expect_lte(max(lengths(groups)),32L)
+  expect_lte(max(lengths(groups)),32L);expect_length(groups,8L)
   seen<-list()
   testthat::local_mocked_bindings(.vert_row3_information_piece=function(base,coefficients,data,conns,fraction,approximation,outputs) {
     seen[[length(seen)+1L]]<<-outputs
@@ -38,4 +38,22 @@ test_that('information batches reassemble values and their component bounds', {
   expect_identical(seen,groups);expect_equal(z$function_error,c(information=1e-10))
   expect_equal(z$traffic$inputs,2*length(groups));expect_equal(z$preparation_seconds,.5*length(groups))
   expect_equal(length(z$profiles),length(groups))
+})
+
+test_that('multi-function information batches retain every total and bound', {
+  conns<-setNames(as.list(LETTERS[1:3]),LETTERS[1:3]);seen<-list()
+  testthat::local_mocked_bindings(.vert_row3_information_piece=function(base,coefficients,data,conns,fraction,approximation,outputs,kind='information') {
+    seen[[length(seen)+1L]]<<-list(ids=outputs,kind=kind)
+    list(value=outputs,error=outputs*1e-12,function_error=c(a=1e-11,b=2e-11),function_rounding=c(a=1e-13,b=2e-13),
+      profiles=list(),traffic=list(keys=1,inputs=2,replies=3,relay_legs=4),preparation_seconds=.5)
+  },.package='dsVertClient')
+  for(family in c('negative.binomial','ordinal','survival'))for(kind in if(family=='survival')c('information','observed') else 'information') {
+    count<-switch(family,negative.binomial=57L,ordinal=27L,survival=27L*if(kind=='observed')2L else 1L)
+    seen<-list();base<-list(plan=list(family=family))
+    z<-suppressMessages(.vert_row3_information(base,rep(0,6),'D',conns,48L,list(cutpoints=c(-1,1),periods=c(-1,1)),kind))
+    expect_equal(z$value,seq_len(count));expect_equal(z$error,seq_len(count)*1e-12)
+    expect_lte(max(vapply(seen,function(x)length(x$ids),integer(1))),16L)
+    expect_true(all(vapply(seen,function(x)identical(x$kind,kind),logical(1))))
+    expect_equal(z$function_error,c(a=1e-11,b=2e-11));expect_equal(z$traffic$inputs,2*length(seen))
+  }
 })
