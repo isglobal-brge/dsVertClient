@@ -39,7 +39,8 @@ for folder in sorted((root / "qualified").glob("*")):
         guard = value["gates"]["initial"]["measurement"]
         record.update(status="completed", input_sha256=data["input_sha256"], comparison_errors=errors,
                       certificate=value["certificate"], share_layer=value["share_layer"], gates=value["gates"],
-                      score_evaluations=len(value["iterations"]), information_evaluations=value["information_evaluations"],
+                      optimization_score_passes=len(value["iterations"]), certificate_score_probes=value.get("certificate_score_probes",0),
+                      information_evaluations=value["information_evaluations"],
                       information_chunks=value.get("information_chunks", 1), fraction_refinements=value["fraction_refinements"],
                       native_model_seconds=value["seconds"], model_native_payload_bytes=model)
         admission_bytes = admission["share_layer"]["cost"]["native_payload_bytes"] + admission["circuit"]["native_payload_bytes"]
