@@ -90,7 +90,7 @@
     budget<-if(kind=="information")information_tolerance else
       if(kind=="objective"&&coarse_objective)1e-9 else max(tolerance,score_budget)
     site_order<-NULL
-    if(length(conns)==3L&&is.null(ipw)) {
+    if(length(conns)==3L) {
       # Keep the input owner fixed: moving it can enlarge the inner rank.
       # Swapping the first two owners leaves the inner rectangle unchanged.
       site_order<-names(radius)[if(radius[2L]<radius[1L])c(2L,1L,3L) else seq_len(3L)]
@@ -153,7 +153,7 @@
       # Never terminate on a coarse-gradient root. Tighten this same point
       # before BFGS can declare convergence; final certificates remain intact.
       resolved<-sqrt(sum(gradient^2))>2*sqrt(sum(error[-1]^2))
-      if((max(abs(gradient)/sqrt(pmax(scale,1)))>1e-6&&resolved)||used<=tolerance)break
+      if((resolved&&(length(conns)==3L||max(abs(gradient)/sqrt(pmax(scale,1)))>1e-6))||used<=tolerance)break
       score_budget<<-tolerance
     }
     list(value=z$value[1]-sum(beta*xy),gradient=gradient,error=unname(error),radius=z$radius,accurate=used<=tolerance,

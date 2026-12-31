@@ -128,3 +128,29 @@ native protocol state. Each reused retained model still starts fresh sessions.
 Information requests group at most 48 outputs; existing native tile, branch
 and memory checks remain unchanged. The end-to-end local-arithmetic
 certification limitation stated above remains.
+
+For eligible three-owner binomial score moments, the admitted raw-moment
+layout now uses the existing protected row graph. The graph shares repeated
+weight factors and design columns across outputs, in batches of eight.
+Already released local totals are added once. Every owner's private cohort
+mask remains a factor. External weights, cross-owner components and columns
+with multiple factors retain the original product-chain implementation.
+The output is exactly the same requested aggregate, with no component totals
+added to the release. The usual product quantization telescope is augmented
+by `gamma_16 = 16*eps/(1-16*eps)` times the absolute factor bands for local
+products, so cancellation does not erase their rounding allowance.
+
+The IPW propensity pass starts at 52 fractional bits and a `1e-13` series
+tolerance; its `3e-12` coefficient goal is unchanged and failed certificates
+still refine automatically. Three-owner intermediate scores may keep their
+current precision while the gradient exceeds twice its error norm. An
+unresolved gradient must refine at the same coefficients before convergence.
+The existing first-two-owner ordering heuristic also applies to IPW; the
+input owner stays fixed.
+
+The synthetic continuation runners substitute an exact data-and-installed-
+build digest for random per-login revision labels in their test-only cache
+signature. Production retains all revision labels. Both runners still repeat
+fresh preparation and admission, and retain only completed public results.
+This substitution is valid only for their fully specified synthetic data;
+it is not a production resume mechanism.

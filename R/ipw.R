@@ -223,6 +223,7 @@ ds.vert.ipw <- function(outcome,treatment,data=NULL,family=stats::gaussian(),est
   # a single precise round usually reaches; a refit tightens it when needed.
   goal<-if(!is.null(control$propensity_goal))control$propensity_goal else if(kind=="gaussian identity")1e-11 else 3e-12
   options<-list(precise=TRUE,auxiliary=outcome)
+  if(length(conns)==3L){options$fraction<-52L;options$tolerance<-1e-13}
   for(attempt in 1:3) {
     message("Fitting the propensity model.")
     ps<-.vert_binomial(treatment,data,weights,subset,NULL,list(certificate_goal=goal),conns,na.action,model_options=options)
