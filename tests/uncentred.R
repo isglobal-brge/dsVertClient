@@ -32,14 +32,14 @@ cached<-function(expression) {
 for(name in c('bytes','calls','request_bytes','reply_bytes'))f$metrics[[name]]<-0
 start<-proc.time()[3];tight<-glm.control(epsilon=1e-14,maxit=200)
 formula<-switch(kind,gaussian=y~age+chol+crp,'gaussian-missing'=y~age+chol+crp,
- binomial=event~age+chol,'binomial-bmi'=event~bmi+glucose,poisson=count~age+chol+crp,
+ binomial=event~age+chol,'binomial-full'=event~age+chol+crp,'binomial-bmi'=event~bmi+glucose,poisson=count~age+chol+crp,
  nb=nb~age+chol+crp,ordinal=ord~age+chol+crp,
  'gaussian-lasso'=y~age+chol+crp,'binomial-lasso'=event~age+chol,'poisson-lasso'=count~age+chol+crp,
  ipw=y~event+age+chol,gee=y~age+chol+crp,lmer=y~age+chol+crp+(1|g),
  'survival-logit'=survival::Surv(time,event)~age+chol,
  'survival-cloglog'=survival::Surv(time,event)~age+chol)
 errors<-numeric();fit<-ref<-NULL
-if(kind%in%c('gaussian','gaussian-missing','binomial','binomial-bmi','poisson')) {
+if(kind%in%c('gaussian','gaussian-missing','binomial','binomial-full','binomial-bmi','poisson')) {
  family<-sub('-.*','',kind)
  fit<-cached(ds.vert.glm(formula,'D',family=family,datasources=f$conns))
  ref<-glm(formula,family,d,control=tight)
