@@ -54,11 +54,20 @@ test_that("coarse score uncertainty is refined before buying information", {
   }
 })
 
-test_that("precise logistic information and deviance proposals still refine against their certificates", {
+test_that("logistic proposals preserve precise, affine and weighted certificates", {
+  for(scenario in c("precise","affine","weighted")) {
+  precise<-scenario=="precise";weighted<-scenario=="weighted"
   set.seed(9271);n<-300L;X<-cbind(1,x=rnorm(n),z=rnorm(n))
   y<-rbinom(n,1,plogis(drop(X%*%c(.1,.3,-.2))))
-  all<-cbind(y=y,X[,-1]);center<-colMeans(all)
-  m<-.vert_moments(n,n,center,crossprod(sweep(all,2,center)))
+  w<-if(weighted)runif(n,1,2) else rep(1,n);mass<-sum(w)
+  all<-cbind(y=y,X[,-1]);center<-colSums(all*w)/mass
+  m<-.vert_moments(n,mass,center,crossprod(sweep(all,2,center)*sqrt(w)))
+  if(!precise)attr(m,"raw.error")<-list(mass=1e-15,first=setNames(rep(1e-14,3),colnames(all)),
+    second=matrix(1e-14,3,3,dimnames=list(colnames(all),colnames(all))))
+  if(weighted) {
+    attr(m,"ipw.design.radius")<-4;attr(m,"ipw.error")<-1e-15
+    attr(m,"ipw.square")<-c(value=mass*3,error=1e-12)
+  }
   traffic<-list(keys=0,inputs=0,replies=0,relay_legs=0)
   attr(m,'traffic')<-traffic;attr(m,'profiles')<-list();attr(m,'quantization')<-1e-16
   attr(m,'weight_min')<-1
@@ -76,8 +85,8 @@ test_that("precise logistic information and deviance proposals still refine agai
     },
     .vert_score_pass=function(base,coefficients,kind,data,conns,fraction,approximation=NULL) {
       eta<-drop(X%*%coefficients);mu<-plogis(eta)
-      value<-switch(kind,gradient=drop(crossprod(X,mu)),objective=sum(pmax(eta,0)+log1p(exp(-abs(eta)))),
-        information={h<-crossprod(X,X*(mu*(1-mu)));unlist(lapply(1:3,function(i)h[i,seq_len(i)]))})
+      value<-switch(kind,gradient=drop(crossprod(X,w*mu)),objective=sum(w*(pmax(eta,0)+log1p(exp(-abs(eta))))),
+        information={h<-crossprod(X,X*(w*mu*(1-mu)));unlist(lapply(1:3,function(i)h[i,seq_len(i)]))})
       error<-rep(1e-14,length(value));fe<-approximation$tolerance
       if(kind=='information') {
         information[[length(information)+1L]]<<-c(fraction=fraction,tolerance=fe,target=approximation$quantization_target)
@@ -90,14 +99,17 @@ test_that("precise logistic information and deviance proposals still refine agai
       list(value=value,error=error,function_error=setNames(rep(fe,3),c('mean','information','softplus')),
         function_rounding=c(mean=1e-16,information=1e-16,softplus=1e-16),traffic=traffic,profiles=list())
     },.package='dsVertClient')
-  fit<-.vert_binomial(formula,'D',NULL,NULL,NULL,list(certificate_goal=3e-12),conns,model_options=list(precise=TRUE))
-  reference<-glm.fit(X,y,family=binomial(),control=glm.control(epsilon=1e-15,maxit=100))
+  goal<-if(precise)3e-12 else 1e-8;full<-if(precise)56 else 48
+  options<-list(precise=precise);if(weighted)options$ipw<-list(radius=1e-13)
+  fit<-.vert_binomial(formula,'D',NULL,NULL,NULL,list(certificate_goal=goal),conns,model_options=options)
+  reference<-suppressWarnings(glm.fit(X,y,weights=w,family=binomial(),control=glm.control(epsilon=1e-15,maxit=100)))
   expect_lte(max(abs(coef(fit)-coef(reference))),fit$score.error)
-  expect_lte(fit$score.error,3e-12);expect_lte(fit$se.error,1e-8)
+  expect_lte(fit$score.error,goal);expect_lte(fit$se.error,1e-8)
   expect_gte(length(information),2L);expect_equal(information[[1L]]['fraction'],c(fraction=32))
   expect_gt(information[[1L]]['tolerance'],1e-14);expect_gt(information[[1L]]['target'],0)
-  expect_equal(information[[2L]]['fraction'],c(fraction=56))
+  expect_equal(information[[2L]]['fraction'],c(fraction=full))
   expect_length(objective,2L);expect_equal(objective[[1L]]['fraction'],c(fraction=32))
-  expect_equal(objective[[2L]]['fraction'],c(fraction=56))
+  expect_equal(objective[[2L]]['fraction'],c(fraction=full))
   expect_lte(fit$deviance.error,1e-8*max(1,fit$deviance))
+  }
 })
