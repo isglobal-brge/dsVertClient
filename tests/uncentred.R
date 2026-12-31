@@ -61,6 +61,7 @@ if(kind=='ipw'||startsWith(kind,'ipw-')) {
  ref<-suppressWarnings(glm(formula,family,d,weights=iw,control=tight))
  errors<-c(propensity=max(abs(coef(fit$propensity)-coef(ps))),coef=max(abs(coef(fit)-coef(ref))),
   se=max(abs(fit$outcome$se-sqrt(diag(vcov(ref))))),deviance=abs(fit$outcome$deviance-deviance(ref))/max(1,deviance(ref)))
+ if(family=='gaussian')errors<-c(errors,aic=abs(fit$outcome$aic-AIC(ref))/max(1,abs(AIC(ref))))
 }
 if(kind=='nb') {
  fit<-cached(ds.vert.nb(formula,'D',datasources=f$conns));ref<-catalogue_nb_reference(formula,d)
