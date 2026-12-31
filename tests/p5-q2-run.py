@@ -52,7 +52,8 @@ if run.returncode == 0:
         record["passes"] = result["passes"]
     else:
         comparison = json.loads((root / "fixture/comparison.json").read_text())
-        record["status"] = "completed numerical fit; release gates separate"
+        record["status"] = ("completed whole fit with H8 band coverage" if comparison["actual"].get("guard_integrated")
+                            else "completed numerical fit; release gates separate")
         record["comparison"] = comparison
         record["input_sha256"] = hashlib.sha256((root / "fixture/input.json").read_bytes()).hexdigest()
         (root / "completed.json").write_text(json.dumps(record, indent=2) + "\n")
