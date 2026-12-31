@@ -244,7 +244,7 @@ ds.vert.ipw <- function(outcome,treatment,data=NULL,family=stats::gaussian(),est
       # The outcome's initial accumulation need not inherit the propensity's
       # much tighter coefficient target. Its complete certificate and the
       # ordinary precision-refinement fallback decide acceptance below.
-      outcome_options$fraction<-48L;outcome_options$tolerance<-1e-11
+      outcome_options$fraction<-48L;outcome_options$tolerance<-1e-10
     }
     fit<-tryCatch(switch(kind,
       "gaussian identity"=.vert_ipw_gaussian(outcome,data,subset,na.action,conns,ipw,weights),

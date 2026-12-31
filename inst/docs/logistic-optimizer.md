@@ -131,7 +131,7 @@ certification limitation stated above remains.
 
 For eligible three-owner binomial IPW score moments, the admitted raw-moment
 layout now uses the existing protected row graph. The graph shares repeated
-weight factors and design columns across outputs, in batches of 24.
+weight factors and design columns across outputs, in batches of 48.
 Already released local totals are added once. Every owner's private cohort
 mask remains a factor. External weights, cross-owner components and columns
 with multiple factors retain the original product-chain implementation.
@@ -148,14 +148,39 @@ propensity pass starts at 52 fractional bits and a `1e-13` series
 tolerance; its `3e-12` coefficient goal is unchanged and failed certificates
 still refine automatically. Three-owner intermediate scores may keep their
 current precision while the gradient exceeds twice its error norm. An
-unresolved gradient must refine at the same coefficients before convergence.
-The existing first-two-owner ordering heuristic also applies to IPW; the
-input owner stays fixed.
+unresolved gradient cannot authorize convergence. It may propose one tiny
+correction, evaluated at full score precision, for the existing final
+certificate. The correction's predictor displacement is at most `1e-4`.
+If that proposal fails, the original point is refined before the ordinary
+line search resumes. No coarse score authorizes a line-search acceptance or
+a returned fit.
+The existing first-two-owner ordering heuristic also applies to IPW scores
+and objectives; the input owner stays fixed. IPW information keeps its
+original order, avoiding extra middle-owner column branches.
 
-The initial information-budget proposal uses the same fourfold allowance
-for all three-owner fits. This is a work-scheduling proposal only: the full
+The initial information-budget proposal uses a fourfold allowance for
+ordinary three-owner fits and eightfold for precise IPW fits. The weighted
+outcome starts at 48 fractional bits and a `1e-10` link-series tolerance.
+These are work-scheduling proposals only: the full
 coefficient, reported-coordinate SE, covariance and deviance certificates
 are evaluated on the returned bounds, with the original refinement fallback.
+
+For uncertain IPW weights, the shared score enclosure also keeps the known
+inverse-times-score direction. Write `a = ||A||`, let `s` bound the difference
+between `A` and the inverse information under the used weights, and let
+`e < 1` be the existing relative weight enclosure. The exact weighted
+information lies between `(1-e)*H_used` and `H_used/(1-e)` in Loewner order.
+Thus its inverse differs from `A` by at most
+`s_w = s + e/(1-e)*(a+s)`. If `t` bounds the unknown weight-score shift,
+the Newton displacement is bounded by the existing shared-score enclosure
+plus `a*t + s_w*g`, where `g` bounds the complete score norm.
+
+For twice this displacement, `r`, the fixed-point contraction is bounded by
+`expm1(B*r)*U/((1-e)*L)`: `B` is the row-norm bound, `U` the used-information
+upper bound and `L` the existing exact-weight lower bound. Only contraction
+at most one half permits the sharper root ball. Covariance still includes
+the original weight and coefficient-ball transport. No acceptance threshold
+changes; two-owner weighted fits retain their original score enclosure.
 
 The synthetic continuation runners substitute an exact data-and-installed-
 build digest for random per-login revision labels in their test-only cache

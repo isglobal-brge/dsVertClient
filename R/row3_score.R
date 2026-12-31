@@ -185,7 +185,7 @@
   # Rank-one moments have no predictor rectangle. Put the largest local
   # column block last, where many outputs share each forwarded factor.
   site_order<-as.list(sites[order(counts,seq_along(sites))])
-  for(ids in unname(split(seq_along(names),(seq_along(names)-1L)%/%24L))) {
+  for(ids in unname(split(seq_along(names),(seq_along(names)-1L)%/%48L))) {
     z<-.vert_row3_score_pass(base,numeric(),"moments",data,conns,fraction,
       list(outputs=as.list(ids),series=list(),site_order=site_order))
     if(length(z$value)!=length(ids))stop("Incomplete row moment result",call.=FALSE)

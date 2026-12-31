@@ -13,6 +13,7 @@ original_moments<-ns$.vert_protected_moments
 original_pass<-ns$.vert_score_pass
 original_piece<-ns$.vert_row3_information_piece
 original_signature<-ns$.vert_score_signature
+original_certificate<-ns$.vert_glm_certificate;certificate_number<-0L
 segment_check<-function()if(proc.time()[3]-start>limit)
   stop(structure(list(message='Completed bounded benchmark segment',call=NULL),class=c('benchmark_checkpoint','error','condition')))
 replay<-function(signature,path,compute) {
@@ -23,7 +24,11 @@ replay<-function(signature,path,compute) {
   }
   value<-compute();save_atomic(list(signature=signature,value=value),path);value
 }
-testthat::local_mocked_bindings(.vert_score_signature=function(plan,coordinates,definitions,cohort,fraction) {
+testthat::local_mocked_bindings(.vert_glm_certificate=function(...) {
+  args<-list(...);value<-do.call(original_certificate,args);certificate_number<<-certificate_number+1L
+  saveRDS(list(arguments=args,certificate=value),file.path(root,sprintf('certificate-%03d.rds',certificate_number)))
+  value
+},.vert_score_signature=function(plan,coordinates,definitions,cohort,fraction) {
   # Synthetic continuation only: the exact dataset/build binding above
   # replaces random per-login revision labels. Production keeps those labels.
   plan$revisions<-NULL;plan$benchmark<-binding
