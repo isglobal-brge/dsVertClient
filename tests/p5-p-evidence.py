@@ -13,7 +13,7 @@ import sys
 scratch, server, output = (Path(x).resolve() for x in sys.argv[1:4])
 sha = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
 resource_keys = ("wall_seconds", "core_seconds", "peak_rss_bytes", "affinity", "workers",
-                 "nice", "watchdog_sha256", "contention", "time_limit_seconds", "memory_limit_bytes", "observer")
+                 "nice", "watchdog_sha256", "contention", "time_limit_seconds", "memory_limit_bytes", "observer", "machine", "kernel")
 resources, execution = {}, {}
 for path in sorted(scratch.glob("*/resources.json")):
     data = json.loads(path.read_text())
@@ -109,6 +109,12 @@ for name, record in sorted(records.items()):
         case["preparation_resources"] = prep
         case["preparation_plus_native_wall_seconds"] = resources[prep]["wall_seconds"] + resources[execution[name]]["wall_seconds"]
         case["preparation_plus_native_cpu_seconds"] = resources[prep]["core_seconds"] + resources[execution[name]]["core_seconds"]
+
+builds = json.loads((scratch / "builds.json").read_text())
+for digest, snapshot in snapshots.items():
+    if digest not in builds or builds[digest]["build"]["-tags"] != "dsvert_p5_test":
+        raise ValueError("native test build metadata missing")
+    snapshot["toolchain"] = builds[digest]
 
 sample_runs = {execution[name] for name in expected_suite | expected_fixtures}
 preparation_runs = {name for name in resources if name.startswith("sample-prepare-")}
