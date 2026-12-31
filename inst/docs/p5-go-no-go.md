@@ -679,3 +679,21 @@ Small-case coverage: conditional working 12/12; conditional gee 12/12; guarded m
 | k-working-poisson-slope-2 | native-conditional-kernel | completed | 20.941 | 44421 | 184.09 | 177.77 | 1103.5 |
 | k-working-poisson-slope-3 | diagnostic-only | cancelled-superseded | — | — | 107.18 | 102.90 | 669.5 |
 | k-working-poisson-slope-3-v2 | native-conditional-kernel | completed | 118.675 | 24958 | 632.06 | 610.96 | 1302.9 |
+
+## Step L outer nonlinear fit state
+
+All additions remain unregistered and tests-only. Entry keeps the test dealer; piece A remains deferred.
+No production accepted case changes. All 320 workload decisions remain undecided.
+Conditional convergence work has no full-fit price. Only a passing complete certificate and independent R comparison count.
+
+| Family | State |
+| --- | --- |
+| GLMM | 0/8 small certified R comparisons complete; remaining combinations pending |
+| PQL | 0/8 small certified R comparisons complete; remaining combinations pending |
+| Nonlinear GEE | 1/12 small certified R comparisons complete; remaining combinations pending |
+
+| Trial | Evidence | Status | Native MB | Rounds | Wall s | CPU s | Peak MB |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| l-gee-binomial-exchangeable-2-v1 | diagnostic-only | failed | — | — | 100.99 | 98.09 | 518.2 |
+| l-gee-binomial-exchangeable-2-v3 | native-numerical-fit | completed | 159.071 | 97272 | 683.13 | 666.56 | 1147.4 |
+| l-modes-binomial-slope-2-v4 | diagnostic-only | failed | — | — | 12.59 | 12.25 | 179.2 |
