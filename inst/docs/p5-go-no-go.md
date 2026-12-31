@@ -619,6 +619,8 @@ Certificates enclose interior stationary fits; variance boundaries, small-cell p
 
 ## Step K nonlinear general-design state
 
+This is the step-K snapshot; the current outer-fit state is recorded in step L below.
+
 Step K remains partial. Everything remains unregistered and tests-only; entry retains the test dealer and piece A remains deferred.
 No production accepted case changes. All 320 workload decisions remain undecided.
 Conditional kernels have no fit price and cannot establish a full GLMM, PQL or correlated GEE fit.
@@ -679,3 +681,69 @@ Small-case coverage: conditional working 12/12; conditional gee 12/12; guarded m
 | k-working-poisson-slope-2 | native-conditional-kernel | completed | 20.941 | 44421 | 184.09 | 177.77 | 1103.5 |
 | k-working-poisson-slope-3 | diagnostic-only | cancelled-superseded | — | — | 107.18 | 102.90 | 669.5 |
 | k-working-poisson-slope-3-v2 | native-conditional-kernel | completed | 118.675 | 24958 | 632.06 | 610.96 | 1302.9 |
+
+## Step L outer nonlinear fit state
+
+All additions remain unregistered and tests-only. Entry keeps the test dealer; piece A remains deferred.
+No production accepted case changes. All 320 workload decisions remain undecided.
+Conditional convergence work has no full-fit price. Only a passing complete certificate and independent R comparison count.
+GLMM uses refined glmer deviance; PQL uses the independently refined glmmPQL/nlme ML sequence. Unrefined discrepancies remain in the ledger.
+
+| Family | State |
+| --- | --- |
+| GLMM | 8/8 small certified R comparisons complete; both rosters complete in the recorded numerical scope |
+| PQL | 8/8 small certified R comparisons complete; both rosters complete in the recorded numerical scope |
+| Nonlinear GEE | 12/12 small certified R comparisons complete; both rosters complete in the recorded numerical scope |
+
+| Trial | Evidence | Status | Native MB | Rounds | Wall s | CPU s | Peak MB |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| l-gee-binomial-ar1-2-v9 | native-numerical-fit | completed | 142.914 | 77280 | 760.97 | 729.13 | 944.8 |
+| l-gee-binomial-ar1-3-v16 | diagnostic-only | failed | — | — | 870.77 | 843.71 | 1393.6 |
+| l-gee-binomial-ar1-3-v25 | diagnostic-only | failed | — | — | 871.13 | 842.61 | 1394.6 |
+| l-gee-binomial-ar1-3-v32 | native-numerical-fit | completed | 889.660 | 69804 | 868.64 | 836.06 | 1390.5 |
+| l-gee-binomial-ar1-3-v9 | diagnostic-only | failed | — | — | 870.89 | 840.62 | 1390.9 |
+| l-gee-binomial-exchangeable-2-v1 | diagnostic-only | failed | — | — | 100.99 | 98.09 | 518.2 |
+| l-gee-binomial-exchangeable-2-v3 | native-numerical-fit | completed | 159.071 | 97272 | 683.13 | 666.56 | 1147.4 |
+| l-gee-binomial-exchangeable-3-v5 | native-numerical-fit | completed | 907.799 | 77310 | 809.54 | 789.14 | 1395.0 |
+| l-gee-binomial-unstructured-2-v14 | native-numerical-fit | completed | 144.695 | 79462 | 638.09 | 618.32 | 981.9 |
+| l-gee-binomial-unstructured-3-v35 | diagnostic-only | failed | — | — | 870.85 | 842.08 | 1393.7 |
+| l-gee-binomial-unstructured-3-v39 | native-numerical-fit | completed | 886.370 | 55864 | 675.11 | 654.32 | 1393.6 |
+| l-gee-poisson-ar1-2-v46 | native-numerical-fit | completed | 112.290 | 28934 | 307.79 | 288.86 | 584.4 |
+| l-gee-poisson-ar1-3-v48 | native-numerical-fit | completed | 815.869 | 28940 | 358.43 | 345.87 | 1367.6 |
+| l-gee-poisson-exchangeable-2-v44 | native-numerical-fit | completed | 112.255 | 28914 | 238.55 | 231.20 | 592.6 |
+| l-gee-poisson-exchangeable-3-v45 | native-numerical-fit | completed | 815.764 | 28920 | 379.21 | 365.49 | 1340.7 |
+| l-gee-poisson-unstructured-2-v50 | native-numerical-fit | completed | 115.648 | 30760 | 251.99 | 244.44 | 626.5 |
+| l-gee-poisson-unstructured-3-v50 | native-numerical-fit | completed | 825.943 | 30766 | 404.44 | 391.33 | 1355.9 |
+| l-glmm-binomial-crossed-2-v45 | native-numerical-fit | completed | 122.550 | 67323 | 583.13 | 553.82 | 847.2 |
+| l-glmm-binomial-crossed-3-v50 | native-numerical-fit | completed | 358.187 | 59843 | 694.69 | 674.27 | 854.8 |
+| l-glmm-binomial-slope-2-v23 | diagnostic-only | cancelled-superseded | — | — | 545.13 | 518.01 | 608.1 |
+| l-glmm-binomial-slope-2-v27 | diagnostic-only | cancelled-superseded | — | — | 677.17 | 575.58 | 681.5 |
+| l-glmm-binomial-slope-2-v32 | diagnostic-only | failed | — | — | 870.41 | 823.77 | 963.3 |
+| l-glmm-binomial-slope-2-v35 | native-numerical-fit | completed | 140.605 | 87797 | 747.26 | 721.42 | 920.7 |
+| l-glmm-binomial-slope-3-v39 | diagnostic-only | failed | — | — | 870.32 | 842.11 | 951.9 |
+| l-glmm-binomial-slope-3-v47 | native-numerical-fit | completed | 356.668 | 60372 | 725.72 | 701.19 | 986.5 |
+| l-glmm-poisson-crossed-2-v51 | native-numerical-fit | completed | 126.004 | 55933 | 439.51 | 422.95 | 741.9 |
+| l-glmm-poisson-crossed-3-v51 | native-numerical-fit | completed | 383.247 | 55934 | 593.54 | 576.02 | 855.4 |
+| l-glmm-poisson-slope-2-v50 | native-numerical-fit | completed | 110.566 | 48578 | 476.69 | 455.28 | 724.3 |
+| l-glmm-poisson-slope-3-v51 | native-numerical-fit | completed | 336.933 | 48579 | 558.35 | 541.70 | 822.5 |
+| l-modes-binomial-slope-2-v11 | diagnostic-only | cancelled-superseded | — | — | 155.46 | 147.07 | 334.4 |
+| l-modes-binomial-slope-2-v12 | native-conditional-mode | completed | — | — | 217.04 | 203.13 | 333.7 |
+| l-modes-binomial-slope-2-v4 | diagnostic-only | failed | — | — | 12.59 | 12.25 | 179.2 |
+| l-modes-binomial-slope-2-v7 | diagnostic-only | cancelled-superseded | — | — | 271.77 | 77.24 | 277.0 |
+| l-modes-binomial-slope-2-v9 | diagnostic-only | failed | — | — | 18.59 | 18.00 | 211.2 |
+| l-pql-binomial-crossed-2-v50 | native-numerical-fit | completed | 51.132 | 24067 | 370.48 | 356.67 | 296.5 |
+| l-pql-binomial-crossed-3-v51 | native-numerical-fit | completed | 158.642 | 24076 | 477.82 | 464.00 | 341.0 |
+| l-pql-binomial-slope-2-v22 | diagnostic-only | failed | — | — | 361.78 | 349.50 | 288.8 |
+| l-pql-binomial-slope-2-v25 | diagnostic-only | failed | — | — | 3.25 | 3.01 | 149.6 |
+| l-pql-binomial-slope-2-v27 | diagnostic-only | failed | — | — | 502.99 | 484.53 | 332.7 |
+| l-pql-binomial-slope-2-v32 | diagnostic-only | failed | — | — | 870.36 | 837.16 | 412.9 |
+| l-pql-binomial-slope-2-v35 | native-numerical-fit | completed | 83.721 | 31775 | 664.21 | 641.08 | 385.4 |
+| l-pql-binomial-slope-3-v39 | diagnostic-only | failed | — | — | 870.33 | 844.23 | 446.7 |
+| l-pql-binomial-slope-3-v48 | native-numerical-fit | completed | 203.697 | 22805 | 508.12 | 491.32 | 395.1 |
+| l-pql-poisson-crossed-2-v53 | diagnostic-only | failed | — | — | 478.59 | 464.21 | 342.2 |
+| l-pql-poisson-crossed-2-v54 | native-numerical-fit | completed | 90.329 | 33297 | 544.93 | 528.20 | 361.1 |
+| l-pql-poisson-crossed-3-v53 | diagnostic-only | failed | — | — | 667.57 | 648.33 | 405.1 |
+| l-pql-poisson-crossed-3-v54 | native-numerical-fit | completed | 276.224 | 33298 | 764.65 | 743.17 | 433.9 |
+| l-pql-poisson-slope-2-v44 | diagnostic-only | failed | — | — | 880.35 | 841.14 | 425.4 |
+| l-pql-poisson-slope-2-v50 | native-numerical-fit | completed | 106.036 | 31230 | 563.86 | 545.84 | 412.0 |
+| l-pql-poisson-slope-3-v50 | native-numerical-fit | completed | 323.361 | 31243 | 832.49 | 801.07 | 476.6 |
