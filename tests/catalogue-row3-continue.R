@@ -4,13 +4,15 @@
 # Benchmark-only continuation: replay only exactly matching, already released
 # pass totals. Each invocation repeats admission and starts the optimizer from
 # its ordinary initial point. No pooled-R coefficient enters the optimizer.
-# Stop starting new native work after 240 seconds: an accurate large score can
+# Stop starting new scores after 240 seconds: an accurate large score can
 # exceed six minutes under contention, so it needs room inside an 840-second
 # external deadline. A completed pass is still checked and saved in full.
 # Already verified information batches keep their exact request binding. New
 # batches use complete requests of at most 24 outputs in one middle-owner
 # family, checkpointing only after each native request closes. Persist the
 # subdivision and preserve any completed prefix from an earlier subdivision.
+# Information requests may start through 420 seconds, leaving seven minutes
+# before the external deadline. Objectives may start through 600 seconds.
 source('tests/row3-piece-merge.R')
 invocation_started<-proc.time()[3]
 cache_root<-Sys.getenv('DSVERT_BENCH_CACHE');stopifnot(nzchar(cache_root),!nzchar(Sys.getenv('DSVERT_START_NEAR')))
@@ -93,7 +95,7 @@ wrapper<-c(
 "        child_path<-sub('[.]rds$',sprintf('-part-%03d.rds',part),path);child_cached<-file.exists(child_path)",
 "        if(child_cached) {record<-readRDS(child_path);if(!same_request(record$signature,child_signature))stop('Checkpoint information subdivision changed');message('Reusing verified information subrequest ',part,'.')}",
 "        else {",
-"          if(proc.time()[3]-start>240)stop(structure(list(message='Completed bounded information segment',call=NULL),class=c('benchmark_checkpoint','error','condition')))",
+"          if(proc.time()[3]-start>420)stop(structure(list(message='Completed bounded information segment',call=NULL),class=c('benchmark_checkpoint','error','condition')))",
 "          child_start<-proc.time()[3];child_bytes<-f$metrics$bytes;child_calls<-f$metrics$calls",
 "          message('Executing complete information subrequest ',part,' of ',length(chunks),'.')",
 "          child<-original_piece(base,coefficients,data,conns,fraction,approximation,child_signature$outputs);new_pieces<<-new_pieces+1L",
@@ -121,7 +123,7 @@ wrapper<-c(
 "      old<-readRDS(path);if(!same_request(signature,old$signature))stop('Checkpoint request changed; do not reuse this transcript')",
 "      z<-old$pass;message('Reusing completed public pass ',pass_number,' (',kind,').')",
 "    } else {",
-"      if(proc.time()[3]-start>240)stop(structure(list(message='Completed bounded benchmark segment',call=NULL),class=c('benchmark_checkpoint','error','condition')))",
+"      if(proc.time()[3]-start>if(kind=='objective')600 else 240)stop(structure(list(message='Completed bounded benchmark segment',call=NULL),class=c('benchmark_checkpoint','error','condition')))",
 "      message('Executing protected pass ',pass_number,' (',kind,').')",
 "      z<-original_pass(base,coefficients,kind,data,conns,fraction,approximation);new_passes<<-new_passes+1L",
 "      saved<-list(signature=signature,pass=z,seconds=proc.time()[3]-t0,bytes=f$metrics$bytes-bytes,calls=f$metrics$calls-calls)",
