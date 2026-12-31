@@ -425,7 +425,7 @@
         id<-as.character(group$outputs[[k]]);add(group$names[[k]],chain$values[[id]],chain$errors[[id]])
       }
       for(z in planned)for(full in names(z$local_totals)) {
-        t<-unlist(z$local_totals[[full]]);add(full,t[1],2*plan$n*.Machine$double.eps*t[2])
+        t<-unlist(z$local_totals[[full]]);add(full,t[1],t[2])
       }
       runs<-list(list(metrics=chain$traffic,profile=chain$profiles))
     }
