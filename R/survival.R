@@ -155,7 +155,9 @@
     list(h=h,e=e)
   }
   scale<-c(diag(gram)*mean(risk)/max(m$mass,1),risk);previous_error<-Inf;stagnant<-0L
+  refine<-.vert_refinement("The survival fit",8L)
   repeat {
+    refine()
     # One information pass at the start is the BFGS metric; it costs about two
     # score passes and removes most of the curvature search.
     if(is.null(last_inverse)&&three) {

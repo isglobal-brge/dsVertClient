@@ -21,7 +21,9 @@ ds.vert.glm <- function(formula, data=NULL, family=stats::gaussian(),
   fraction<-36L
   traffic<-list(keys=0,inputs=0,replies=0,relay_legs=0)
   profiles<-list()
+  refine<-.vert_refinement("The Gaussian fit",8L)
   repeat {
+    refine()
     value<-.vert_protected_moments(formula,data,datasources,subset,fraction,weights,offset,na.action=na.action)
     profiles<-c(profiles,attr(value$moments,"profiles"))
     used<-attr(value$moments,"traffic")

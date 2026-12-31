@@ -105,7 +105,9 @@
     if(any(!is.finite(norms)|norms<0))stop("Invalid local design norm bands",call.=FALSE)
     row_bound<-sqrt(sum(norms^2))
   }
+  refine<-.vert_refinement("The Poisson fit",8L)
   repeat {
+    refine()
     opt<-.vert_bfgs(evaluate,start,scale,tolerance=epsilon,maxit=maxit,
       curvature=if(m$center[response]>0)m$center[response] else 1)
     iterations_total<-iterations_total+opt$iterations;trials_total<-trials_total+opt$trials

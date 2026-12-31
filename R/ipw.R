@@ -115,7 +115,9 @@
     try(.vert_request(conns,call("vertCloseDS",session=value$plan$session)),silent=TRUE)
   }
   on.exit(close(value),add=TRUE)
+  refine<-.vert_refinement("The weighted Gaussian fit",8L)
   repeat {
+    refine()
     value<-.vert_protected_moments(outcome,data,conns,subset,fraction,weights=weights,mode="score-gram",retain=TRUE,na.action=na.action,ipw=ipw)
     profiles<-c(profiles,attr(value$moments,"profiles"))
     traffic<-Map(`+`,traffic,attr(value$moments,"traffic")[names(traffic)])

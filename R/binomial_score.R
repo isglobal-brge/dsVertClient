@@ -61,7 +61,9 @@
     z$radius<-sum(unlist(approximation$radius));z
   }
   evaluate<-function(beta,objective=FALSE) {
+    refine_score<-.vert_refinement("The logistic score",3L)
     repeat {
+      refine_score()
       evaluations<<-evaluations+1L;message("Logistic score evaluation ",evaluations,".")
       used<-max(tolerance,score_budget)
       z<-run(beta,if(objective)"score" else "gradient")
@@ -131,7 +133,9 @@
     initial<-list(value=NA_real_,gradient=unname(mean*first-xy),
       error=c(0,8*.Machine$double.eps*(abs(mean*first)+abs(xy))),radius=abs(if(intercept)start[1] else 0))
   }
+  refine<-.vert_refinement("The logistic fit")
   repeat {
+    refine()
     gram<-m$scatter[predictors,predictors,drop=FALSE]+m$mass*outer(m$center[predictors],m$center[predictors])
     if(intercept) {
       first<-m$mass*m$center[predictors]
@@ -160,7 +164,9 @@
       information_tolerance<-min(information_tolerance,information_budget/(4*information_scale))
     } else information_budget<-NULL
     message("Computing logistic information at the final coefficients.")
+    refine_information<-.vert_refinement("The logistic information",8L)
     repeat {
+      refine_information()
       information_passes<-information_passes+1L
       info<-run(opt$coefficients,"information")
       information_scale<-vapply(pairs,function(ij)sqrt(scale[ij[1]]*scale[ij[2]]),numeric(1))

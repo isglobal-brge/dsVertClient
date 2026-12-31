@@ -70,7 +70,9 @@
   }
   pairs<-unlist(lapply(seq_len(p),function(i)lapply(seq_len(i),function(j)c(i,j))),recursive=FALSE);np<-length(pairs)
   scale<-c(diag(gram),rep(mass,k));previous_error<-Inf;stagnant<-0L
+  refine<-.vert_refinement("The ordinal fit",8L)
   repeat {
+    refine()
     cuts<-start[p+seq_len(k)];q<-plogis(cuts)
     initial<-matrix(0,dimension,dimension)
     if(p)initial[seq_len(p),seq_len(p)]<-2*.vert_inverse(gram)

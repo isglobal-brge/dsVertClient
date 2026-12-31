@@ -57,7 +57,9 @@
       dim*eps/(1-dim*eps)*max(rowSums(abs(h)%*%abs(inverse)))
     list(norm=if(residual<1)max(rowSums(abs(inverse)))/(1-residual) else Inf,residual=residual)
   }
+  refine<-.vert_refinement("The negative-binomial fit",8L)
   repeat {
+    refine()
     theta<-exp(start[p+1]);curvature<-max(1e-4,theta*m$center[response]/(theta+m$center[response]))
     initial<-matrix(0,p+1,p+1);initial[seq_len(p),seq_len(p)]<-.vert_inverse(gram)/curvature;initial[p+1,p+1]<-1/mass
     if(!is.null(last_inverse))initial<-last_inverse
