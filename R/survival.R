@@ -45,7 +45,7 @@
   score_budget<-if(three)1e-7 else tolerance
   evaluations<-iterations<-information_passes<-0L;row_bound<-0;coefficient_goal<-1e-11;last_inverse<-NULL
   initial_evaluation<-NULL;information_target<-NULL
-  predictor_error<-0
+  predictor_error<-0;predictor_upper<-0
   # Lipschitz constants of each link function in t, for the local predictor
   # error; the cloglog slopes 1/2, 0.63 and 0.43 are certified by MPFR
   # intervals in dsVert's tests (1 is used for 0.63).
@@ -60,6 +60,7 @@
       # One rectangle for every period lets the other owner keep one vector per
       # factor in score passes; it covers each period's shifted predictor.
       common<-lapply(bands,function(x)max(unlist(x$radius)))
+      predictor_upper<<-sum(unlist(common))*(1+4*.Machine$double.eps)
       radius<-rep(list(common),k)
       args<-c(args,list(kind=kind,radius=radius,tolerance=budget))
       series<-.vert_model_call(conns[1],data,base$model,"series",args)[[1]]$series
@@ -70,6 +71,18 @@
     if(three&&kind=="gradient"&&budget>tolerance) {
       pass_fraction<-min(fraction,32L)
       approximation$quantization_target<-budget*m$mass/4
+    }
+    if(three&&cloglog&&kind=="gradient"&&budget<=tolerance&&information_passes==0L) {
+      # Propose the first accurate score's precision from the current metric
+      # and reported-unit sensitivity. The metric is only a proposal: every
+      # actual factor error enters the final Fisher/observed certificate, and
+      # a failed certificate restores full precision on subsequent scores.
+      norm<-max(rowSums(abs(final_metric)))
+      sensitivity<-sqrt(row_bound^2+1)*max(1,exp(predictor_upper))*sqrt(norm)/2
+      target<-1e-8/(reported_unit*max(1,sensitivity)*8*norm*sqrt(dimension))
+      if(is.finite(target)&&target>0) {
+        pass_fraction<-min(fraction,32L);approximation$quantization_target<-target
+      }
     }
     if(three&&kind%in%c("information","observed")&&information_passes==0L&&!is.null(information_target)) {
       pass_fraction<-min(fraction,32L);approximation$quantization_target<-information_target
@@ -102,6 +115,8 @@
   # Keep the score proposal tight before buying cloglog information. Its
   # Fisher SE certificate also charges movement to the root; stopping merely
   # at the reported coefficient goal can require another complete matrix pass.
+  reported_unit<-if(three&&cloglog).vert_survival_reported(rep(0,dimension),diag(dimension),
+    list(coef=1,covariance=0,same=0,exponent=0),p,k,parsed$intercept,m)$coef else 1
   mass_bound<-sum(risk)+sum(risk_error)
   evaluate<-function(b) {
     evaluations<<-evaluations+1L;message("Survival score evaluation ",evaluations,".")
@@ -212,20 +227,35 @@
     if(!is.finite(information_target)||information_target<=0)information_target<-NULL
     # Cloglog: Fisher's information for the standard errors and the observed
     # information, the score's Jacobian, for the coefficient radius.
-    info<-run(b,if(cloglog)"observed" else "information");information_passes<-information_passes+1L
+    info<-run(b,if(cloglog&&!three)"observed" else "information");information_passes<-information_passes+1L
     assembled<-assemble(info);h<-assembled$h;e<-assembled$e
     covariance<-.vert_inverse(h)
+    metric_inverse<-covariance
     # A period predictor moves by at most sqrt(||x||^2+1) times the coefficient
     # change; the logistic information changes by at most exp(|dt|), the
     # cloglog Fisher information by at most |dt| per person-period (slope 0.63).
     if(cloglog) {
-      observed<-assemble(info,TRUE);observed_inverse<-.vert_inverse(observed$h)
       # Rows without an event use exp(t) at the owners' predictors, which are
       # off by at most predictor_error in t: a relative error of the exact sums.
       relative<-expm1(predictor_error)+8*.Machine$double.eps
-      certificate<-.vert_cloglog_certificate(h,covariance,opt$evaluation$gradient,opt$evaluation$error[-1],e,
-        sqrt(row_bound^2+1)*max(rowSums(mass_matrix())),observed$h,observed_inverse,observed$e,
-        sqrt(row_bound^2+1),event_mass(),relative,k)
+      fisher_only<-FALSE
+      if(three) {
+        certificate<-.vert_cloglog_fisher_certificate(h,covariance,opt$evaluation$gradient,opt$evaluation$error[-1],e,
+          sqrt(row_bound^2+1),mass_matrix(),predictor_upper,relative,k)
+        candidate<-.vert_survival_reported(b,covariance,certificate,p,k,parsed$intercept,m)
+        fisher_only<-isTRUE(certificate$valid&&candidate$coef<=1e-8&&candidate$se<=1e-8)
+        if(!fisher_only) {
+          message("Computing observed survival information for the tighter certificate.")
+          info<-run(b,"observed");information_passes<-information_passes+1L
+          assembled<-assemble(info);h<-assembled$h;e<-assembled$e;covariance<-.vert_inverse(h)
+        }
+      }
+      if(!fisher_only) {
+        observed<-assemble(info,TRUE);observed_inverse<-.vert_inverse(observed$h);metric_inverse<-observed_inverse
+        certificate<-.vert_cloglog_certificate(h,covariance,opt$evaluation$gradient,opt$evaluation$error[-1],e,
+          sqrt(row_bound^2+1)*max(rowSums(mass_matrix())),observed$h,observed_inverse,observed$e,
+          sqrt(row_bound^2+1),event_mass(),relative,k)
+      }
     } else certificate<-
       .vert_survival_sharpen(.vert_ordinal_certificate(h,covariance,opt$evaluation$gradient,opt$evaluation$error[-1],e,
         sqrt(row_bound^2+1),Inf),h,covariance,e,sqrt(row_bound^2+1))
@@ -246,7 +276,7 @@
       # Use the final observed metric if the optimizer residual still prevents
       # certification. This does not require more link or quantization precision.
       coefficient_goal<-coefficient_goal/4
-      start<-b;last_inverse<-observed_inverse;initial_evaluation<-opt$evaluation
+      start<-b;last_inverse<-metric_inverse;initial_evaluation<-opt$evaluation
       message("Continuing the survival score with the observed information.")
       next
     }
@@ -254,7 +284,7 @@
     stagnant<-if(is.finite(previous_error)&&ratio>=.9*previous_error)stagnant+1L else 0L;previous_error<-ratio
     if(stagnant>=2L)stop("The survival numerical certificate could not meet the numerical error bound. Check for nearly redundant columns or extreme weights and refit; if this persists, ask the administrator to update dsVert.",call.=FALSE)
     fraction<-fraction+4L;tolerance<-tolerance/16;coefficient_goal<-coefficient_goal/8;start<-b
-    last_inverse<-if(cloglog)observed_inverse else covariance
+    last_inverse<-metric_inverse
     message("Refining survival precision to meet the inference error budget.")
     old<-base;base<-prepare(fraction);close(old)
     if(!identical(lapply(base$prepared,`[[`,"revision"),lapply(old$prepared,`[[`,"revision"))||
@@ -278,6 +308,43 @@
     error.scope="Analytic link approximation, protected quantization and optimizer residual; local floating point is not fully certified",
     stage=attr(m,"stage"))
   class(fit)<-c("dsvert_survglm","dsvert_glm","glm","lm");fit
+}
+
+# A Fisher-only first certificate for three-owner cloglog; the observed
+# certificate below remains the fallback when the public bands are too broad.
+.vert_cloglog_fisher_certificate <- function(h,inverse,gradient,gradient_error,information_error,L,mass,predictor_upper,
+                                             relative=0,periods=0L,goal=1e-8) {
+  # For u=exp(t), observed/Fisher weight is (exp(u)-1)/u >= 1
+  # without an event, and 1-1/u+1/expm1(u) >= 1/2 with an event.
+  # The latter follows because a(u)=(u-2)exp(u)+u+2 has a(0)=a'(0)=0
+  # and a''(u)=u exp(u)>=0. Thus O >= F/2 in Loewner order everywhere.
+  # Also d log(F_weight)/dt=2-u/(1-exp(-u)) lies in [1-u,1],
+  # since 1 <= u/(1-exp(-u)) <= 1+u. Its absolute value is <= max(1,u).
+  # A whole coefficient ball therefore gives relative Fisher bounds and
+  # a lower bound for the score Jacobian without releasing another matrix.
+  n<-nrow(h);eps<-.Machine$double.eps;guard<-1+64*(n+1)*eps
+  invalid<-list(valid=FALSE,coef=Inf,se=Inf,score=Inf,covariance=Inf,same=Inf,exponent=Inf)
+  if(!is.finite(relative)||relative<0||relative>=1||!is.finite(predictor_upper)||predictor_upper<0||periods<1L||periods>n)return(invalid)
+  upper<-exp(predictor_upper)*(1+8*eps)
+  if(!is.finite(upper))return(invalid)
+  residual<-max(rowSums(abs(diag(1,n)-h%*%inverse)))+n*eps/(1-n*eps)*max(rowSums(abs(h)%*%abs(inverse)))
+  norm<-if(residual<1)max(rowSums(abs(inverse)))/(1-residual) else Inf
+  error<-max(rowSums(information_error));lower<-(1/norm-error)/2
+  slopes<-seq_len(n-periods);effects<-n-periods+seq_len(periods)
+  # Exact exponential rows are bounded by exp(predictor_upper) times the
+  # already guarded risk-row mass, including all person-period repetitions.
+  diagonal<-diag(mass)
+  shift<-relative*upper*c(sqrt(diagonal[slopes]*sum(diagonal[effects])),diagonal[effects])*guard
+  score<-sqrt(sum((abs(gradient)+gradient_error+shift)^2))*guard
+  radius<-if(lower>0)2*score/lower*guard else Inf
+  t<-L*radius*guard;exponent<-t*max(1,upper*exp(t)*(1+8*eps))*guard
+  same<-if(is.finite(norm)&&norm*error<1)norm^2*error/(1-norm*error)+norm*residual else Inf
+  covariance<-(same+expm1(exponent)*(norm+same))*guard
+  se<-.vert_coordinate_report(diag(n),rep(0,n),inverse,radius,covariance,same=same,exponent=exponent)$se
+  # exp(-exponent)>=1/2 keeps O above half its centre lower bound;
+  # the usual score-ball argument then gives the radius used above.
+  list(valid=isTRUE(radius<=goal&&exponent<=log(2)&&se<=goal),coef=radius,se=se,score=score,
+    covariance=covariance,same=same,exponent=exponent,lower=lower)
 }
 
 # Cloglog is not canonical: the score's Jacobian is the observed information,

@@ -111,19 +111,21 @@ test_that("cloglog survival certifies its coefficients with the observed informa
   d$time<-pmax(.05,round(rexp(n,exp(-.6+.4*d$x-.3*d$z+d$o)),2));d$event<-rbinom(n,1,.8)
   breaks<-c(.5,1.2)
   for(owners in 2:3) {
-  mock<-survival_mock(d,breaks,link="cloglog");conns<-as.list(setNames(letters[seq_len(owners)],LETTERS[seq_len(owners)]));k<-mock$k
+  mock<-survival_mock(d,breaks,link="cloglog");conns<-as.list(setNames(letters[seq_len(owners)],LETTERS[seq_len(owners)]));k<-mock$k;calls<-character()
   testthat::local_mocked_bindings(
     .dsvert_datasources=function(...)conns,.vert_protected_moments=function(...)mock$base,.vert_request=function(...)list(),
     .vert_model_call=function(conns,data,model,action,request=list(),...) {
       if(action=='bands')return(setNames(rep(list(list(radius=as.list(rep(8,k)),predictor_error=as.list(rep(0,k)),design_radius=8)),owners),names(conns)))
       if(action=='series')return(list(A=list(series=list())))
       list()
-    },.vert_score_pass=mock$score,.package='dsVertClient')
+    },.vert_score_pass=function(...) {calls<<-c(calls,list(...)[[3]]);mock$score(...)},.package='dsVertClient')
   fit<-.vert_survival(survival::Surv(time,event)~x+z+offset(o),'D',breaks,'w',NULL,NULL,list(),conns,'na.omit',link="cloglog")
   ref<-cloglog_reference(d,breaks,event~period+x+z+offset(o))
   expect_lt(max(abs(coef(fit)-ref$coefficients)),1e-8)
   expect_lt(max(abs(fit$se-ref$se)),1e-8)
   expect_lte(fit$score.error,1e-8);expect_lte(fit$se.error,1e-8)
+  expect_true('observed'%in%calls)
+  if(owners==3L)expect_true('information'%in%calls)
   }
 })
 
@@ -154,4 +156,76 @@ test_that("survival formulas and breaks are checked before computing", {
   conns<-list(A=structure(list(),class="mock"),B=structure(list(),class="mock"))
   expect_error(ds.vert.survglm(Surv(t,e)~x,"D",breaks=c(2,1),datasources=conns),"increasing")
   expect_error(ds.vert.survglm(Surv(t,e)~x,"D",breaks=c(1,2),datasources=conns["A"]),"two or three owners")
+})
+
+test_that("Fisher alone encloses the cloglog root and reported standard errors", {
+  set.seed(738);n<-350L
+  d<-data.frame(x=rnorm(n),o=rnorm(n,sd=.1),w=runif(n,.7,1.3))
+  d$time<-pmax(.05,round(rexp(n,exp(-.5+.3*d$x+d$o)),2));d$event<-rbinom(n,1,.7)
+  ref<-suppressWarnings(cloglog_reference(d,c(.6,1.5),event~0+period+x+offset(o)))
+  order<-c(ncol(ref$X),seq_len(ncol(ref$X)-1L));X<-ref$X[,order];b0<-ref$coefficients[order]
+  k<-ncol(X)-1L;mass<-crossprod(abs(X),abs(X)*ref$w);L<-sqrt(max(rowSums(X^2)))
+  information<-function(b) {u<-exp(drop(X%*%b)+ref$o);crossprod(X,X*(ref$w*u^2/expm1(u)))}
+  V0<-solve(information(b0));T<-diag(ncol(X));T[2,1]<-50
+  for(delta in c(0,1e-11,1e-10,1e-9)) {
+    b<-b0+delta*rep(c(1,-1),length.out=length(b0));eta<-drop(X%*%b)+ref$o;u<-exp(eta)
+    h<-information(b);V<-solve(h)
+    g<-drop(crossprod(X,ref$w*ifelse(ref$y==1,-u/expm1(u),u)))
+    certify<-function(goal=1e-8).vert_cloglog_fisher_certificate(h,V,g,rep(1e-12,length(g)),0*h+1e-12,
+      L,mass,max(abs(eta)),1e-15,k,goal)
+    z<-certify()
+    expect_lte(sqrt(sum((b-b0)^2)),z$coef)
+    expect_lte(max(abs(sqrt(diag(V))-sqrt(diag(V0)))),z$se)
+    expect_lte(max(abs(V-V0)),z$covariance)
+    reported<-.vert_coordinate_report(T,b,V,z$coef,z$covariance,z$same,z$exponent)
+    expect_lte(max(abs(sqrt(diag(T%*%V%*%t(T)))-sqrt(diag(T%*%V0%*%t(T))))),reported$se)
+    expect_false(certify(z$coef/2)$valid)
+    if(delta==0)expect_true(z$valid)
+  }
+  expect_false(.vert_cloglog_fisher_certificate(h,V,g,rep(0,length(g)),0*h,L,mass,Inf,0,k)$valid)
+})
+
+test_that("the cloglog Fisher inequalities hold at extended precision", {
+  skip_if_not_installed('Rmpfr')
+  for(power in seq(-30,8,by=2)) {
+    u<-Rmpfr::mpfr(2,256)^power
+    observed_ratio<-1-1/u+1/expm1(u)
+    slope<-2-u/(-expm1(-u))
+    expect_true(observed_ratio>=.5)
+    expect_true(expm1(u)/u>=1)
+    expect_true(abs(slope)<=if(power>0)u else Rmpfr::mpfr(1,256))
+  }
+})
+
+test_that("three-owner cloglog can finish with one Fisher information pass", {
+  set.seed(739);n<-350L
+  d<-data.frame(x=rnorm(n),z=rnorm(n),o=rnorm(n,sd=.1),w=sample(1:2,n,replace=TRUE))
+  d$time<-pmax(.05,round(rexp(n,exp(-.6+.3*d$x-.2*d$z+d$o)),2));d$event<-rbinom(n,1,.8)
+  breaks<-c(.6,1.5);mock<-survival_mock(d,breaks,link='cloglog');conns<-list(A='a',B='b',C='c');calls<-character()
+  tight_fraction<-tight_target<-numeric()
+  testthat::local_mocked_bindings(
+    .dsvert_datasources=function(...)conns,.vert_protected_moments=function(...)mock$base,.vert_request=function(...)list(),
+    .vert_model_call=function(conns,data,model,action,request=list(),...) {
+      if(action=='series')return(list(A=list(series=list())))
+      if(action!='bands')return(list())
+      beta<-unlist(request$coefficients);alpha<-unlist(request$periods)
+      bands<-list(vapply(alpha,function(a)max(abs(beta[2]*d$x+a)),numeric(1)),
+        rep(max(abs(beta[3]*d$z)),mock$k),rep(max(abs(d$o)),mock$k))
+      norms<-c(max(abs(d$x)),max(abs(d$z)),0)
+      setNames(lapply(1:3,function(j)list(radius=as.list(bands[[j]]),predictor_error=as.list(rep(0,mock$k)),design_radius=norms[j])),names(conns))
+    },.vert_score_pass=function(...) {
+      a<-list(...);calls<<-c(calls,a[[3]])
+      if(a[[3]]=='gradient'&&a[[7]]$tolerance<=1e-11&&!any(calls%in%c('information','observed'))) {
+        tight_fraction<<-c(tight_fraction,a[[6]]);tight_target<<-c(tight_target,a[[7]]$quantization_target)
+      }
+      mock$score(...)
+    },.package='dsVertClient')
+  fit<-.vert_survival(survival::Surv(time,event)~x+z+offset(o),'D',breaks,'w',NULL,NULL,list(),conns,'na.omit',link='cloglog')
+  ref<-cloglog_reference(d,breaks,event~period+x+z+offset(o))
+  expect_equal(sum(calls=='information'),1L);expect_false('observed'%in%calls)
+  expect_gt(length(tight_target),0L);expect_true(all(is.finite(tight_target)&tight_target>0))
+  expect_true(all(tight_fraction==32L))
+  expect_lte(max(abs(coef(fit)-ref$coefficients)),fit$score.error)
+  expect_lte(max(abs(fit$se-ref$se)),fit$se.error)
+  expect_lte(fit$score.error,1e-8);expect_lte(fit$se.error,1e-8)
 })
