@@ -60,13 +60,15 @@ if(kind=='ipw'||startsWith(kind,'ipw-')) {
  ps<-glm(treatment,binomial,d,control=tight);prop<-fitted(ps);d$iw<-ifelse(d$event==1,1/prop,1/(1-prop))
  ref<-suppressWarnings(glm(formula,family,d,weights=iw,control=tight))
  errors<-c(propensity=max(abs(coef(fit$propensity)-coef(ps))),coef=max(abs(coef(fit)-coef(ref))),
-  se=max(abs(fit$outcome$se-sqrt(diag(vcov(ref))))),deviance=abs(fit$outcome$deviance-deviance(ref))/max(1,deviance(ref)))
+  se=max(abs(fit$outcome$se-sqrt(diag(vcov(ref))))),covariance=max(abs(vcov(fit)-vcov(ref))),
+  deviance=abs(fit$outcome$deviance-deviance(ref))/max(1,deviance(ref)))
  if(family=='gaussian')errors<-c(errors,aic=abs(fit$outcome$aic-AIC(ref))/max(1,abs(AIC(ref))))
 }
 if(kind=='nb') {
  fit<-cached(ds.vert.nb(formula,'D',datasources=f$conns));ref<-catalogue_nb_reference(formula,d)
  errors<-c(coef=max(abs(coef(fit)-coef(ref))),se=max(abs(fit$se-sqrt(diag(vcov(ref))))),theta=abs(fit$theta-ref$theta),
-  theta_se=abs(fit$SE.theta-ref$SE.theta),loglik=abs(as.numeric(logLik(fit)-logLik(ref)))/max(1,abs(as.numeric(logLik(ref)))))
+  covariance=max(abs(vcov(fit)-vcov(ref))),theta_se=abs(fit$SE.theta-ref$SE.theta),
+  loglik=abs(as.numeric(logLik(fit)-logLik(ref)))/max(1,abs(as.numeric(logLik(ref)))))
 }
 if(kind=='ordinal') {
  fit<-cached(ds.vert.polr(formula,'D',datasources=f$conns))
@@ -79,6 +81,7 @@ if(kind=='ordinal') {
  J[3+seq_along(ref$zeta),1:3]<-rep(c(50/16,200/64,0),each=length(ref$zeta))
  reference_beta<-drop(J%*%c(coef(ref),ref$zeta));reference_covariance<-J%*%vcov(ref)%*%t(J)
  errors<-c(coef=max(abs(coef(fit)-reference_beta[1:3])),cutpoints=max(abs(fit$zeta-reference_beta[-(1:3)])),se=max(abs(fit$se-sqrt(diag(reference_covariance)))),
+  covariance=max(abs(vcov(fit)-reference_covariance)),
   loglik=abs(as.numeric(logLik(fit)-logLik(ref)))/max(1,abs(as.numeric(logLik(ref)))))
 }
 if(grepl('lasso$',kind)) {
@@ -90,12 +93,14 @@ if(grepl('lasso$',kind)) {
 if(kind=='gee') {
  fit<-cached(ds.vert.geeglm(formula,data='D',id='g',corstr='exchangeable',datasources=f$conns))
  ref<-geepack::geeglm(formula,id=g,data=d[order(d$g),],corstr='exchangeable',control=geepack::geese.control(epsilon=1e-15,maxit=1000))
- errors<-c(coef=max(abs(coef(fit)-coef(ref))),se=max(abs(fit$se-sqrt(diag(vcov(ref))))),alpha=abs(fit$geese$alpha-ref$geese$alpha))
+ errors<-c(coef=max(abs(coef(fit)-coef(ref))),se=max(abs(fit$se-sqrt(diag(vcov(ref))))),
+  covariance=max(abs(vcov(fit)-vcov(ref))),alpha=abs(fit$geese$alpha-ref$geese$alpha))
 }
 if(kind=='lmer') {
  source('tests/step2d-reference.R')
  fit<-cached(ds.vert.lmer(formula,'D',datasources=f$conns));ref<-reference_intercept(formula,d)
  errors<-c(coef=max(abs(coef(fit)-lme4::fixef(ref))),se=max(abs(fit$se-sqrt(diag(as.matrix(vcov(ref)))))),
+  covariance=max(abs(vcov(fit)-as.matrix(vcov(ref)))),
   loglik=abs(as.numeric(logLik(fit)-logLik(ref)))/max(1,abs(as.numeric(logLik(ref)))))
 }
 if(startsWith(kind,'survival-')) {
@@ -119,7 +124,8 @@ if(startsWith(kind,'survival-')) {
   ref<-glm(event~factor(period)+age+chol,binomial(link),expanded,start=b,control=tight)
  }
  X<-model.matrix(ref);mu<-fitted(ref);derivative<-ref$family$mu.eta(drop(X%*%coef(ref)));V<-solve(crossprod(X*sqrt(derivative^2/(mu*(1-mu)))))
- errors<-c(coef=max(abs(coef(fit)-coef(ref))),se=max(abs(fit$se-sqrt(diag(V)))),deviance=abs(fit$deviance-deviance(ref))/max(1,deviance(ref)))
+ errors<-c(coef=max(abs(coef(fit)-coef(ref))),se=max(abs(fit$se-sqrt(diag(V)))),covariance=max(abs(vcov(fit)-V)),
+  deviance=abs(fit$deviance-deviance(ref))/max(1,deviance(ref)))
 }
 measurement<-if(file.exists(file.path(root,'measurement.rds')))readRDS(file.path(root,'measurement.rds')) else
  c(seconds=unname(proc.time()[3]-start),bytes=f$metrics$bytes,calls=f$metrics$calls)
