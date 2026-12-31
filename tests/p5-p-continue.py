@@ -48,7 +48,7 @@ for request_path in sorted((root / "requests").glob(prefix + "*.json")):
     if len(requests) != 1:
         raise ValueError("one checkpoint per native execution")
     request = requests[0]
-    output_path = root / "current-output.json"
+    output_path = root / (request_path.stem + "-output.json")
     env = dict(os.environ, DSVERT_GUARD_INPUT=str(request_path),
                DSVERT_GUARD_OUTPUT=str(output_path), GOMEMLIMIT="1450MiB")
     before = resource.getrusage(resource.RUSAGE_CHILDREN)
