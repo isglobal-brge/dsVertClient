@@ -31,9 +31,11 @@
     sharp<-max(up/(sqrt(variance+up)+sqrt(variance)),down/(sqrt(variance)+sqrt(pmax(0,variance-down))))*(1+64*eps)
     se<-min(se,sharp)
   }
-  list(coefficients=beta,covariance=vcov,coef=sqrt(operator2)*radius+sqrt(sum(round_beta^2)),se=se,
-    covariance.error=operator2*covariance+max(rowSums(round_matrix)),
-    same=if(is.null(same))NULL else operator2*same+max(rowSums(round_matrix)))
+  # Outward allowance for evaluating the positive norm/error expressions.
+  guard<-1+64*(p+1)*eps
+  list(coefficients=beta,covariance=vcov,coef=guard*(sqrt(operator2)*radius+sqrt(sum(round_beta^2))),se=guard*se,
+    covariance.error=guard*(operator2*covariance+max(rowSums(round_matrix))),
+    same=if(is.null(same))NULL else guard*(operator2*same+max(rowSums(round_matrix))))
 }
 
 .vert_coordinate_fit <- function(fit,m,reported=NULL) {
