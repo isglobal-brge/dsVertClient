@@ -270,7 +270,7 @@
     # requirement remains 1e-8. Budget information for that reported SE; the
     # full certificate independently checks both radii and requests refinement
     # if this provisional metric was optimistic.
-    information_budget<-if(length(conns)==3L).vert_information_budget(final_metric,if(precise)16e-8 else 4e-8) else NULL
+    information_budget<-if(length(conns)==3L).vert_information_budget(final_metric,if(precise&&is.null(ipw))8e-8 else if(precise)16e-8 else 4e-8) else NULL
     if(!is.null(information_budget)&&information_budget>0) {
       information_scale<-if(is.null(gram_bound))length(design)*max(scale) else gram_bound
       sandwich<-.vert_gram_sandwich_bound(m,final_metric,predictors,intercept)
@@ -302,6 +302,8 @@
           weight_score=if(weights>0).vert_ipw_score_shift(m,ipw,(1+1e-6)*sum(scale),weights),coefficients=opt$coefficients,
           score_link=opt$evaluation$link,
           information_link=if(length(conns)==3L)list(error=unname(function_error),quantization=info$error))
+        covariance_error<-if(is.null(z$reported))z$covariance else z$reported$covariance.error
+        if(length(conns)==3L)z$valid<-isTRUE(z$valid)&&isTRUE(covariance_error<=1e-8)
         z$hard<-z$valid;z$valid<-z$valid&&z$coef<=certificate_goal;z
       }
       certificate<-certify(info$function_error["information"])
