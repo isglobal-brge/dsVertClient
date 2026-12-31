@@ -95,25 +95,21 @@
   list(value=unname(value),error=unname(error),traffic=z$traffic,profiles=z$profiles)
 }
 
-# Weighted least squares with exact weights w*=w(1+d), |d|<=e: X'WX(b-b*) =
-# X'W*D r*, so ||b-b*|| <= e/(1-e) sqrt(RSS tr(G)) ||G^-1||; G and RSS change
-# by relative factors within [1-e,1+e].
-.vert_ipw_gaussian_bound <- function(m,fit,response,predictors,intercept,e) {
+# With W*=W(I+D), ||D||<=e, the weighted normal equations give
+# ||b*-b||_G <= e/(1-e) sqrt(RSS), G=X'WX. Hence each coefficient is
+# bounded by e/(1-e) sqrt(RSS * (G^-1)[j,j]). This energy-norm bound is
+# invariant to centring/scaling and avoids multiplying two loose matrix norms.
+.vert_ipw_gaussian_bound <- function(m,fit,response,predictors,intercept,e,quantization=NULL) {
   if(e==0)return(list(coef=0,se=0,deviance=0))
-  relative<-e/(1-e)
-  g<-m$scatter[predictors,predictors,drop=FALSE]+m$mass*outer(m$center[predictors],m$center[predictors])
-  if(intercept){first<-m$mass*m$center[predictors];g<-rbind(c(m$mass,first),cbind(first,g))}
-  # Solve the weight perturbation in centered/scaled coordinates too: the
-  # uncentred inverse norm would magnify a uniform weight error needlessly.
-  scale<-sqrt(diag(m$scatter[predictors,predictors,drop=FALSE])/m$mass);scale[scale==0]<-1
-  T<-diag(1,length(predictors)+as.integer(intercept))
-  indices<-seq_along(predictors)+as.integer(intercept);diag(T)[indices]<-1/scale
-  if(intercept)T[1,indices]<- -m$center[predictors]/scale
-  h<-m$scatter[predictors,predictors,drop=FALSE]/outer(scale,scale)
-  if(intercept)h<-rbind(c(m$mass,rep(0,length(predictors))),cbind(0,h)) else h<-t(T)%*%g%*%T
-  norm<-if(length(h))max(rowSums(abs(.vert_inverse(h)))) else 0
-  coef<-(1+1e-6)*relative*sqrt(fit$deviance*sum(diag(h)))*norm*max(sqrt(rowSums(T*T)))
-  list(coef=coef,se=(1+1e-6)*max(fit$se)*((1+e)/(1-e)-1),deviance=(1+1e-6)*relative*fit$deviance)
+  relative<-e/(1-e);rss<-fit$deviance
+  er<-if(is.null(quantization))0 else quantization$deviance
+  es<-if(is.null(quantization))0 else quantization$se
+  df<-m$n-length(predictors)-as.integer(intercept)
+  ratio<-if(rss>er)(rss+er)/(rss-er) else if(rss==0&&er==0)0 else Inf
+  # V=(RSS/df)G^-1; use the already certified reported-unit SE upper bound.
+  se<-max(fit$se)+es
+  coef<-(1+64*.Machine$double.eps)*relative*se*sqrt(df*ratio)
+  list(coef=coef,se=(1+1e-6)*se*((1+e)/(1-e)-1),deviance=(1+1e-6)*relative*(rss+er))
 }
 
 .vert_ipw_gaussian <- function(outcome,data,subset,na.action,conns,ipw,weights=NULL) {
@@ -143,7 +139,7 @@
     close(value);value<-NULL
   }
   m<-value$moments;e<-.vert_ipw_error(m,ipw)
-  weights<-.vert_ipw_gaussian_bound(m,fit,columns[1],columns[-1],intercept,e)
+  weights<-.vert_ipw_gaussian_bound(m,fit,columns[1],columns[-1],intercept,e,error)
   if(weights$coef>2.5e-9||weights$se>2.5e-9).vert_ipw_precision(max(1e-4,min(.1,6e-10/max(weights$coef,weights$se))))
   message("Computing the propensity log-weights for the Gaussian likelihood.")
   logw<-.vert_ipw_logweights(value,ipw,data,conns,fraction,m$n)
