@@ -61,7 +61,11 @@
       header<-.vert_token(list(data=data,model=model,action=action,number=as.integer(number)))
       return(.vert_request(conns,call("vertModelDS",paste0(sprintf("%08d",nchar(header,type="bytes")),header,value))))
     }
-    .vert_request(conns,call("vertModelDS",data=data,model=model,action=action,number=as.integer(number),value=value))
+    expr<-call("vertModelDS",data=data,model=model,action=action,number=as.integer(number),value=value)
+    # Opal's parser refuses an empty string literal; the server's value
+    # defaults to "", so an empty payload is simply left out.
+    if(!nzchar(value))expr$value<-NULL
+    .vert_request(conns,expr)
   }
   if(action%in%c("pass","bands","series")&&nchar(value,type="bytes")>131072L) {
     at<-seq.int(1L,nchar(value),by=131072L)
