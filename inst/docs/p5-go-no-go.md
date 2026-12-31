@@ -690,13 +690,14 @@ Conditional convergence work has no full-fit price. Only a passing complete cert
 | --- | --- |
 | GLMM | 0/8 small certified R comparisons complete; remaining combinations pending |
 | PQL | 0/8 small certified R comparisons complete; remaining combinations pending |
-| Nonlinear GEE | 4/12 small certified R comparisons complete; remaining combinations pending |
+| Nonlinear GEE | 5/12 small certified R comparisons complete; remaining combinations pending |
 
 | Trial | Evidence | Status | Native MB | Rounds | Wall s | CPU s | Peak MB |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | l-gee-binomial-ar1-2-v9 | native-numerical-fit | completed | 142.914 | 77280 | 760.97 | 729.13 | 944.8 |
 | l-gee-binomial-ar1-3-v16 | diagnostic-only | failed | — | — | 870.77 | 843.71 | 1393.6 |
 | l-gee-binomial-ar1-3-v25 | diagnostic-only | failed | — | — | 871.13 | 842.61 | 1394.6 |
+| l-gee-binomial-ar1-3-v32 | native-numerical-fit | completed | 889.660 | 69804 | 868.64 | 836.06 | 1390.5 |
 | l-gee-binomial-ar1-3-v9 | diagnostic-only | failed | — | — | 870.89 | 840.62 | 1390.9 |
 | l-gee-binomial-exchangeable-2-v1 | diagnostic-only | failed | — | — | 100.99 | 98.09 | 518.2 |
 | l-gee-binomial-exchangeable-2-v3 | native-numerical-fit | completed | 159.071 | 97272 | 683.13 | 666.56 | 1147.4 |
