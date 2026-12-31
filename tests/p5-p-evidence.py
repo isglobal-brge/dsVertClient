@@ -96,6 +96,9 @@ for name, record in sorted(records.items()):
         totals["sample_encrypted_arithmetic_executions"] += result["protected_arithmetic"]
         totals["sample_layer_one_refused_designs"] += not result["protected_arithmetic"]
         totals["sample_circuit_bits_opened"] += sum(c.get("output_bits", 0) for c in result["circuits"])
+        totals["sample_band_passes"] += sum(result["pass"])
+        totals["sample_layer_one_refused_bands"] += sum(not passed for passed in request["LocalPass"])
+        totals["sample_layer_two_refused_bands"] += sum(local and not passed for local, passed in zip(request["LocalPass"], result["pass"]))
     if name in expected_prices:
         if result["n"] != 100000 or result["p"] != 20 or result["pass"] != [True]:
             raise ValueError("full-scale price shape or decision differs")
@@ -119,13 +122,18 @@ pilot_observer_cpu = sum(run["observer"]["core_seconds"] for run in pilots if ru
 # discarding a complete numerical comparison when this soft target is exceeded.
 total_cpu = cpu + pilot_cpu + observer_cpu + pilot_observer_cpu
 validations = {}
-for name in ("new-cross-checks", "complete-guard-checks", "ordinary-build", "tagged-vet", "production-isolation"):
+for name in ("new-cross-checks", "complete-guard-checks", "ordinary-build", "tagged-vet", "production-isolation", "buffer-cross-checks", "buffered-guard-checks", "buffered-vet"):
     path = scratch / name / "resources.json"
     data = json.loads(path.read_text())
     if data["status"] != "completed" or data["exit_code"]:
         raise ValueError("required validation did not pass")
     validations[name] = {k: data[k] for k in resource_keys}
     validations[name]["log_sha256"] = sha(path.parent / "run.log")
+    manifest_path = path.parent / "source.json"
+    if manifest_path.exists():
+        manifest = json.loads(manifest_path.read_text())
+        validations[name]["source"] = manifest
+        validations[name]["server_revision"] = revision_for(manifest["source_sha256"])
 
 out = dict(scope="tests-only native protected guard; fixed sample, not the full Step M grid",
            production_release=False, sample_complete=True, sample_selection="replicate 1; unchanged original 200-draw order",
