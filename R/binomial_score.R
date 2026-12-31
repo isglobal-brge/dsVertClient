@@ -45,14 +45,14 @@
     args<-list(coefficients=as.list(beta),kind=kind,radius=as.list(radius),tolerance=budget)
     result<-.vert_model_call(conns[1],data,base$model,"series",args)[[1]]
     list(radius=as.list(radius),tolerance=budget,series=result$series,
-      predictor_error=if(precise)sum(vapply(bands,`[[`,numeric(1),"predictor_error")) else 0)
+      predictor_error=if(precise||length(conns)==3L)sum(vapply(bands,`[[`,numeric(1),"predictor_error")) else 0)
   }
   run<-function(beta,kind) {
     approximation<-series(beta,kind)
     if(kind=="information"&&!is.null(information_budget))
       approximation$quantization_target<-information_budget/(4*length(design))
     z<-.vert_score_pass(base,beta,kind,data,conns,fraction,approximation)
-    if(precise) {
+    if(precise||length(conns)==3L) {
       derivatives<-ifelse(names(z$function_error)=="softplus",1,.25)
       z$function_error<-z$function_error+derivatives*approximation$predictor_error
       z$function_rounding<-z$function_rounding+derivatives*approximation$predictor_error
