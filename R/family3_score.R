@@ -2,8 +2,10 @@
   labels<-if(kind=="score")c("softplusY","meanY","softplus") else c("informationY","mean")
   row<-approximation;row$series<-setNames(lapply(labels,function(label)approximation$series[[sub("Y$","",label)]]),labels)
   z<-.vert_row3_score_pass(base,beta,kind,data,conns,fraction,row)
+  omit<-kind=="score"&&!length(c(attr(base$recipe$terms,"offset"),base$recipe$offset))
   local<-.vert_chain_score_pass(base,beta,paste0("nb-",kind,"-constants"),data,conns,fraction,
-    list(theta=approximation$theta))
+    list(theta=approximation$theta,omit_offsets=omit))
+  if(omit)for(field in c("value","error"))local[[field]]<-c(local[[field]][1:2],rep(0,length(conns)),local[[field]][3])
   z$value<-c(z$value,local$value);z$error<-c(z$error,local$error)
   z$traffic<-Map(`+`,z$traffic,local$traffic);z$profiles<-c(z$profiles,local$profiles)
   for(field in c("function_error","function_rounding")) {
