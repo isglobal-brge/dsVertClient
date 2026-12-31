@@ -134,6 +134,8 @@ layout now uses the existing protected row graph. The graph shares repeated
 weight factors and design columns across outputs, in batches of 24.
 Larger moment batches exceeded the benchmark scratch allowance; information
 retains its separate 48-output schedule.
+Single-owner moment products precede cross-owner products, so batches share
+the same admitted weight terms. Returned values retain their original labels.
 Already released local totals are added once. Every owner's private cohort
 mask remains a factor. External weights, cross-owner components and columns
 with multiple factors retain the original product-chain implementation.
@@ -161,7 +163,7 @@ and objectives; the input owner stays fixed. IPW information keeps its
 original order, avoiding extra middle-owner column branches.
 
 The initial information-budget proposal uses a fourfold allowance for
-ordinary three-owner fits and eightfold for precise IPW fits. The weighted
+ordinary three-owner fits and sixteenfold for precise IPW fits. The weighted
 outcome starts at 48 fractional bits and a `1e-10` link-series tolerance.
 These are work-scheduling proposals only: the full
 coefficient, reported-coordinate SE, covariance and deviance certificates

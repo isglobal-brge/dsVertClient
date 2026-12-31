@@ -185,14 +185,22 @@
   # Rank-one moments have no predictor rectangle. Put the largest local
   # column block last, where many outputs share each forwarded factor.
   site_order<-as.list(sites[order(counts,seq_along(sites))])
-  for(ids in unname(split(seq_along(names),(seq_along(names)-1L)%/%24L))) {
+  # Single-owner moments have the same weight-term pattern. Keep them
+  # together so a batch does not repeat those branches around cross moments.
+  cross<-vapply(names,function(label) {
+    if(!grepl("^[0-9]+:[0-9]+$",label))return(FALSE)
+    at<-as.integer(strsplit(label,":",fixed=TRUE)[[1]])
+    length(unique(vapply(base$plan$columns[at],`[[`,character(1),"site")))>1L
+  },logical(1))
+  ordered<-order(cross,seq_along(names))
+  for(ids in unname(split(ordered,(seq_along(ordered)-1L)%/%24L))) {
     z<-.vert_row3_score_pass(base,numeric(),"moments",data,conns,fraction,
       list(outputs=as.list(ids),series=list(),site_order=site_order))
     if(length(z$value)!=length(ids))stop("Incomplete row moment result",call.=FALSE)
     values[names[ids]]<-z$value;errors[names[ids]]<-z$error
     profiles<-c(profiles,z$profiles);traffic<-Map(`+`,traffic,z$traffic)
   }
-  list(values=values,errors=errors,profiles=profiles,traffic=traffic)
+  list(values=values[names],errors=errors[names],profiles=profiles,traffic=traffic)
 }
 
 # Keep only a small number of complete-cohort information accumulators live.
