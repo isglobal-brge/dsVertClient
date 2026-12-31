@@ -1,5 +1,7 @@
 import copy
 import importlib.util
+import json
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -9,6 +11,31 @@ spec.loader.exec_module(fits)
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_reference_retry_preserves_evidence_and_cost(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "fixture").mkdir()
+            (root / "reference").mkdir()
+            original = dict(status="failed", command=["Rscript", "driver.R", "binary", "fixture", "glmm"],
+                            workers=1, nice=10, affinity=[0], peak_rss_bytes=100,
+                            wall_seconds=700, core_seconds=680, watchdog_sha256="watch", script_sha256="first")
+            retry = dict(original, status="completed", command=original["command"]+["reference-only"],
+                         wall_seconds=2, core_seconds=1, script_sha256="second")
+            (root / "resources.json").write_text(json.dumps(original))
+            (root / "reference" / "resources.json").write_text(json.dumps(retry))
+            for name in ("input.json", "output.json"):
+                (root / "fixture" / name).write_text("{}")
+            (root / "fixture" / "native.log").write_text("native test\nPASS\n")
+            names = ("resources.json", "fixture/input.json", "fixture/output.json", "fixture/native.log")
+            (root / "reference-source.json").write_text(json.dumps({n: fits.digest(root/n) for n in names}))
+            value = fits.reference_completion(root, original)
+            self.assertEqual(value["wall_seconds"], 702)
+            self.assertEqual(value["core_seconds"], 681)
+            self.assertEqual(value["original_status"], "failed")
+            (root / "fixture" / "output.json").write_text("changed")
+            with self.assertRaises(ValueError):
+                fits.reference_completion(root, original)
+
     def fixture(self):
         return dict(production_release=False, owners=2, n=120, whole_fit_certificate=True,
                     certificate=dict(Pass=True, Complete=True, Coefficient="1/10000000000", StandardError="1/10000000000", Objective="0"),

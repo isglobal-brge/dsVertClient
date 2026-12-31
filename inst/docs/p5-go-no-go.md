@@ -688,8 +688,8 @@ Conditional convergence work has no full-fit price. Only a passing complete cert
 
 | Family | State |
 | --- | --- |
-| GLMM | 0/8 small certified R comparisons complete; remaining combinations pending |
-| PQL | 0/8 small certified R comparisons complete; remaining combinations pending |
+| GLMM | 1/8 small certified R comparisons complete; remaining combinations pending |
+| PQL | 1/8 small certified R comparisons complete; remaining combinations pending |
 | Nonlinear GEE | 5/12 small certified R comparisons complete; remaining combinations pending |
 
 | Trial | Evidence | Status | Native MB | Rounds | Wall s | CPU s | Peak MB |
@@ -703,8 +703,11 @@ Conditional convergence work has no full-fit price. Only a passing complete cert
 | l-gee-binomial-exchangeable-2-v3 | native-numerical-fit | completed | 159.071 | 97272 | 683.13 | 666.56 | 1147.4 |
 | l-gee-binomial-exchangeable-3-v5 | native-numerical-fit | completed | 907.799 | 77310 | 809.54 | 789.14 | 1395.0 |
 | l-gee-binomial-unstructured-2-v14 | native-numerical-fit | completed | 144.695 | 79462 | 638.09 | 618.32 | 981.9 |
+| l-gee-binomial-unstructured-3-v35 | diagnostic-only | failed | — | — | 870.85 | 842.08 | 1393.7 |
 | l-glmm-binomial-slope-2-v23 | diagnostic-only | cancelled-superseded | — | — | 545.13 | 518.01 | 608.1 |
 | l-glmm-binomial-slope-2-v27 | diagnostic-only | cancelled-superseded | — | — | 677.17 | 575.58 | 681.5 |
+| l-glmm-binomial-slope-2-v32 | diagnostic-only | failed | — | — | 870.41 | 823.77 | 963.3 |
+| l-glmm-binomial-slope-2-v35 | native-numerical-fit | completed | 140.605 | 87797 | 747.26 | 721.42 | 920.7 |
 | l-modes-binomial-slope-2-v11 | diagnostic-only | cancelled-superseded | — | — | 155.46 | 147.07 | 334.4 |
 | l-modes-binomial-slope-2-v12 | native-conditional-mode | completed | — | — | 217.04 | 203.13 | 333.7 |
 | l-modes-binomial-slope-2-v4 | diagnostic-only | failed | — | — | 12.59 | 12.25 | 179.2 |
@@ -713,3 +716,5 @@ Conditional convergence work has no full-fit price. Only a passing complete cert
 | l-pql-binomial-slope-2-v22 | diagnostic-only | failed | — | — | 361.78 | 349.50 | 288.8 |
 | l-pql-binomial-slope-2-v25 | diagnostic-only | failed | — | — | 3.25 | 3.01 | 149.6 |
 | l-pql-binomial-slope-2-v27 | diagnostic-only | failed | — | — | 502.99 | 484.53 | 332.7 |
+| l-pql-binomial-slope-2-v32 | diagnostic-only | failed | — | — | 870.36 | 837.16 | 412.9 |
+| l-pql-binomial-slope-2-v35 | native-numerical-fit | completed | 83.721 | 31775 | 664.21 | 641.08 | 385.4 |

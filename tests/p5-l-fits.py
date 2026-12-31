@@ -15,6 +15,35 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def reference_completion(root, resource):
+    """Complete an R-only retry without concealing or rerunning the native fit."""
+    path = root / "reference" / "resources.json"
+    if not path.exists():
+        return resource
+    retry = json.loads(path.read_text())
+    if retry["status"] != "completed":
+        return resource
+    source = json.loads((root / "reference-source.json").read_text())
+    expected = {"resources.json", "fixture/input.json", "fixture/output.json", "fixture/native.log"}
+    if set(source) != expected or any(digest(root / p) != h for p, h in source.items()):
+        raise ValueError("reference retry changed its native evidence")
+    if retry["command"][-1] != "reference-only" or retry["command"][2:-1] != resource["command"][2:]:
+        raise ValueError("reference retry used a different fixture or binary")
+    if retry["workers"] != 1 or retry["nice"] != 10 or retry["affinity"] != resource["affinity"] or retry["peak_rss_bytes"] > 2_000_000_000:
+        raise ValueError("reference retry exceeds resource contract")
+    if "\nPASS\n" not in (root / "fixture" / "native.log").read_text():
+        raise ValueError("reference retry has no completed native test")
+    combined = resource.copy()
+    combined["original_status"] = resource["status"]
+    combined["reference_retry"] = {k: retry[k] for k in ("status", "wall_seconds", "core_seconds", "peak_rss_bytes", "watchdog_sha256", "script_sha256")}
+    combined["reference_source_sha256"] = digest(root / "reference-source.json")
+    combined["status"] = "completed"
+    for key in ("wall_seconds", "core_seconds"):
+        combined[key] += retry[key]
+    combined["peak_rss_bytes"] = max(resource["peak_rss_bytes"], retry["peak_rss_bytes"])
+    return combined
+
+
 def validate(value, kind):
     if value.get("production_release") is not False or value.get("owners") not in (2, 3) or not 100 <= value.get("n", 0) <= 500:
         raise ValueError("outside the unregistered small-fit scope")
@@ -83,12 +112,19 @@ def validate(value, kind):
 
 def record(root):
     resource = json.loads((root / "resources.json").read_text())
+    resource = reference_completion(root, resource)
     if resource["wall_seconds"] >= 900 or resource["workers"] != 1 or resource["nice"] != 10 or len(resource["affinity"]) != 1:
         raise ValueError("command exceeds the time/CPU contract")
     if resource["status"] == "completed" and resource["peak_rss_bytes"] > 2_000_000_000:
         raise ValueError("completed command exceeds memory contract")
     result = {k: resource[k] for k in ("status", "wall_seconds", "core_seconds", "peak_rss_bytes", "workers", "nice", "affinity", "contention", "watchdog_sha256", "script_sha256")}
     result.update(id=root.name, scope="diagnostic-only", fit_price=None)
+    if "reference_retry" in resource:
+        result.update(original_status=resource["original_status"], reference_retry=resource["reference_retry"],
+                      reference_source_sha256=resource["reference_source_sha256"],
+                      note="Native evidence preserved; independent R retry included in total cost.")
+        if (root / "failure-note.json").exists():
+            result["original_failure_note"] = json.loads((root / "failure-note.json").read_text())["reason"]
     if (root / "cancel-note.json").exists():
         result.update(status="cancelled-superseded", note=json.loads((root / "cancel-note.json").read_text())["reason"])
         return result
