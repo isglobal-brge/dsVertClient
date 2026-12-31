@@ -59,6 +59,8 @@
   # Three owners: certified series on wider rectangles cost much more; the
   # coefficient certificate tightens this starting tolerance when it must.
   tolerance<-if(!is.null(model_options$tolerance))model_options$tolerance else if(precise)1e-14 else if(length(conns)==3L)1e-11 else 1e-12
+  final_proposal<-length(conns)==3L&&!precise&&is.null(ipw)&&is.null(attr(m,"raw.error"))
+  coarse_objective<-final_proposal&&tolerance<1e-9
   # A starting proposal only: standard errors usually scale as n^(-1/2),
   # while the matrix error bound grows with dimension. The certificate below
   # independently decides whether this proposal is sufficient.
@@ -75,7 +77,8 @@
     # Weighted (IPW) outcomes receive row-norm bands; ||x||^2 sums over owners.
     row_bound<<-if(!is.null(ipw))sqrt(sum(norms^2)) else if(any(norms>0))max(norms)*2^ceiling(log2(sum(norms>0))/2) else 0
     radius<-vapply(bands,`[[`,numeric(1),"radius")
-    budget<-if(kind=="information")information_tolerance else max(tolerance,score_budget)
+    budget<-if(kind=="information")information_tolerance else
+      if(kind=="objective"&&coarse_objective)1e-9 else max(tolerance,score_budget)
     site_order<-NULL
     if(length(conns)==3L&&is.null(ipw)) {
       # Keep the input owner fixed: moving it can enlarge the inner rank.
@@ -106,6 +109,10 @@
       # certificate buys subsequent information at the full base precision.
       if(!precise&&is.null(attr(m,"raw.error"))&&information_passes==1L)
         pass_fraction<-min(fraction,32L)
+    }
+    if(kind=="objective"&&coarse_objective) {
+      pass_fraction<-min(fraction,32L)
+      approximation$quantization_target<-m$mass*approximation$tolerance/4
     }
     z<-.vert_score_pass(base,beta,kind,data,conns,pass_fraction,approximation)
     if(precise&&length(conns)!=3L) {
@@ -226,7 +233,10 @@
     initial<-NULL
     iterations_total<-iterations_total+opt$iterations;trials_total<-trials_total+opt$trials
     if(!opt$converged)stop("The protected logistic score did not converge",call.=FALSE)
-    information_budget<-if(length(conns)==3L).vert_information_budget(final_metric,certificate_goal) else NULL
+    # The complete-cohort proposal can spend up to half the SE goal on
+    # same-point information; the actual certificate still decides the fit.
+    information_budget<-if(length(conns)==3L).vert_information_budget(final_metric,
+      certificate_goal*if(final_proposal)4 else 1) else NULL
     if(!is.null(information_budget)&&information_budget>0) {
       information_scale<-if(is.null(gram_bound))length(design)*max(scale) else gram_bound
       information_tolerance<-min(information_tolerance,information_budget/(4*information_scale))
@@ -269,11 +279,18 @@
       message("Continuing the score to meet the coefficient certificate.")
       next
     }
-    objective<-run(opt$coefficients,"objective")
-    objective_error<-objective$error[1]+m$mass*objective$function_error["softplus"]
-    deviance<-2*(objective$value[1]-sum(opt$coefficients*xy)-yoffset)
-    deviance_error<-2*(objective_error+sum(abs(opt$coefficients)*certificate$xy)+
-      yoffset_error+certificate$score*certificate$coef)+weight_error/(1-weight_error)*abs(deviance)
+    repeat {
+      objective<-run(opt$coefficients,"objective")
+      objective_error<-objective$error[1]+m$mass*objective$function_error["softplus"]
+      deviance<-2*(objective$value[1]-sum(opt$coefficients*xy)-yoffset)
+      deviance_error<-2*(objective_error+sum(abs(opt$coefficients)*certificate$xy)+
+        yoffset_error+certificate$score*certificate$coef)+weight_error/(1-weight_error)*abs(deviance)
+      if(!coarse_objective||isTRUE(deviance_error<=1e-8*max(1,abs(deviance))))break
+      # A small deviance can need the original absolute accuracy. Refine at
+      # the same coefficients before asking for another optimization round.
+      coarse_objective<-FALSE
+      message("Refining logistic deviance precision to meet its error budget.")
+    }
     if(certificate$valid&&deviance_error<=1e-8*max(1,abs(deviance)))break
     # A tighter optional goal (as for a propensity score) is a target: when more
     # precision stops reducing the radius, the 1e-8 certificate still decides.

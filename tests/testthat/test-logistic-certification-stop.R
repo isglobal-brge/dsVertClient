@@ -1,5 +1,6 @@
 test_that("coarse score uncertainty is refined before buying information", {
   for(owners in 2:3) {
+  for(retry_objective in if(owners==3L)c(FALSE,TRUE) else FALSE) {
   source(test_path('..','step2k-logistic-fixture.R'),local=TRUE)
   d<-step2k_logistic_fixture();x<-cbind(1,d$x);y<-d$y;n<-nrow(x);p<-ncol(x)
   formula<-reformulate(colnames(d$x),response='y');all<-cbind(y=y,d$x)
@@ -28,6 +29,7 @@ test_that("coarse score uncertainty is refined before buying information", {
         objective=sum(pmax(eta,0)+log1p(exp(-abs(eta)))),
         information={h<-crossprod(x,x*(mu*(1-mu)));unlist(lapply(seq_len(p),function(i)h[i,seq_len(i)]))})
       error<-rep(if(kind=='gradient')1e-7 else 1e-9,length(value))
+      if(kind=='objective'&&retry_objective&&approximation$tolerance>1e-11)error[]<-1
       list(value=value,error=error,function_error=setNames(rep(approximation$tolerance,3),c('mean','softplus','information')),
         function_rounding=c(mean=1e-15,softplus=1e-15,information=1e-15),traffic=traffic,profiles=list())
     },.package='dsVertClient')
@@ -36,12 +38,18 @@ test_that("coarse score uncertainty is refined before buying information", {
   expect_lt(max(abs(coef(fit)-reference)),1e-8)
   expect_lte(sum(passes=='gradient'),if(owners==2L)10L else 12L)
   expect_lte(sum(passes=='information'),2L)
-  expect_equal(sum(passes=='objective'),1L)
+  expect_equal(sum(passes=='objective'),if(retry_objective)2L else 1L)
   if(owners==3L) {
     coarse<-passes=='gradient'&precision<48L
     expect_true(any(coarse))
     expect_true(all(is.finite(targets[coarse])&targets[coarse]>0))
     expect_true(all(precision[passes=='gradient'&budget<=1e-11]>=48L))
+    expect_equal(precision[which(passes=='objective')[1L]],32L)
+    if(retry_objective) {
+      expect_equal(tail(precision,1L),48L)
+      expect_lte(tail(budget,1L),1e-11)
+    }
+  }
   }
   }
 })
