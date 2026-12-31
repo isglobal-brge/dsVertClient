@@ -545,6 +545,9 @@ The first, second and fourth use independently refined R references; raw package
 The n=1,000 Cox fixture uses 72 fractional bits selected from its public moment-row bound.
 The failed 64-bit fit remains unpriced. Dealer prices exclude real preprocessing; every price retains its other exclusions in the ledger.
 
+The first 72-bit MASCOT trial stopped at its final-log edaBit memory reservation and remains unpriced.
+The compiler now sizes that reservation from the public circuit; the process-tree limit remains 2 GB.
+
 | Trial | Status | Scope | Backend | Native GB | Active wall s | CPU s | Peak MB |
 | --- | --- | --- | --- | ---: | ---: | ---: | ---: |
 | native-i-cox-eventscale-check-3 | completed | native-numerical-fit | dealer/arithmetic/iknp | 11.533 | 220.85 | 211.36 | 1054.4 |
@@ -573,8 +576,9 @@ The failed 64-bit fit remains unpriced. Dealer prices exclude real preprocessing
 | native-i-slope-box-3 | completed | native-numerical-fit | dealer | 0.122 | 612.28 | 579.67 | 644.0 |
 | native-i-cox-E100-2 | cancelled-superseded | diagnostic-only | — | unknown | 2724.06 | 2620.95 | 1711.2 |
 | native-i-cox-E100-72-dealer-2 | completed | native-numerical-fit | dealer/arithmetic/iknp | 2.757 | 529.38 | 512.82 | 1180.4 |
-| native-i-cox-E100-72-eda-2 | paused | diagnostic-only | — | unknown | 541.07 | 529.14 | 1468.8 |
+| native-i-cox-E100-72-eda-2 | failed | diagnostic-only | — | unknown | 1733.88 | 1695.33 | 1475.2 |
 | native-i-cox-E100-72-local-dealer-2 | completed | native-numerical-fit | dealer/arithmetic/iknp | 2.757 | 176.83 | 170.93 | 1173.5 |
+| native-i-cox-E100-72-memory-eda-2 | paused | diagnostic-only | — | unknown | 2701.42 | 2534.76 | 1498.7 |
 | native-i-cox-E100-dealer-2 | failed | diagnostic-only | — | unknown | 1320.49 | 1062.83 | 1157.7 |
 | native-i-cox-E100-eda-2 | cancelled-superseded | diagnostic-only | — | unknown | 2734.66 | 2549.78 | 1966.3 |
 | native-i-cox-E100-events-eda-2 | cancelled-superseded | diagnostic-only | — | unknown | 476.25 | 355.84 | 1374.7 |

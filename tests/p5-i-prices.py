@@ -107,6 +107,8 @@ def main(args):
              'The first, second and fourth use independently refined R references; raw package discrepancies are retained.', '',
              'The n=1,000 Cox fixture uses 72 fractional bits selected from its public moment-row bound.',
              'The failed 64-bit fit remains unpriced. Dealer prices exclude real preprocessing; every price retains its other exclusions in the ledger.', '',
+             'The first 72-bit MASCOT trial stopped at its final-log edaBit memory reservation and remains unpriced.',
+             'The compiler now sizes that reservation from the public circuit; the process-tree limit remains 2 GB.', '',
              '| Trial | Status | Scope | Backend | Native GB | Active wall s | CPU s | Peak MB |',
              '| --- | --- | --- | --- | ---: | ---: | ---: | ---: |']
     for record in records:
