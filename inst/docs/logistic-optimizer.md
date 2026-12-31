@@ -129,9 +129,9 @@ Information requests group at most 48 outputs; existing native tile, branch
 and memory checks remain unchanged. The end-to-end local-arithmetic
 certification limitation stated above remains.
 
-For eligible three-owner binomial score moments, the admitted raw-moment
+For eligible three-owner binomial IPW score moments, the admitted raw-moment
 layout now uses the existing protected row graph. The graph shares repeated
-weight factors and design columns across outputs, in batches of eight.
+weight factors and design columns across outputs, in batches of 24.
 Already released local totals are added once. Every owner's private cohort
 mask remains a factor. External weights, cross-owner components and columns
 with multiple factors retain the original product-chain implementation.
@@ -139,14 +139,23 @@ The output is exactly the same requested aggregate, with no component totals
 added to the release. The usual product quantization telescope is augmented
 by `gamma_16 = 16*eps/(1-16*eps)` times the absolute factor bands for local
 products, so cancellation does not erase their rounding allowance.
+These rank-one moments place the largest local column block at the final
+owner, using only the admitted public column locations to choose the order.
+Unlike link-series passes, their rank has no predictor-rectangle dependence.
 
-The IPW propensity pass starts at 52 fractional bits and a `1e-13` series
+Unweighted moments retain their cheaper original chain schedule. The IPW
+propensity pass starts at 52 fractional bits and a `1e-13` series
 tolerance; its `3e-12` coefficient goal is unchanged and failed certificates
 still refine automatically. Three-owner intermediate scores may keep their
 current precision while the gradient exceeds twice its error norm. An
 unresolved gradient must refine at the same coefficients before convergence.
 The existing first-two-owner ordering heuristic also applies to IPW; the
 input owner stays fixed.
+
+The initial information-budget proposal uses the same fourfold allowance
+for all three-owner fits. This is a work-scheduling proposal only: the full
+coefficient, reported-coordinate SE, covariance and deviance certificates
+are evaluated on the returned bounds, with the original refinement fallback.
 
 The synthetic continuation runners substitute an exact data-and-installed-
 build digest for random per-login revision labels in their test-only cache

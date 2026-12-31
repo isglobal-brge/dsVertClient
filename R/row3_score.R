@@ -179,9 +179,15 @@
 .vert_row3_moments <- function(base,names,conns,data,fraction) {
   values<-errors<-numeric();profiles<-list()
   traffic<-list(keys=0,inputs=0,replies=0,relay_legs=0)
-  for(ids in unname(split(seq_along(names),(seq_along(names)-1L)%/%8L))) {
+  sites<-names(conns)
+  columns<-c(base$plan$columns,base$plan$ipw$columns[-1L])
+  counts<-vapply(sites,function(s)sum(vapply(columns,function(col)identical(col$site,s),logical(1))),integer(1))
+  # Rank-one moments have no predictor rectangle. Put the largest local
+  # column block last, where many outputs share each forwarded factor.
+  site_order<-as.list(sites[order(counts,seq_along(sites))])
+  for(ids in unname(split(seq_along(names),(seq_along(names)-1L)%/%24L))) {
     z<-.vert_row3_score_pass(base,numeric(),"moments",data,conns,fraction,
-      list(outputs=as.list(ids),series=list()))
+      list(outputs=as.list(ids),series=list(),site_order=site_order))
     if(length(z$value)!=length(ids))stop("Incomplete row moment result",call.=FALSE)
     values[names[ids]]<-z$value;errors[names[ids]]<-z$error
     profiles<-c(profiles,z$profiles);traffic<-Map(`+`,traffic,z$traffic)

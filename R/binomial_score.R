@@ -69,7 +69,6 @@
   # Three owners: certified series on wider rectangles cost much more; the
   # coefficient certificate tightens this starting tolerance when it must.
   tolerance<-if(!is.null(model_options$tolerance))model_options$tolerance else if(precise)1e-14 else if(length(conns)==3L)1e-11 else 1e-12
-  final_proposal<-length(conns)==3L&&!precise&&is.null(ipw)&&is.null(attr(m,"raw.error"))
   coarse_objective<-length(conns)==3L&&tolerance<1e-9
   # A starting proposal only: standard errors usually scale as n^(-1/2),
   # while the matrix error bound grows with dimension. The certificate below
@@ -260,14 +259,13 @@
     initial<-NULL
     iterations_total<-iterations_total+opt$iterations;trials_total<-trials_total+opt$trials
     if(!opt$converged)stop("The protected logistic score did not converge",call.=FALSE)
-    # The complete-cohort proposal can spend up to half the SE goal on
-    # same-point information; the actual certificate still decides the fit.
+    # Propose the same information allowance for all three-owner fits;
+    # the actual certificate still decides the fit and any refinement.
     # A precise propensity needs a tighter coefficient radius, while its SE
     # requirement remains 1e-8. Budget information for that reported SE; the
     # full certificate independently checks both radii and requests refinement
     # if this provisional metric was optimistic.
-    information_budget<-if(length(conns)==3L).vert_information_budget(final_metric,
-      1e-8*if(final_proposal)4 else 1) else NULL
+    information_budget<-if(length(conns)==3L).vert_information_budget(final_metric,4e-8) else NULL
     if(!is.null(information_budget)&&information_budget>0) {
       information_scale<-if(is.null(gram_bound))length(design)*max(scale) else gram_bound
       sandwich<-.vert_gram_sandwich_bound(m,final_metric,predictors,intercept)

@@ -89,9 +89,13 @@ tryCatch({
   propensity<-allfit$propensity;fit<-allfit$outcome
   ps<-glm(treatment,binomial,cc,control=tight);mu<-fitted(ps);cc$iw<-ifelse(cc$t==1,1/mu,1/(1-mu))
   ref<-suppressWarnings(glm(outcome,fam,cc,weights=iw,control=tight))
-  pse<-sqrt(diag(solve(crossprod(model.matrix(ps)*sqrt(mu*(1-mu))))))
-  errors<-c(propensity=max(abs(coef(propensity)-coef(ps))),propensity_se=max(abs(propensity$se-pse)))
-  bounds<-c(propensity=propensity$score.error,propensity_se=propensity$se.error)
+  pV<-solve(crossprod(model.matrix(ps)*sqrt(mu*(1-mu))));pse<-sqrt(diag(pV))
+  errors<-c(propensity=max(abs(coef(propensity)-coef(ps))),propensity_se=max(abs(propensity$se-pse)),
+    propensity_covariance=max(abs(vcov(propensity)-pV)),
+    propensity_deviance=abs(propensity$deviance-ps$deviance)/max(1,abs(ps$deviance)))
+  bounds<-c(propensity=propensity$score.error,propensity_se=propensity$se.error,
+    propensity_covariance=propensity$covariance.error,
+    propensity_deviance=propensity$deviance.error/max(1,abs(ps$deviance)))
  } else stop('Unknown nonlinear family')
  if(family=='ordinal') {
   errors<-c(errors,coef=max(abs(coef(fit)-rb[seq_len(p)])),se=max(abs(fit$se-sqrt(diag(V)))),
@@ -106,6 +110,7 @@ tryCatch({
   errors<-c(errors,coef=max(abs(coef(fit)-coef(ref))),se=max(abs(fit$se-sqrt(diag(V)))),covariance=max(abs(vcov(fit)-V)),
    deviance=abs(fit$deviance-ref$deviance)/max(1,abs(ref$deviance)))
   bounds<-c(bounds,coef=fit$score.error,se=fit$se.error,deviance=fit$deviance.error/max(1,abs(ref$deviance)))
+  if(!is.null(fit$covariance.error))bounds<-c(bounds,covariance=fit$covariance.error)
  }
  names(bounds)<-sub('\\..*$','',names(bounds))
  count<-function(x,name)if(is.null(x[[name]]))NA_integer_ else x[[name]]
