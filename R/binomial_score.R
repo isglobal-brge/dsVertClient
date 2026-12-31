@@ -42,6 +42,20 @@
   },error=function(e)NULL)
 }
 
+# Local-column IPW information repeats middle-owner products most often.
+# Put the smallest block there and the largest at the input owner. This is
+# only a work proposal; every owner verifies the reordered series and graph.
+.vert_ipw_information_order <- function(columns,sites) {
+  if(length(sites)!=3L)return(NULL)
+  owners<-vapply(columns[-1L],function(z)if(is.null(z$site))"" else z$site,character(1))
+  if(!length(owners)||any(!owners%in%sites))return(NULL)
+  counts<-tabulate(match(owners,sites),nbins=3L)
+  if(max(counts)==min(counts))return(NULL)
+  last<-which.max(counts);remaining<-setdiff(seq_len(3L),last)
+  middle<-remaining[which.min(counts[remaining])]
+  sites[c(setdiff(remaining,middle),middle,last)]
+}
+
 .vert_binomial <- function(formula,data,weights,subset,offset,control,datasources,na.action="na.omit",model_options=list()) {
   conns<-.dsvert_datasources(datasources)
   # fraction, tolerance and start tune a precise fit (a propensity score or its
@@ -77,7 +91,7 @@
   gram_bound<-.vert_design_gram_bound(m,base$columns,intercept)
   if(!is.null(gram_bound))information_tolerance<-min(1e-7,1e-8*sqrt(m$n/1000))
   if(precise&&length(conns)!=3L)information_tolerance<-tolerance
-  score_budget<-if(length(conns)==3L)1e-4 else 1e-6
+  score_budget<-1e-6
   profiles<-list(attr(base$moments,"profiles"));information_budget<-NULL
   series<-function(beta,kind) {
     bands<-.vert_model_call(conns,data,base$model,"bands",list(coefficients=as.list(beta)))
@@ -89,6 +103,10 @@
     budget<-if(kind=="information")information_tolerance else
       if(kind=="objective"&&coarse_objective)1e-9 else max(tolerance,score_budget)
     site_order<-NULL
+    if(length(conns)==3L&&!is.null(ipw)&&kind=="information") {
+      site_order<-.vert_ipw_information_order(base$columns,names(radius))
+      if(!is.null(site_order))radius<-radius[site_order]
+    }
     if(length(conns)==3L&&(is.null(ipw)||kind!="information")) {
       # Keep the input owner fixed: moving it can enlarge the inner rank.
       # Swapping the first two owners leaves the inner rectangle unchanged.

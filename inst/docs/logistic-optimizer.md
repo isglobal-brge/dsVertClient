@@ -160,8 +160,11 @@ If that proposal fails, the original point is refined before the ordinary
 line search resumes. No coarse score authorizes a line-search acceptance or
 a returned fit.
 The existing first-two-owner ordering heuristic also applies to IPW scores
-and objectives; the input owner stays fixed. IPW information keeps its
-original order, avoiding extra middle-owner column branches.
+and objectives; the input owner stays fixed. For unequal blocks of local
+columns, IPW information puts the smallest block at the middle owner and the
+largest at the input owner. Equal blocks and columns spanning owners keep the
+original order. Every owner verifies the reordered series and graph, and the
+actual resulting enclosure must pass the same final certificate.
 
 The initial information-budget proposal uses a fourfold allowance for
 ordinary three-owner fits, eightfold for the propensity and sixteenfold for
