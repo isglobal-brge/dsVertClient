@@ -492,3 +492,41 @@ Only the GEE scale fit includes the protected influence guard. No new production
 | native-g-multinom4-2-tight | completed | native-numerical-fit / dealer | 1 | 0.120 | 61.40 | 32.52 | 168.2 |
 | native-g-multinom4-3 | failed | native-only / unpriced | 1 | unknown | 114.82 | 70.74 | 365.4 |
 | native-g-multinom4-3-tight | completed | native-numerical-fit / dealer | 1 | 1.106 | 77.23 | 64.21 | 364.0 |
+
+## Step H full preprocessing and fitted-model evidence
+
+All n=100,000 gate decisions remain undecided; no extrapolated price is substituted.
+Only completed, checked trials receive a price. Native numerical fits exclude production admission/entry and DSI encoding.
+Dealer and missing-guard exclusions remain explicit in the ledger. Entry retains the test dealer; piece A remains deferred.
+
+| Trial | Status | Scope | Nice | Native GB | Wall s | CPU s | Peak MB |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| native-h-compare-softspoken-3-1024 | censored-time | diagnostic-only | 10 | unknown | 870.17 | 740.62 | 520.3 |
+| native-h-cox-E100-softspoken-2 | censored-time | diagnostic-only | 10 | unknown | 871.70 | 788.54 | 1258.7 |
+| native-h-cox-E100-softspoken-eda-2 | censored-time | diagnostic-only | 10 | unknown | 873.52 | 607.16 | 1589.6 |
+| native-h-dabit-iknp-3-256 | completed | native-checked-preprocessing | 10 | 0.712 | 95.77 | 73.65 | 111.8 |
+| native-h-dabit-softspoken-3-1024-b1024 | completed | native-checked-preprocessing | 10 | 0.895 | 85.34 | 69.49 | 172.5 |
+| native-h-dabit-softspoken-3-1024-b256 | completed | native-checked-preprocessing | 10 | 2.229 | 232.10 | 173.73 | 167.3 |
+| native-h-dabit-softspoken-3-256 | completed | native-checked-preprocessing | 10 | 0.558 | 47.40 | 42.01 | 156.8 |
+| native-h-dabit-softspoken-batch-3-256 | completed | native-checked-preprocessing | 10 | 0.566 | 83.93 | 44.20 | 161.2 |
+| native-h-glmm-binomial-2 | cancelled-superseded | diagnostic-only | 10 | unknown | 179.69 | 124.09 | 504.7 |
+| native-h-glmm-fit192-binomial-2 | failed | diagnostic-only | 10 | unknown | 4.20 | 3.35 | 269.7 |
+| native-h-glmm-fit9-binomial-2 | cancelled-superseded | diagnostic-only | 10 | unknown | 249.66 | 205.08 | 432.2 |
+| native-h-glmm-scheduled-binomial-2 | failed | diagnostic-only | 10 | unknown | 498.04 | 323.35 | 496.4 |
+| native-h-glmm-scheduled-poisson-2 | failed | diagnostic-only | 10 | unknown | 519.57 | 328.76 | 481.9 |
+| native-h-glmm-series-binomial-2 | cancelled-superseded | diagnostic-only | 10 | unknown | 91.06 | 84.60 | 395.4 |
+| native-h-glmm-wide-binomial-2 | failed | diagnostic-only | 10 | unknown | 106.00 | 100.61 | 391.4 |
+| native-h-glmm-wide-poisson-2 | cancelled-superseded | diagnostic-only | 10 | unknown | 47.94 | 45.06 | 356.1 |
+| native-h-laplace-binomial-2 | completed | native-numerical-fit | 10 | 0.027 | 334.83 | 297.51 | 522.9 |
+| native-h-laplace-binomial-3 | completed | native-numerical-fit | 10 | 0.093 | 539.81 | 454.65 | 538.6 |
+| native-h-laplace-poisson-2 | cancelled-superseded | diagnostic-only | 10 | unknown | 590.55 | 207.58 | 433.0 |
+| native-h-laplace-poisson-2-nice0 | completed | native-numerical-fit | 0 | 0.024 | 379.14 | 299.02 | 457.2 |
+| native-h-laplace-poisson-3 | completed | native-numerical-fit | 10 | 0.083 | 399.62 | 349.22 | 520.6 |
+| native-h-multicov-2 | completed | native-numerical-fit | 10 | 0.960 | 150.68 | 90.98 | 204.1 |
+| native-h-multicov-3 | cancelled-superseded | diagnostic-only | 10 | unknown | 518.44 | 87.13 | 445.8 |
+| native-h-multicov-3-nice0 | completed | native-numerical-fit | 0 | 4.571 | 300.25 | 232.73 | 442.4 |
+| native-h-multicov-local-3 | completed | native-numerical-fit | 10 | 2.286 | 456.74 | 117.53 | 371.1 |
+| native-h-pql-2 | completed | native-numerical-fit | 10 | 0.004 | 9.65 | 9.22 | 124.1 |
+| native-h-pql-3 | completed | native-numerical-fit | 10 | 0.023 | 13.36 | 12.87 | 175.0 |
+| native-h-triple-iknp-2-256 | completed | native-checked-preprocessing | 10 | 0.015 | 2.68 | 1.74 | 50.3 |
+| native-h-triple-softspoken-2-256 | completed | native-checked-preprocessing | 10 | 0.012 | 1.21 | 1.03 | 55.5 |
