@@ -89,7 +89,7 @@
     budget<-if(kind=="information")information_tolerance else
       if(kind=="objective"&&coarse_objective)1e-9 else max(tolerance,score_budget)
     site_order<-NULL
-    if(length(conns)==3L) {
+    if(length(conns)==3L&&(is.null(ipw)||kind!="information")) {
       # Keep the input owner fixed: moving it can enlarge the inner rank.
       # Swapping the first two owners leaves the inner rectangle unchanged.
       site_order<-names(radius)[if(radius[2L]<radius[1L])c(2L,1L,3L) else seq_len(3L)]
@@ -134,6 +134,7 @@
   }
   evaluate<-function(beta,objective=FALSE) {
     refine_score<-.vert_refinement("The logistic score",3L)
+    unresolved<-FALSE
     repeat {
       refine_score()
       evaluations<<-evaluations+1L;message("Logistic score evaluation ",evaluations,".")
@@ -147,15 +148,17 @@
       score_budget<<-max(tolerance,min(score_budget,10^(floor(log10(max(size,.Machine$double.xmin)))-2)))
       # Tighten with the measured residual. Jumping straight from the first
       # coarse score to propensity precision repeats expensive fine rows while
-      # the optimizer is still far from its root. The same-point refinement
-      # below still forbids termination on an unresolved coarse score.
-      # Never terminate on a coarse-gradient root. Tighten this same point
-      # before BFGS can declare convergence; final certificates remain intact.
+      # the optimizer is still far from its root. An unresolved coarse score
+      # cannot authorize termination. Three owners may propose a corrected
+      # terminal point at full precision; a failed proposal refines this same
+      # point before the ordinary search resumes.
       resolved<-sqrt(sum(gradient^2))>2*sqrt(sum(error[-1]^2))
       if((resolved&&(length(conns)==3L||max(abs(gradient)/sqrt(pmax(scale,1)))>1e-6))||used<=tolerance)break
       score_budget<<-tolerance
+      if(length(conns)==3L&&!objective){unresolved<-TRUE;break}
     }
     list(value=z$value[1]-sum(beta*xy),gradient=gradient,error=unname(error),radius=z$radius,accurate=used<=tolerance,
+      unresolved=unresolved,
       link=if(length(conns)==3L)list(error=unname(z$function_error["mean"]),quantization=unname(z$error[-1])) else NULL)
   }
   # The response is binary in this stage. Fractional/grouped responses require
@@ -244,6 +247,7 @@
     final_metric<-initial_inverse
     stop_test<-function(beta,evaluation,inverse) {
       final_metric<<-inverse
+      if(isTRUE(evaluation$unresolved))return(FALSE)
       g<-sqrt(sum(evaluation$gradient^2))
       if(nzchar(Sys.getenv("DSVERT_STOP_TRACE")))message(sprintf("stop test: score %.3e error %.3e (threshold %.3e) accurate %s; coefficient bound %.3e goal %.3e",
         g,sqrt(sum(evaluation$error[-1]^2)),2*sqrt(sum(evaluation$error[-1]^2)),isTRUE(evaluation$accurate),2*max(rowSums(abs(inverse)))*g,coefficient_goal))
@@ -255,7 +259,8 @@
       # Strict contraction of the fixed scaled score is a certified merit
       # decrease at any magnitude. Avoid halving a useful complete-cohort step
       # solely because its starting score exceeds an absolute threshold.
-      contraction_limit=Inf)
+      contraction_limit=Inf,terminal_step=length(conns)==3L,
+      terminal_radius=1e-4/max(1,row_bound))
     initial<-NULL
     iterations_total<-iterations_total+opt$iterations;trials_total<-trials_total+opt$trials
     if(!opt$converged)stop("The protected logistic score did not converge",call.=FALSE)
@@ -265,7 +270,7 @@
     # requirement remains 1e-8. Budget information for that reported SE; the
     # full certificate independently checks both radii and requests refinement
     # if this provisional metric was optimistic.
-    information_budget<-if(length(conns)==3L).vert_information_budget(final_metric,4e-8) else NULL
+    information_budget<-if(length(conns)==3L).vert_information_budget(final_metric,if(precise)8e-8 else 4e-8) else NULL
     if(!is.null(information_budget)&&information_budget>0) {
       information_scale<-if(is.null(gram_bound))length(design)*max(scale) else gram_bound
       sandwich<-.vert_gram_sandwich_bound(m,final_metric,predictors,intercept)

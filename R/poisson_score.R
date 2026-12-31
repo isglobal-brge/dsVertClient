@@ -1,7 +1,8 @@
 # Safeguarded BFGS accepts an objective/score search or a convex slope search.
 # Curvature/information is requested once at the returned coefficients.
 .vert_bfgs <- function(evaluate,start,scale,tolerance=1e-10,maxit=100L,curvature=1,initial_inverse=NULL,initial_evaluation=NULL,
-                       slope_only=FALSE,stop_test=NULL,contraction_limit=1e-3) {
+                       slope_only=FALSE,stop_test=NULL,contraction_limit=1e-3,terminal_step=FALSE,terminal_radius=Inf) {
+  if(terminal_step&&is.null(stop_test))stop("A terminal proposal needs a certificate stopping test",call.=FALSE)
   if(length(curvature)!=1L||!is.finite(curvature)||curvature<=0)
     stop("The initial optimizer scale must be positive and finite",call.=FALSE)
   metric<-pmax(scale*curvature,.Machine$double.eps)
@@ -10,6 +11,19 @@
     stop("Invalid initial optimizer inverse",call.=FALSE)
   b<-start;current<-if(is.null(initial_evaluation))evaluate(b) else initial_evaluation
   h<-reset;trials<-0L
+  terminal<-function(at,z,inverse,iteration) {
+    candidate<-at-drop(inverse%*%z$gradient)
+    if(any(!is.finite(candidate))||sqrt(sum((candidate-at)^2))>terminal_radius)return(NULL)
+    refined<-evaluate(candidate);trials<<-trials+1L
+    if(!isTRUE(refined$unresolved)&&isTRUE(stop_test(candidate,refined,inverse)))
+      return(list(coefficients=candidate,evaluation=refined,iterations=iteration,trials=trials,converged=TRUE))
+    NULL
+  }
+  if(terminal_step&&isTRUE(current$unresolved)) {
+    proposed<-terminal(b,current,h,1L)
+    if(!is.null(proposed))return(proposed)
+    current<-evaluate(b);trials<-trials+1L
+  }
   stopped<-function()if(is.null(stop_test))max(abs(current$gradient)/sqrt(pmax(scale,1)))<=tolerance else
     isTRUE(stop_test(b,current,h))
   for(iter in seq_len(maxit)) {
@@ -21,6 +35,14 @@
     slope<-sum(direction*current$gradient);step<-1
     repeat {
       trial<-evaluate(b+step*direction);trials<-trials+1L
+      if(terminal_step&&isTRUE(trial$unresolved)) {
+        # A coarse root cannot authorize either a line-search acceptance or
+        # termination. Try one corrected point at full score precision for
+        # the caller's final certificate; otherwise refine the original point.
+        proposed<-terminal(b+step*direction,trial,h,iter+1L)
+        if(!is.null(proposed))return(proposed)
+        trial<-evaluate(b+step*direction);trials<-trials+1L
+      }
       if(slope_only) {
         # For a convex objective, its derivative along the step is increasing.
         # An upper bound on the endpoint derivative bounds the whole integral.
