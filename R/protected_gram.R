@@ -56,8 +56,8 @@
 .vert_model_call <- function(conns,data,model,action,request=list(),number=0L,value=NULL) {
   if(is.null(value))value<-.vert_token(request)
   send<-function(action,value,number) {
-    if(nchar(value,type="bytes")>1024L&&(action=="argument"||action=="row-put-raw"||
-       (startsWith(action,"row-")&&endsWith(action,"-last")))) {
+    if(nchar(value,type="bytes")>1024L&&(action%in%c("argument","row-put-raw","chain-put-raw")||
+       ((startsWith(action,"row-")||startsWith(action,"chain-"))&&endsWith(action,"-last")))) {
       header<-.vert_token(list(data=data,model=model,action=action,number=as.integer(number)))
       return(.vert_request(conns,call("vertModelDS",paste0(sprintf("%08d",nchar(header,type="bytes")),header,value))))
     }
@@ -533,9 +533,9 @@
 }
 
 .vert_score_pass <- function(base,coefficients,kind,data,conns,fraction,approximation=NULL) {
-  if(length(conns)==3L&&identical(base$plan$family,"binomial")&&identical(kind,"information")&&
-     length(coefficients)*(length(coefficients)+1)/2>=128L&&!is.null(approximation))
-    return(.vert_row3_information(base,coefficients,data,conns,fraction,approximation))
+  if(length(conns)==3L&&base$plan$family%in%c("binomial","negative.binomial","ordinal","survival")&&
+     kind%in%c("information","observed")&&!is.null(approximation))
+    return(.vert_row3_information(base,coefficients,data,conns,fraction,approximation,kind))
   # Amortize cold packing keys over at least one minimum-size row block and
   # a sufficiently wide information matrix. Small passes retain their producer.
   row_information<-base$plan$family%in%c("binomial","negative.binomial","ordinal","survival")&&is.null(base$plan$ipw)&&length(conns)==2L&&isTRUE(kind%in%c("information","observed"))&&base$plan$n>=8192L&&

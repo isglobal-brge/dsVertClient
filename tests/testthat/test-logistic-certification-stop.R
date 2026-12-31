@@ -53,3 +53,63 @@ test_that("coarse score uncertainty is refined before buying information", {
   }
   }
 })
+
+test_that("logistic proposals preserve precise, affine and weighted certificates", {
+  for(scenario in c("precise","affine","weighted")) {
+  precise<-scenario=="precise";weighted<-scenario=="weighted"
+  set.seed(9271);n<-300L;X<-cbind(1,x=rnorm(n),z=rnorm(n))
+  y<-rbinom(n,1,plogis(drop(X%*%c(.1,.3,-.2))))
+  w<-if(weighted)runif(n,1,2) else rep(1,n);mass<-sum(w)
+  all<-cbind(y=y,X[,-1]);center<-colSums(all*w)/mass
+  m<-.vert_moments(n,mass,center,crossprod(sweep(all,2,center)*sqrt(w)))
+  if(!precise)attr(m,"raw.error")<-list(mass=1e-15,first=setNames(rep(1e-14,3),colnames(all)),
+    second=matrix(1e-14,3,3,dimnames=list(colnames(all),colnames(all))))
+  if(weighted) {
+    attr(m,"ipw.design.radius")<-4;attr(m,"ipw.error")<-1e-15
+    attr(m,"ipw.square")<-c(value=mass*3,error=1e-12)
+  }
+  traffic<-list(keys=0,inputs=0,replies=0,relay_legs=0)
+  attr(m,'traffic')<-traffic;attr(m,'profiles')<-list();attr(m,'quantization')<-1e-16
+  attr(m,'weight_min')<-1
+  conns<-list(A='a',B='b',C='c');formula<-y~x+z
+  base<-list(moments=m,recipe=list(terms=terms(formula)),model='test',
+    plan=list(session='test',n=n,offsets=list()),
+    columns=lapply(seq_len(3L),function(j)list(name=colnames(all)[j],site=names(conns)[j])))
+  information<-objective<-list()
+  testthat::local_mocked_bindings(
+    .dsvert_datasources=function(...)conns,.vert_protected_moments=function(...)base,.vert_request=function(...)list(),
+    .vert_model_call=function(conns,data,model,action,request=list(),...) {
+      if(action=='bands')return(setNames(rep(list(list(radius=2,design_radius=4,predictor_error=0)),3),names(conns)))
+      if(action=='series')return(list(A=list(series=list())))
+      list()
+    },
+    .vert_score_pass=function(base,coefficients,kind,data,conns,fraction,approximation=NULL) {
+      eta<-drop(X%*%coefficients);mu<-plogis(eta)
+      value<-switch(kind,gradient=drop(crossprod(X,w*mu)),objective=sum(w*(pmax(eta,0)+log1p(exp(-abs(eta))))),
+        information={h<-crossprod(X,X*(w*mu*(1-mu)));unlist(lapply(1:3,function(i)h[i,seq_len(i)]))})
+      error<-rep(1e-14,length(value));fe<-approximation$tolerance
+      if(kind=='information') {
+        information[[length(information)+1L]]<<-c(fraction=fraction,tolerance=fe,target=approximation$quantization_target)
+        if(length(information)==1L)fe<-.001
+      }
+      if(kind=='objective') {
+        objective[[length(objective)+1L]]<<-c(fraction=fraction,tolerance=fe)
+        if(length(objective)==1L)error[]<-1
+      }
+      list(value=value,error=error,function_error=setNames(rep(fe,3),c('mean','information','softplus')),
+        function_rounding=c(mean=1e-16,information=1e-16,softplus=1e-16),traffic=traffic,profiles=list())
+    },.package='dsVertClient')
+  goal<-if(precise)3e-12 else 1e-8;full<-if(precise)56 else 48
+  options<-list(precise=precise);if(weighted)options$ipw<-list(radius=1e-13)
+  fit<-.vert_binomial(formula,'D',NULL,NULL,NULL,list(certificate_goal=goal),conns,model_options=options)
+  reference<-suppressWarnings(glm.fit(X,y,weights=w,family=binomial(),control=glm.control(epsilon=1e-15,maxit=100)))
+  expect_lte(max(abs(coef(fit)-coef(reference))),fit$score.error)
+  expect_lte(fit$score.error,goal);expect_lte(fit$se.error,1e-8)
+  expect_gte(length(information),2L);expect_equal(information[[1L]]['fraction'],c(fraction=32))
+  expect_gt(information[[1L]]['tolerance'],1e-14);expect_gt(information[[1L]]['target'],0)
+  expect_equal(information[[2L]]['fraction'],c(fraction=full))
+  expect_length(objective,2L);expect_equal(objective[[1L]]['fraction'],c(fraction=32))
+  expect_equal(objective[[2L]]['fraction'],c(fraction=full))
+  expect_lte(fit$deviance.error,1e-8*max(1,fit$deviance))
+  }
+})

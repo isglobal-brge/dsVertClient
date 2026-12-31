@@ -1,0 +1,27 @@
+test_that('continuation preserves every verified output and its enclosures', {
+  source(test_path('..','row3-piece-merge.R'),local=TRUE)
+  make<-function(value,error,fe,fr,tag)list(value=value,error=error,
+    function_error=c(information=fe),function_rounding=c(information=fr),
+    profiles=list(list(tag=tag)),traffic=list(keys=2,inputs=3,replies=4,relay_legs=14),
+    preparation_seconds=5)
+  a<-make(c(7,-3),c(.02,.04),.003,.001,'a')
+  b<-make(11,.01,.002,.0015,'b')
+  z<-row3_merge_pieces(list(a,b),c(2,1))
+  expect_identical(z$value,c(7,-3,11))
+  expect_identical(z$error,c(.02,.04,.01))
+  expect_identical(z$function_error,c(information=.003))
+  expect_identical(z$function_rounding,c(information=.0015))
+  expect_identical(z$profiles,list(list(tag='a'),list(tag='b')))
+  expect_identical(z$traffic,list(keys=4,inputs=6,replies=8,relay_legs=28))
+  expect_identical(z$preparation_seconds,10)
+  truth<-c(7.019,-3.039,11.009)
+  expect_true(all(abs(z$value-truth)<=z$error))
+  expect_identical(row3_merge_pieces(list(a),2),a)
+  expect_error(row3_merge_pieces(list(a,b),c(2,2)))
+  wrong<-b;names(wrong$function_error)<-'mean'
+  expect_error(row3_merge_pieces(list(a,wrong),c(2,1)))
+  wrong<-b;wrong$error<--1
+  expect_error(row3_merge_pieces(list(a,wrong),c(2,1)))
+  wrong<-b;wrong$value<-Inf
+  expect_error(row3_merge_pieces(list(a,wrong),c(2,1)))
+})

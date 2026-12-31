@@ -2,15 +2,59 @@
 # (theta/(theta+j))^2 - theta*p_i^2 - y_i*(1-p_i)^2],
 # p_i = mu_i/(theta+mu_i). For integer counts, differentiation gives
 # |dN/deta_i| <= (8/27) w_i (y_i+theta) and
-# |dN/dlog(theta)| <= (16/27) sum(w*y) + theta*sum(w).
-# Integrate the joint beta/log(theta) gradient over its Euclidean root ball.
-.vert_nb_theta_drift <- function(theta,mass,ysum,row_bound,radius) {
-  if(!is.finite(radius)||radius<0)return(Inf)
+# |dN/dlog(theta)| <= (8/27) sum(w*y) + theta*sum(w*p).
+# The two y-dependent terms in the latter derivative have opposite signs,
+# and each lies between zero and (8/27)*sum(w*y). Also
+# |dN/deta_i| <= (8/27)*w_i*max(y_i,theta), so admitted squares can replace
+# a worst-row bound by Cauchy--Schwarz. On a component ball, sum(w*p) grows
+# by at most exp(B*r_beta+r_theta), since |d log(p)/d logit(p)|<=1.
+# Integrate over the joint root ball and its certified component enclosures.
+# Each line segment to a root stays inside both enclosures, so either the
+# Euclidean gradient bound or the sum of component bounds can be used.
+.vert_nb_theta_drift <- function(theta,mass,ysum,row_bound,radius,beta_radius=radius,theta_radius=radius,
+                                 design_square=NULL,response_square=NULL,probability_sum=NULL) {
+  if(any(!is.finite(c(radius,beta_radius,theta_radius)))||min(radius,beta_radius,theta_radius)<0)return(Inf)
   if(radius==0)return(0)
-  upper<-theta*exp(radius)*mass
+  beta_radius<-min(radius,beta_radius);theta_radius<-min(radius,theta_radius)
+  theta_upper<-theta*exp(theta_radius);upper<-theta_upper*mass
   beta<-(8/27)*(ysum+upper)*row_bound
-  dispersion<-(16/27)*ysum+upper
-  (1+64*.Machine$double.eps)*radius*sqrt(beta^2+dispersion^2)
+  if(!is.null(design_square)||!is.null(response_square)) {
+    if(length(design_square)!=1L||length(response_square)!=1L||
+       any(!is.finite(c(design_square,response_square)))||min(design_square,response_square)<0)return(Inf)
+    beta<-min(beta,(8/27)*sqrt((response_square+theta_upper^2*mass)*design_square)*(1+64*.Machine$double.eps))
+  }
+  if(!is.null(probability_sum)) {
+    if(length(probability_sum)!=1L||!is.finite(probability_sum)||probability_sum<0)return(Inf)
+    upper<-theta_upper*min(mass,exp(row_bound*beta_radius+theta_radius)*probability_sum)*(1+64*.Machine$double.eps)
+  }
+  dispersion<-(8/27)*ysum+upper
+  (1+128*.Machine$double.eps)*min(radius*sqrt(beta^2+dispersion^2),beta*beta_radius+dispersion*theta_radius)
+}
+
+.vert_nb_squares <- function(m,response,predictors,intercept) {
+  x<-.vert_raw_gram(m,predictors,intercept);y<-.vert_raw_gram(m,response,FALSE)
+  if(is.null(x)||is.null(y))return(list(design=NULL,response=NULL))
+  list(design=sum(diag(x$value)+diag(x$error))*(1+64*nrow(x$value)*.Machine$double.eps),
+    response=unname(y$value[1,1]+y$error[1,1])*(1+64*.Machine$double.eps))
+}
+
+# A log-linear working model with Gaussian covariates gives
+# Cov(X,Y) = E(Y) Cov(X) beta. It proposes a start using released moments
+# only; neither this distribution nor its moment estimate of theta enters
+# the protected likelihood or the final joint-information certificate.
+.vert_nb_proposal <- function(m,response,predictors) {
+  tryCatch({
+    mean<-unname(m$center[response]);center<-unname(m$center[predictors])
+    if(!is.finite(mean)||mean<=0||!length(predictors))return(NULL)
+    covariance<-m$scatter[predictors,predictors,drop=FALSE]/m$mass
+    beta<-drop(solve(covariance,m$scatter[predictors,response]/m$mass))/mean
+    variance<-sum(beta*drop(covariance%*%beta))
+    intercept<-log(mean)-sum(center*beta)-variance/2
+    overdispersion<-(m$scatter[response,response]/m$mass+mean^2-mean)/(mean^2*exp(variance))-1
+    theta<-if(is.finite(overdispersion)&&overdispersion>0)1/overdispersion else NULL
+    if(any(!is.finite(c(intercept,beta))))return(NULL)
+    list(beta=c(intercept,beta),theta=theta)
+  },error=function(e)NULL)
 }
 
 .vert_nb <- function(formula,data,weights,subset,offset,control,datasources,na.action,init.theta=NULL) {
@@ -30,16 +74,31 @@
   xy_error<-.vert_xy_error(m,response,predictors,intercept)
   scale<-c(diag(gram),mass);traffic<-attr(m,"traffic");profiles<-list(attr(m,"profiles"))
   three<-length(conns)==3L
-  fraction<-if(three)56L else 52L;tolerance<-1e-14
+  # First accurate proposal only; retain the former full-precision sequence
+  # when any coefficient, SE, theta or statistic certificate rejects it.
+  precision_proposal<-three
+  fraction<-if(three)50L else 52L;tolerance<-if(three)1e-12 else 1e-14
   score_budget<-if(three)1e-6 else tolerance
-  row_bound<-0;evaluations<-0L;iterations<-0L;coefficient_goal<-if(three)1e-8 else 1e-11;last_inverse<-NULL
+  row_bound<-0;evaluations<-0L;iterations<-0L;coefficient_goal<-if(three)1e-9 else 1e-11;last_inverse<-NULL
+  information_passes<-0L;information_target<-NULL
   previous_error<-Inf;stagnant<-0L
   maxit<-if(is.null(control$maxit))100L else control$maxit
   start<-setNames(rep(0,p+1L),c(design,"log(theta)"))
   if(intercept)start[1]<-log(max(m$center[response],.Machine$double.eps))
   theta<-if(is.null(init.theta))max(.1,m$center[response]^2/max(m$scatter[response,response]/mass-m$center[response],.1)) else init.theta
   if(length(theta)!=1L||!is.finite(theta)||theta<=0)stop("Supply a positive finite init.theta",call.=FALSE)
-  start[p+1L]<-log(theta)
+  start[p+1L]<-log(theta);starting_inverse<-NULL
+  if(three&&intercept&&!length(base$plan$offsets)) {
+    proposal<-.vert_nb_proposal(m,response,predictors)
+    if(!is.null(proposal)) {
+      start[seq_len(p)]<-proposal$beta
+      if(is.null(init.theta)&&!is.null(proposal$theta))start[p+1L]<-log(proposal$theta)
+      t<-exp(start[p+1L])
+      working<-.vert_gaussian_information(m,predictors,proposal$beta,function(eta)t*stats::plogis(eta-log(t)))
+      if(!is.null(working))starting_inverse<-tryCatch(chol2inv(chol(working)),error=function(e)NULL)
+      if(!is.null(starting_inverse)&&any(!is.finite(starting_inverse)))starting_inverse<-NULL
+    }
+  }
   run<-function(b,kind,budget=tolerance) {
     beta<-b[seq_len(p)];theta<-exp(b[p+1L]);args<-list(coefficients=as.list(beta),theta=theta)
     bands<-.vert_model_call(conns,data,base$model,"bands",args)
@@ -48,7 +107,16 @@
     budget<-if(kind=="information")tolerance else max(tolerance,score_budget)
     approx<-c(args,list(kind=kind,radius=radius,tolerance=budget))
     series<-.vert_model_call(conns[1],data,base$model,"series",approx)[[1]]$series
-    z<-.vert_score_pass(base,beta,kind,data,conns,fraction,list(theta=theta,radius=radius,tolerance=budget,series=series))
+    approximation<-list(theta=theta,radius=radius,tolerance=budget,series=series)
+    pass_fraction<-fraction
+    if(three&&kind=="score"&&budget>tolerance) {
+      pass_fraction<-min(fraction,32L)
+      approximation$quantization_target<-budget*min(mass,ysum+theta*mass)/4
+    }
+    if(three&&kind=="information"&&information_passes==0L&&!is.null(information_target)) {
+      pass_fraction<-min(fraction,32L);approximation$quantization_target<-information_target
+    }
+    z<-.vert_score_pass(base,beta,kind,data,conns,pass_fraction,approximation)
     predictor_error<-sum(vapply(bands,function(x)if(is.null(x$predictor_error))0 else x$predictor_error,numeric(1)))
     if(!three)z$function_error<-z$function_error+c(mean=.25,information=.25,softplus=1)[names(z$function_error)]*predictor_error
     traffic<<-Map(`+`,traffic,z$traffic);profiles[[length(profiles)+1L]]<<-z$profiles
@@ -80,24 +148,28 @@
       dim*eps/(1-dim*eps)*max(rowSums(abs(h)%*%abs(inverse)))
     list(norm=if(residual<1)max(rowSums(abs(inverse)))/(1-residual) else Inf,residual=residual)
   }
-  refine<-.vert_refinement("The negative-binomial fit",8L)
+  refine<-.vert_refinement("The negative-binomial fit",if(three)9L else 8L)
   repeat {
     refine()
     theta<-exp(start[p+1]);curvature<-max(1e-4,theta*m$center[response]/(theta+m$center[response]))
     initial<-matrix(0,p+1,p+1);initial[seq_len(p),seq_len(p)]<-.vert_inverse(gram)/curvature
+    if(!is.null(starting_inverse))initial[seq_len(p),seq_len(p)]<-starting_inverse
     # A null-model scale for log(theta), approaching the Poisson-limit Fisher
     # curvature. This only proposes BFGS steps; the objective search and final
     # joint-information certificate still decide acceptance.
     theta_curvature<-if(three)max(1e-4,.5*mass*(m$center[response]/(theta+m$center[response]))^2) else mass
     initial[p+1,p+1]<-1/theta_curvature
     if(!is.null(last_inverse))initial<-last_inverse
+    final_metric<-initial
     opt<-.vert_bfgs(evaluate,start,scale,maxit=maxit,initial_inverse=initial,
-      stop_test=function(b,z,h)isTRUE(z$accurate)&&(2*max(rowSums(abs(h)))*sqrt(sum(z$gradient^2))<coefficient_goal||
-        sqrt(sum(z$gradient^2))<=2*sqrt(sum(z$error[-1]^2))))
+      stop_test=function(b,z,h){final_metric<<-h;isTRUE(z$accurate)&&(2*max(rowSums(abs(h)))*sqrt(sum(z$gradient^2))<coefficient_goal||
+        sqrt(sum(z$gradient^2))<=2*sqrt(sum(z$error[-1]^2)))})
     if(!opt$converged)stop("The protected negative-binomial score did not converge",call.=FALSE)
     iterations<-iterations+opt$iterations;b<-opt$coefficients;theta<-exp(b[p+1])
     message("Computing negative-binomial information at the final coefficients.")
-    z<-run(b,"information")
+    information_target<-.vert_information_budget(final_metric,1e-8)/(8*(p+1L)*max(1,theta^2,1/theta^2))
+    if(!is.finite(information_target)||information_target<=0)information_target<-NULL
+    z<-run(b,"information");information_passes<-information_passes+1L
     v<-z$value;e<-z$error;k<-2*np;hbeta<-unpack(v[seq_len(np)])
     expected<-theta*unpack(v[np+seq_len(np)])
     cross<-theta*v[k+seq_len(p)]-v[k+p+seq_len(p)]
@@ -137,10 +209,13 @@
     theta_same_error<-theta_total_error/theta^2
     theta_info_error<-.vert_nb_theta_error(v[k+2*p+3],e[k+2*p+3],theta_info,theta_same_error,row_bound,theta_radius,beta_radius)
     mass_error<-if(is.null(raw_error$mass))0 else raw_error$mass
+    squares<-.vert_nb_squares(m,response,predictors,intercept)
+    probability_sum<-(abs(v[k+2*p+2])+e[k+2*p+2]+(mass+mass_error)*z$function_error["mean"])*(1+64*.Machine$double.eps)
     theta_change<-.vert_nb_theta_drift(theta,mass+mass_error,
-      ysum+y_error+4*.Machine$double.eps*abs(ysum),row_bound,radius)
-    theta_info_error<-min(theta_info_error,exp(2*radius)*(theta_total_error+theta_change)/theta^2+
-      abs(theta_info)*expm1(2*radius))
+      ysum+y_error+4*.Machine$double.eps*abs(ysum),row_bound,radius,beta_radius,theta_radius,
+      squares$design,squares$response,probability_sum)
+    theta_info_error<-min(theta_info_error,exp(2*theta_radius)*(theta_total_error+theta_change)/theta^2+
+      abs(theta_info)*expm1(2*theta_radius))
     reported<-.vert_coordinate_report(.vert_coordinate_matrix(m,design),b[seq_len(p)],covariance,beta_radius,cov_error)
     valid<-valid&&reported$coef<=1e-8&&reported$se<=1e-8
     theta_se_error<-if(theta_info>theta_info_error)theta_info_error/(sqrt(theta_info)*sqrt(theta_info-theta_info_error)*(sqrt(theta_info)+sqrt(theta_info-theta_info_error))) else Inf
@@ -155,7 +230,11 @@
     stagnant<-if(is.finite(previous_error)&&error_ratio>=.9*previous_error)stagnant+1L else 0L
     previous_error<-error_ratio
     if(stagnant>=2L)stop("The negative-binomial numerical certificate could not meet the numerical error bound. Check for nearly redundant columns or extreme weights and refit; if this persists, ask the administrator to update dsVert.",call.=FALSE)
-    fraction<-fraction+4L;tolerance<-tolerance/16;score_budget<-tolerance;start<-b;coefficient_goal<-coefficient_goal/16;last_inverse<-inverse
+    if(precision_proposal) {
+      fraction<-56L;tolerance<-1e-14;precision_proposal<-FALSE
+      previous_error<-Inf;stagnant<-0L
+    } else {fraction<-fraction+4L;tolerance<-tolerance/16}
+    score_budget<-tolerance;start<-b;coefficient_goal<-coefficient_goal/16;last_inverse<-inverse
     message("Refining negative-binomial precision to meet the inference error budget (coefficient bound ",
       signif(radius,3),", SE bound ",signif(se_error,3),", theta SE bound ",signif(theta_se_error,3),").")
     # XY is part of the score's error budget too. Refining only link passes
@@ -177,6 +256,8 @@
     xy_error<-.vert_xy_error(m,response,predictors,intercept)
   }
   deviance<-2*(score0$value-score0$saturated)
+  # The null fit has its own optimizer; keep its previous precision schedule.
+  if(precision_proposal){fraction<-56L;tolerance<-1e-14;score_budget<-tolerance}
   null_start<-b;null_start[seq_len(p)]<-0
   if(intercept) {
     null_start[1]<-log(max(m$center[response],.Machine$double.eps))
@@ -189,7 +270,7 @@
     theta=theta,SE.theta=se_theta,twologlik=-2*score0$value,aic=2*score0$value+2*(p+1),
     rank=p,df.residual=m$n-p,df.null=m$n-as.integer(intercept),nobs=m$n,dispersion=1,
     family=MASS::negative.binomial(theta),formula=stats::as.formula(formula),terms=terms,
-    converged=TRUE,iter=iterations,score.evaluations=evaluations,traffic=traffic,profiles=profiles,
+    converged=TRUE,iter=iterations,score.evaluations=evaluations,information.passes=information_passes,traffic=traffic,profiles=profiles,
     score.error=beta_radius,se.error=se_error,theta.error=theta_error,theta.se.error=theta_se_error,
     logLik.error=score0$error[1]+g*radius,deviance.error=deviance_error,
     error.scope="Analytic link approximation, protected quantization and optimizer residual; local floating point is not fully certified")

@@ -13,22 +13,32 @@
     if(!is.finite(explained)||explained<0||explained>=.5)return(NULL)
     slopes<-linear/(1-explained)
     start<-c(qlogis(mu)-sum((center+.5*(1-2*mu)*cross/curvature)*slopes),slopes)
+    H<-.vert_gaussian_information(m,predictors,start,function(eta)stats::plogis(eta)*stats::plogis(-eta))
+    if(is.null(H))return(NULL)
+    inverse<-chol2inv(chol(H))
+    if(any(!is.finite(c(start,inverse))))return(NULL)
+    list(start=start,inverse=inverse)
+  },error=function(e)NULL)
+}
+
+# Gaussian quadrature proposes a working metric from released moments only.
+# It is not an information estimate or an error certificate for the fitted
+# model. Callers still evaluate protected scores and certify final inference.
+.vert_gaussian_information <- function(m,predictors,start,weight) {
+  tryCatch({
+    n<-m$mass;center<-unname(m$center[predictors])
+    covariance<-m$scatter[predictors,predictors,drop=FALSE]/n
     C<-rbind(0,cbind(0,covariance));a<-c(1,center)
     variance<-sum(start*drop(C%*%start))
     if(!is.finite(variance)||variance<=.Machine$double.eps)return(NULL)
     k<-drop(C%*%start)/sqrt(variance)
-    # Gaussian quadrature only proposes a positive working metric. Its error
-    # does not enter the model; BFGS uses certified protected score evaluations.
     J<-matrix(0,20L,20L)
     J[cbind(1:19,2:20)]<-J[cbind(2:20,1:19)]<-sqrt(1:19)
     rule<-eigen(J,symmetric=TRUE);nodes<-rule$values;weights<-rule$vectors[1L,]^2
-    eta<-sum(a*start)+sqrt(variance)*nodes
-    q<-stats::plogis(eta)*stats::plogis(-eta)
+    eta<-sum(a*start)+sqrt(variance)*nodes;q<-weight(eta)
+    if(length(q)!=length(nodes)||any(!is.finite(q)|q<=0))return(NULL)
     m0<-sum(weights*q);m1<-sum(weights*q*nodes);m2<-sum(weights*q*nodes^2)
-    H<-n*(m0*(C+tcrossprod(a))+m1*(tcrossprod(a,k)+tcrossprod(k,a))+(m2-m0)*tcrossprod(k))
-    inverse<-chol2inv(chol(H))
-    if(any(!is.finite(c(start,inverse))))return(NULL)
-    list(start=start,inverse=inverse)
+    n*(m0*(C+tcrossprod(a))+m1*(tcrossprod(a,k)+tcrossprod(k,a))+(m2-m0)*tcrossprod(k))
   },error=function(e)NULL)
 }
 
@@ -60,14 +70,14 @@
   # coefficient certificate tightens this starting tolerance when it must.
   tolerance<-if(!is.null(model_options$tolerance))model_options$tolerance else if(precise)1e-14 else if(length(conns)==3L)1e-11 else 1e-12
   final_proposal<-length(conns)==3L&&!precise&&is.null(ipw)&&is.null(attr(m,"raw.error"))
-  coarse_objective<-final_proposal&&tolerance<1e-9
+  coarse_objective<-length(conns)==3L&&tolerance<1e-9
   # A starting proposal only: standard errors usually scale as n^(-1/2),
   # while the matrix error bound grows with dimension. The certificate below
   # independently decides whether this proposal is sufficient.
   information_tolerance<-min(1e-8,1e-9*sqrt(m$n/1000)*20/length(design))
   gram_bound<-.vert_design_gram_bound(m,base$columns,intercept)
   if(!is.null(gram_bound))information_tolerance<-min(1e-7,1e-8*sqrt(m$n/1000))
-  if(precise)information_tolerance<-tolerance
+  if(precise&&length(conns)!=3L)information_tolerance<-tolerance
   score_budget<-1e-6
   profiles<-list(attr(base$moments,"profiles"));information_budget<-NULL
   series<-function(beta,kind) {
@@ -95,7 +105,7 @@
   run<-function(beta,kind) {
     approximation<-series(beta,kind)
     pass_fraction<-fraction
-    if(length(conns)==3L&&!precise&&is.null(attr(m,"raw.error"))&&kind=="gradient"&&
+    if(length(conns)==3L&&kind=="gradient"&&
        approximation$tolerance>tolerance&&min(scale)>0) {
       # Early link proposals need only a coarse score. Start their protected
       # accumulation lower, then let its actual factor/error bounds raise the
@@ -107,7 +117,7 @@
       approximation$quantization_target<-information_budget/(4*length(design))
       # Its first accumulation can use the same adaptive budget. Any failed
       # certificate buys subsequent information at the full base precision.
-      if(!precise&&is.null(attr(m,"raw.error"))&&information_passes==1L)
+      if(information_passes==1L)
         pass_fraction<-min(fraction,32L)
     }
     if(kind=="objective"&&coarse_objective) {
@@ -144,7 +154,8 @@
       if((max(abs(gradient)/sqrt(pmax(scale,1)))>1e-6&&resolved)||used<=tolerance)break
       score_budget<<-tolerance
     }
-    list(value=z$value[1]-sum(beta*xy),gradient=gradient,error=unname(error),radius=z$radius,accurate=used<=tolerance)
+    list(value=z$value[1]-sum(beta*xy),gradient=gradient,error=unname(error),radius=z$radius,accurate=used<=tolerance,
+      link=if(length(conns)==3L)list(error=unname(z$function_error["mean"]),quantization=unname(z$error[-1])) else NULL)
   }
   # The response is binary in this stage. Fractional/grouped responses require
   # their separate protected binomial normalization constant.
@@ -208,16 +219,22 @@
       gram<-rbind(c(m$mass,first),cbind(first,gram))
     }
     initial_inverse<-.vert_inverse(gram)/curvature
-    if(length(conns)==3L&&!precise&&is.null(ipw)&&!length(offsets)&&
-       !is.null(initial)&&intercept&&length(predictors)) {
+    if(length(conns)==3L&&!length(offsets)&&iterations_total==0L&&
+       is.null(model_options$start)&&intercept&&length(predictors)) {
       proposal<-.vert_binomial_proposal(m,response,predictors)
       if(!is.null(proposal)) {
-        candidate<-setNames(proposal$start,design);trial<-evaluate(candidate)
-        unit<-sqrt(pmax(scale,1))
-        upper<-sqrt(sum(((abs(trial$gradient)+trial$error[-1L])/unit)^2))
-        lower<-sqrt(sum((pmax(0,abs(initial$gradient)-initial$error[-1L])/unit)^2))
-        if(is.finite(upper)&&upper<lower) {
+        candidate<-setNames(proposal$start,design)
+        # Weighted/private moments also propose a start. With no exact null
+        # score, BFGS evaluates that proposal before making any decision.
+        if(is.null(initial)) {
+          start<-candidate;initial_inverse<-proposal$inverse
+        } else {
+          trial<-evaluate(candidate);unit<-sqrt(pmax(scale,1))
+          upper<-sqrt(sum(((abs(trial$gradient)+trial$error[-1L])/unit)^2))
+          lower<-sqrt(sum((pmax(0,abs(initial$gradient)-initial$error[-1L])/unit)^2))
+          if(is.finite(upper)&&upper<lower) {
           start<-candidate;initial<-trial;initial_inverse<-proposal$inverse
+          }
         }
       }
     }
@@ -237,14 +254,18 @@
       # Strict contraction of the fixed scaled score is a certified merit
       # decrease at any magnitude. Avoid halving a useful complete-cohort step
       # solely because its starting score exceeds an absolute threshold.
-      contraction_limit=if(final_proposal&&!length(offsets))Inf else 1e-3)
+      contraction_limit=Inf)
     initial<-NULL
     iterations_total<-iterations_total+opt$iterations;trials_total<-trials_total+opt$trials
     if(!opt$converged)stop("The protected logistic score did not converge",call.=FALSE)
     # The complete-cohort proposal can spend up to half the SE goal on
     # same-point information; the actual certificate still decides the fit.
+    # A precise propensity needs a tighter coefficient radius, while its SE
+    # requirement remains 1e-8. Budget information for that reported SE; the
+    # full certificate independently checks both radii and requests refinement
+    # if this provisional metric was optimistic.
     information_budget<-if(length(conns)==3L).vert_information_budget(final_metric,
-      certificate_goal*if(final_proposal)4 else 1) else NULL
+      1e-8*if(final_proposal)4 else 1) else NULL
     if(!is.null(information_budget)&&information_budget>0) {
       information_scale<-if(is.null(gram_bound))length(design)*max(scale) else gram_bound
       information_tolerance<-min(information_tolerance,information_budget/(4*information_scale))
@@ -266,7 +287,8 @@
         z<-.vert_glm_certificate(m,h,inverse,opt$evaluation$gradient,opt$evaluation$error[-1],
           info$error+information_scale*function_error,response,predictors,intercept,row_bound,norm,
           weight_error=weights,residual_mass=if(weights>0)(1+1e-6)*sqrt(m$mass*sum(scale)) else 0,
-          weight_score=if(weights>0).vert_ipw_score_shift(m,ipw,(1+1e-6)*sum(scale),weights),coefficients=opt$coefficients)
+          weight_score=if(weights>0).vert_ipw_score_shift(m,ipw,(1+1e-6)*sum(scale),weights),coefficients=opt$coefficients,
+          score_link=opt$evaluation$link)
         z$hard<-z$valid;z$valid<-z$valid&&z$coef<=certificate_goal;z
       }
       certificate<-certify(info$function_error["information"])

@@ -180,32 +180,65 @@
     at<-c(i,j);at<-at[real[at]]
     if(any(owner[at]==sites[3L])&&any(owner[at]==sites[2L]))at[owner[at]==sites[2L]][1L] else 0L
   },integer(1))),use.names=FALSE)
-  unlist(lapply(split(seq_along(family),family),function(ids)
-    split(ids,(seq_along(ids)-1L)%/%width)),recursive=FALSE,use.names=FALSE)
+  # Put equal middle-owner products together, then fill complete batches.
+  # A separate partly empty batch per product repeats all input uploads and
+  # probes. The server packs more nodes when a batch spans several products,
+  # keeping its live forwarded-row budget unchanged.
+  ids<-unlist(split(seq_along(family),family),use.names=FALSE)
+  unname(split(ids,(seq_along(ids)-1L)%/%width))
 }
 
-.vert_row3_information_piece <- function(base,coefficients,data,conns,fraction,approximation,outputs) {
+.vert_row3_information_piece <- function(base,coefficients,data,conns,fraction,approximation,outputs,kind="information") {
   approximation$outputs<-as.list(outputs)
-  .vert_row3_score_pass(base,coefficients,"information",data,conns,fraction,approximation)
+  .vert_row3_score_pass(base,coefficients,kind,data,conns,fraction,approximation)
 }
 
-.vert_row3_information <- function(base,coefficients,data,conns,fraction,approximation) {
+.vert_row3_information <- function(base,coefficients,data,conns,fraction,approximation,kind="information") {
   sites<-if(is.null(approximation$site_order))names(conns) else as.character(unlist(approximation$site_order))
-  groups<-.vert_row3_information_groups(base,sites);count<-length(coefficients)*(length(coefficients)+1L)/2L
-  if(!identical(sort(unlist(groups,use.names=FALSE)),seq_len(count)))stop("Incomplete information plan",call.=FALSE)
+  q<-length(coefficients);triangle<-q*(q+1L)/2L
+  family<-base$plan$family;mapping<-NULL
+  if(is.null(family)||identical(family,"binomial")) {
+    groups<-.vert_row3_information_groups(base,sites);count<-triangle
+  } else if(identical(family,"negative.binomial")) {
+    count<-2L*triangle+2L*q+3L;mapping<-seq_len(count)
+    if(isTRUE(attr(base$recipe$terms,"intercept")==1L)) {
+      # Multiplication by the intercept is the identity. Both linear blocks
+      # and their scalar intercept totals already occur in the two triangles.
+      first<-seq_len(q)*(seq_len(q)-1L)/2L+1L
+      mapping[2L*triangle+seq_len(q)]<-triangle+first
+      mapping[2L*triangle+q+seq_len(q)]<-first
+      mapping[2L*triangle+2L*q+1:2]<-c(1L,triangle+1L)
+    }
+    information<-unique(mapping[c(seq_len(triangle),2L*triangle+q+seq_len(q),count-2L)])
+    mean<-unique(mapping[c(triangle+seq_len(triangle),2L*triangle+seq_len(q),count-1:0)])
+    # Separate function families so a lighter mean series does not inherit
+    # the information series' precision or repeat its inputs in mixed batches.
+    groups<-unlist(lapply(list(information,mean),function(ids)
+      unname(split(ids,(seq_along(ids)-1L)%/%24L))),recursive=FALSE,use.names=FALSE)
+  } else {
+    count<-switch(family,ordinal=(q-1L)*q/2L+q*length(approximation$cutpoints),
+      survival=((q-1L)*q/2L+q*length(approximation$periods))*if(kind=="observed")2L else 1L)
+    # Encrypted output accumulators dominate scratch for multi-function
+    # information. Bound their number independently of periods or columns.
+    ids<-seq_len(count);groups<-unname(split(ids,(ids-1L)%/%16L))
+  }
+  if(is.null(mapping))mapping<-seq_len(count)
+  if(!identical(as.numeric(sort(unlist(groups,use.names=FALSE))),as.numeric(sort(unique(mapping)))))stop("Incomplete information plan",call.=FALSE)
   values<-errors<-rep(NA_real_,count);profiles<-list();metrics<-list(keys=0,inputs=0,replies=0,relay_legs=0)
   preparation<-0;fe<-fr<-NULL
   for(k in seq_along(groups)) {
     message("Information batch ",k," of ",length(groups),".")
     ids<-groups[[k]]
-    z<-.vert_row3_information_piece(base,coefficients,data,conns,fraction,approximation,ids)
+    z<-if(identical(kind,"information"))
+      .vert_row3_information_piece(base,coefficients,data,conns,fraction,approximation,ids) else
+      .vert_row3_information_piece(base,coefficients,data,conns,fraction,approximation,ids,kind)
     if(length(z$value)!=length(ids)||length(z$error)!=length(ids))stop("Incomplete information batch",call.=FALSE)
     values[ids]<-z$value;errors[ids]<-z$error;profiles<-c(profiles,z$profiles)
     metrics<-Map(`+`,metrics,z$traffic);preparation<-preparation+z$preparation_seconds
     fe<-if(is.null(fe))z$function_error else pmax(fe,z$function_error)
     fr<-if(is.null(fr))z$function_rounding else pmax(fr,z$function_rounding)
   }
-  list(value=values,error=errors,function_error=fe,function_rounding=fr,profiles=profiles,
+  list(value=values[mapping],error=errors[mapping],function_error=fe,function_rounding=fr,profiles=profiles,
     traffic=metrics,preparation_seconds=preparation)
 }
 
@@ -238,7 +271,6 @@
 .vert_row3_nb_constant <- function(base,coefficients,approximation,prepared) {
   if(!identical(base$plan$family,"negative.binomial")||is.null(base$plan$offsets)||
      length(base$plan$offsets)||!is.null(base$plan$weight)||any(coefficients[-1L]!=0)||
-     !is.null(attr(base$moments,"raw.error"))||
      any(vapply(prepared,function(z)is.null(z$constant_factors),logical(1))))return(NULL)
   p<-length(coefficients);values<-errors<-numeric()
   for(z in prepared)for(k in names(z$local_values)) {
@@ -256,12 +288,22 @@
   theta<-approximation$theta;ysum<-m$mass*m$center[y]
   first<-c(m$mass,m$mass*m$center[x]);xy<-c(ysum,m$scatter[x,y]+m$mass*m$center[x]*m$center[y])
   mean<-scalar("mean");softplus<-scalar("softplus");q<-mean$value;sp<-softplus$value;mass<-ysum+theta*m$mass
+  raw<-attr(m,"raw.error");mass_error<-if(is.null(raw))0 else raw$mass
+  first_error<-if(is.null(raw))rep(0,p) else c(mass_error,raw$first[x])
+  y_error<-if(is.null(raw))0 else raw$first[y]
+  # Affine admission releases these raw moments with component enclosures.
+  # Reconstructing their first/cross totals and multiplying constant links
+  # must charge those enclosures, including the mass in theta*mass.
+  eps<-16*.Machine$double.eps
+  first_error<-first_error+eps*abs(first)
+  xy_error<-.vert_xy_error(m,y,x,TRUE)+eps*c(abs(ysum),abs(m$scatter[x,y])+abs(m$mass*m$center[x]*m$center[y]))
+  total_error<-y_error+abs(theta)*mass_error+eps*(abs(ysum)+abs(theta*m$mass))
   values['1']<-mass*sp;values[as.character(1L+seq_len(p))]<-q*(xy+theta*first)
   values[as.character(p+2L)]<-m$mass*sp;values[as.character(p+3L)]<-mass*q
-  eps<-16*.Machine$double.eps
-  errors['1']<-eps*abs(mass*sp);errors[as.character(1L+seq_len(p))]<-eps*abs(q)*(abs(xy)+theta*abs(first))
-  errors[as.character(1L+seq_len(p))]<-errors[as.character(1L+seq_len(p))]+abs(q)*.vert_xy_error(m,y,x,TRUE)
-  errors[as.character(p+2L)]<-eps*abs(m$mass*sp);errors[as.character(p+3L)]<-eps*abs(mass*q)
+  errors['1']<-abs(sp)*total_error+eps*abs(mass*sp)
+  errors[as.character(1L+seq_len(p))]<-abs(q)*(xy_error+abs(theta)*first_error)+eps*abs(q)*(abs(xy)+abs(theta*first))
+  errors[as.character(p+2L)]<-abs(sp)*mass_error+eps*abs(m$mass*sp)
+  errors[as.character(p+3L)]<-abs(q)*total_error+eps*abs(mass*q)
   order<-as.character(seq_len(p+8L));list(value=unname(values[order]),error=unname(errors[order]),
     constant_error=c(mean=mean$error,softplus=softplus$error))
 }

@@ -13,10 +13,39 @@ test_that("NB dispersion information drift covers the joint parameter ball", {
       delta<-rnorm(3);delta<-delta*r/sqrt(sum(delta^2))
       after<-information(b+delta[1:2],theta*exp(delta[3]))
       expect_lte(abs(after-before),bound)
+      split<-.vert_nb_theta_drift(theta,sum(w),sum(w*y),radius,r,
+        sqrt(sum(delta[1:2]^2)),abs(delta[3]))
+      expect_lte(abs(after-before),split)
+      expect_lte(split,bound)
+      sharp<-.vert_nb_theta_drift(theta,sum(w),sum(w*y),radius,r,
+        sqrt(sum(delta[1:2]^2)),abs(delta[3]),sum(w*rowSums(x^2)),sum(w*y^2),
+        sum(w*plogis(drop(x%*%b)-log(theta))))
+      expect_lte(abs(after-before),sharp)
+      expect_lte(sharp,split*(1+128*.Machine$double.eps))
     }
   }
   expect_identical(.vert_nb_theta_drift(1,80,240,radius,0),0)
   expect_identical(.vert_nb_theta_drift(1,80,240,radius,Inf),Inf)
+  expect_identical(.vert_nb_theta_drift(1,80,240,radius,1,-1,0),Inf)
+  expect_identical(.vert_nb_theta_drift(1,80,240,radius,1,1,Inf),Inf)
+  expect_identical(.vert_nb_theta_drift(1,80,240,radius,1,0,0),0)
+  expect_identical(.vert_nb_theta_drift(1,80,240,radius,1,design_square=-1,response_square=1),Inf)
+  expect_identical(.vert_nb_theta_drift(1,80,240,radius,1,probability_sum=-1),Inf)
+})
+
+test_that('NB drift uses upper enclosures of admitted design and response squares', {
+  set.seed(7392);n<-120L;x<-cbind(1,matrix(rnorm(n*3),n,3));w<-runif(n,.5,2);y<-rpois(n,3)
+  d<-cbind(y=y,x[,-1]);colnames(d)<-c('y',paste0('x',1:3));mass<-sum(w);first<-colSums(d*w)
+  second<-crossprod(d*sqrt(w));e<-1e-4;mr<-mass-e/2;fr<-first-e/2
+  center<-fr/mr;m<-.vert_moments(n,mr,center,second-e/2-mr*outer(center,center))
+  attr(m,'raw.error')<-list(mass=e,first=setNames(rep(e,4),colnames(d)),second=matrix(e,4,4,dimnames=list(colnames(d),colnames(d))))
+  for(intercept in c(FALSE,TRUE)) {
+    z<-.vert_nb_squares(m,'y',colnames(d)[-1],intercept)
+    X<-if(intercept)x else x[,-1]
+    expect_gte(z$design,sum(w*rowSums(X^2)))
+    expect_gte(z$response,sum(w*y^2))
+  }
+  class(m)<-'vert_score_moments';expect_identical(.vert_nb_squares(m,'y',colnames(d)[-1],TRUE),list(design=NULL,response=NULL))
 })
 
 test_that("NB inference and real factor error bounds agree with MASS", {
@@ -123,6 +152,19 @@ test_that('constant NB link totals reuse only the admitted moments', {
   expected<-c(sum(y+theta)*sp,drop(crossprod(X,(y+theta)*q)),n*sp,sum(y+theta)*q,unlist(local))
   expect_equal(z$value,unname(expected),tolerance=1e-12)
   expect_true(all(z$error>=0))
+  # Released affine moments can be rounded independently. Their complete
+  # component enclosures must survive the constant-link shortcut.
+  first<-colSums(d);second<-crossprod(d)
+  for(j in seq_len(30L)) {
+    mass<-n+runif(1,-1e-5,1e-5);sf<-first+runif(3,-1e-5,1e-5)
+    sg<-second+matrix(runif(9,-1e-4,1e-4),3)
+    perturbed<-list(n=n,mass=mass,center=sf/mass,scatter=sg-tcrossprod(sf)/mass)
+    attr(perturbed,'raw.error')<-list(mass=1e-5,first=setNames(rep(1e-5,3),names(first)),
+      second=matrix(1e-4,3,3,dimnames=dimnames(second)))
+    base$moments<-perturbed
+    bounded<-.vert_row3_nb_constant(base,b,list(theta=theta),prepared)
+    expect_true(all(abs(bounded$value-expected)<=bounded$error))
+  }
   expect_null(.vert_row3_nb_constant(base,c(.3,.1,0),list(theta=theta),prepared))
   base$plan$offsets<-list(list(id='offset',site='A'))
   expect_null(.vert_row3_nb_constant(base,b,list(theta=theta),prepared))
@@ -167,4 +209,61 @@ test_that('joint NB information charges every dispersion multiplier', {
     e[]<-0;e[k+2L*p+3L]<-1
     expect_gte(.vert_nb_information_error(e,p,theta,0,0,1,c(mean=0,information=0),0,0),theta^2)
   }
+})
+
+test_that('negative-binomial starts use only released log-linear moments', {
+  center<-c(y=2,x=3,z=-4);covariance<-matrix(c(1,.2,.2,2),2)
+  beta<-c(.2,-.1);variance<-drop(t(beta)%*%covariance%*%beta)
+  scatter<-matrix(0,3,3,dimnames=list(names(center),names(center)))
+  scatter[-1,-1]<-covariance*300;scatter[-1,1]<-scatter[1,-1]<-drop(covariance%*%beta)*600
+  scatter[1,1]<-300*(2+4*(1.5*exp(variance)-1))
+  m<-list(mass=300,center=center,scatter=scatter)
+  z<-.vert_nb_proposal(m,'y',c('x','z'))
+  expect_equal(unname(z$beta),unname(c(log(2)-sum(center[-1]*beta)-variance/2,beta)),tolerance=1e-14)
+  expect_equal(z$theta,2,tolerance=1e-14)
+  m$scatter[-1,-1]<-0
+  expect_null(.vert_nb_proposal(m,'y',c('x','z')))
+})
+
+test_that('a rejected three-owner NB precision proposal restores the former sequence', {
+  set.seed(6142);n<-250L;d<-data.frame(x=rnorm(n),z=rnorm(n))
+  d$y<-rnbinom(n,mu=exp(.2+.3*d$x-.2*d$z),size=2)
+  X<-model.matrix(~x+z,d);y<-d$y;p<-ncol(X);all<-as.matrix(d[c('y','x','z')])
+  center<-colMeans(all);m<-.vert_moments(n,n,center,crossprod(sweep(all,2,center)))
+  traffic<-list(keys=0,inputs=0,replies=0,relay_legs=0);attr(m,'traffic')<-traffic;attr(m,'profiles')<-list()
+  base<-list(moments=m,recipe=list(terms=terms(y~x+z)),columns=lapply(colnames(all),function(name)list(name=name)),
+    model='test',plan=list(session='test',n=n,offsets=list()),prepared=list())
+  conns<-list(A='a',B='b',C='c');admitted<-fractions<-tolerances<-numeric();information<-0L
+  testthat::local_mocked_bindings(
+    .dsvert_datasources=function(...)conns,
+    .vert_protected_moments=function(...) {admitted<<-c(admitted,list(...)$fraction);base},
+    .vert_request=function(...)list(),
+    .vert_model_call=function(conns,data,model,action,request=list(),...) {
+      if(action=='bands')return(setNames(rep(list(list(radius=1,design_radius=5,predictor_error=0)),3),names(conns)))
+      if(action=='series')return(list(A=list(series=list())))
+      list()
+    },.vert_score_pass=function(base,coefficients,kind,data,conns,fraction,approximation=NULL) {
+      t<-approximation$theta;mu<-exp(drop(X%*%coefficients));q<-mu/(t+mu);sp<-log1p(mu/t)
+      pack<-function(h)unlist(lapply(seq_len(p),function(i)h[i,seq_len(i)]))
+      if(kind=='score') {
+        value<-c(sum((y+t)*sp),drop(crossprod(X,(y+t)*q)),sum(sp),sum((y+t)*q),
+          sum(lgamma(y+t)-lgamma(t)-lgamma(y+1)),sum(digamma(t)-digamma(y+t)),0,0,
+          sum((y+t)*log1p(y/t)-ifelse(y==0,0,y*log(y/t))-lgamma(y+t)+lgamma(t)+lgamma(y+1)))
+        fe<-c(mean=0,softplus=0)
+        if(approximation$tolerance<=1e-12){fractions<<-c(fractions,fraction);tolerances<<-c(tolerances,approximation$tolerance)}
+        error<-rep(1e-13,length(value))
+      } else {
+        information<<-information+1L
+        value<-c(pack(crossprod(X,X*((y+t)*q*(1-q)))),pack(crossprod(X,X*q)),drop(crossprod(X,q)),
+          drop(crossprod(X,(y+t)*q*(1-q))),sum((y+t)*q*(1-q)),sum(q),sum(trigamma(t)-trigamma(y+t)))
+        fe<-c(mean=0,information=0);error<-rep(if(information==1L)1e-3 else 1e-13,length(value))
+      }
+      list(value=value,error=error,function_error=fe,traffic=traffic,profiles=list())
+    },.package='dsVertClient')
+  fit<-suppressMessages(.vert_nb(y~x+z,'D',NULL,NULL,NULL,list(),conns,'na.omit'))
+  ref<-MASS::glm.nb(y~x+z,d,control=glm.control(epsilon=1e-15,maxit=200))
+  expect_equal(admitted[1:2],c(52,56));expect_true(all(c(50,56)%in%fractions))
+  expect_true(all(c(1e-12,1e-14)%in%tolerances));expect_gte(information,2L)
+  expect_lt(max(abs(coef(fit)-coef(ref))),1e-8);expect_lt(abs(fit$theta-ref$theta),1e-8)
+  expect_true(all(c(fit$score.error,fit$se.error,fit$theta.error,fit$theta.se.error)<=1e-8))
 })

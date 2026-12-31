@@ -44,8 +44,34 @@ catalogue_polr_reference <- function(formula,data,weights=NULL,...) {
   environment(fit_function)<-fit_environment
   reference<-MASS::polr;reference_environment<-new.env(parent=environment(reference))
   reference_environment$polr.fit<-fit_function;environment(reference)<-reference_environment
-  do.call(reference,c(list(formula=formula,data=data,weights=weights,Hess=TRUE),list(...)))
+  fit<-do.call(reference,c(list(formula=formula,data=data,weights=weights,Hess=TRUE),list(...)))
+  if(identical(fit$method,'logistic')) {
+    # Differentiate each pooled-R category probability analytically. Numerical
+    # differentiation of MASS's score can dominate a tight returned SE bound,
+    # especially after mapping a covariance back to uncentred units.
+    mf<-model.frame(fit);X<-model.matrix(fit)[,names(coef(fit)),drop=FALSE]
+    y<-as.integer(model.response(mf));w<-model.weights(mf)
+    if(is.null(w))w<-rep(1,nrow(X))
+    offset<-model.offset(mf);if(is.null(offset))offset<-0
+    eta<-drop(X%*%coef(fit))+offset;p<-ncol(X);k<-length(fit$zeta);n<-nrow(X)
+    cuts<-c(-Inf,fit$zeta,Inf);upper<-plogis(cuts[y+1L]-eta);lower<-plogis(cuts[y]-eta)
+    probability<-upper-lower;stopifnot(all(is.finite(probability)&probability>0))
+    fu<-upper*(1-upper);fl<-lower*(1-lower)
+    U<-L<-cbind(-X,matrix(0,n,k))
+    at<-which(y<=k);U[cbind(at,p+y[at])]<-1
+    at<-which(y>1L);L[cbind(at,p+y[at]-1L)]<-1
+    D<-U*fu-L*fl
+    H<-crossprod(D,D*(w/probability^2))-
+      crossprod(U,U*(w*fu*(1-2*upper)/probability))+
+      crossprod(L,L*(w*fl*(1-2*lower)/probability))
+    fit$catalogue.covariance<-solve(H)
+    dimnames(fit$catalogue.covariance)<-rep(list(c(names(coef(fit)),names(fit$zeta))),2)
+    class(fit)<-c('catalogue_polr',class(fit))
+  }
+  fit
 }
+
+vcov.catalogue_polr <- function(object,...)object$catalogue.covariance
 
 # glm's deviance stopping rule can leave a non-canonical score above the
 # comparison tolerance. Polish the independent pooled-R observed score.

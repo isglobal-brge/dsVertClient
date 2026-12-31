@@ -16,6 +16,7 @@
   traffic<-attr(m,"traffic");profiles<-list(attr(m,"profiles"));fraction<-56L;tolerance<-if(three)1e-11 else 1e-14
   score_budget<-if(three)1e-6 else tolerance
   evaluations<-iterations<-information_passes<-0L;row_bound<-0;coefficient_goal<-if(three)2.5e-9 else 1e-11;last_inverse<-NULL
+  information_target<-NULL
   maxit<-if(is.null(control$maxit))100L else control$maxit
   run<-function(b,kind,budget=tolerance) {
     coefficients<-c(0,b[seq_len(p)]);cuts<-b[p+seq_len(k)];approximation<-NULL
@@ -30,7 +31,15 @@
       series<-.vert_model_call(conns[1],data,base$model,"series",args)[[1]]$series
       approximation<-list(cutpoints=as.list(cuts),radius=radius,tolerance=budget,series=series)
     }
-    z<-.vert_score_pass(base,coefficients,pass_kind,data,conns,fraction,approximation)
+    pass_fraction<-fraction
+    if(three&&kind=="gradient"&&budget>tolerance) {
+      pass_fraction<-min(fraction,32L)
+      approximation$quantization_target<-budget*m$mass/4
+    }
+    if(three&&kind=="information"&&information_passes==0L&&!is.null(information_target)) {
+      pass_fraction<-min(fraction,32L);approximation$quantization_target<-information_target
+    }
+    z<-.vert_score_pass(base,coefficients,pass_kind,data,conns,pass_fraction,approximation)
     if(kind!="constants"&&!three)for(j in seq_len(k)) {
       error<-sum(vapply(bands,function(x)x$predictor_error[[j]],numeric(1)))
       for(fun in c("mean","information","softplus")) {
@@ -117,12 +126,15 @@
       initial<-.vert_inverse(expected)
     }
     if(!is.null(last_inverse))initial<-last_inverse
-    opt<-.vert_bfgs(evaluate,start,scale,maxit=maxit,initial_inverse=initial,slope_only=TRUE,
-      stop_test=function(b,z,h)isTRUE(z$accurate)&&(2*max(rowSums(abs(h)))*sqrt(sum(z$gradient^2))<=coefficient_goal||
-        sqrt(sum(z$gradient^2))<=2*sqrt(sum(z$error[-1]^2))))
+    final_metric<-initial
+    opt<-.vert_bfgs(evaluate,start,scale,maxit=maxit,initial_inverse=initial,slope_only=TRUE,contraction_limit=Inf,
+      stop_test=function(b,z,h){final_metric<<-h;isTRUE(z$accurate)&&(2*max(rowSums(abs(h)))*sqrt(sum(z$gradient^2))<=coefficient_goal||
+        sqrt(sum(z$gradient^2))<=2*sqrt(sum(z$error[-1]^2)))})
     if(!opt$converged)stop("The protected ordinal score did not converge",call.=FALSE)
     iterations<-iterations+opt$iterations;b<-opt$coefficients;cuts<-b[p+seq_len(k)];gap<-gap_terms(cuts)
     message("Computing ordinal information at the final coefficients.")
+    information_target<-.vert_information_budget(final_metric,1e-8)/(8*dimension)
+    if(!is.finite(information_target)||information_target<=0)information_target<-NULL
     info<-run(b,"information");information_passes<-information_passes+1L
     h<-e<-matrix(0,dimension,dimension,dimnames=list(labels,labels));bound<-max(info$function_error)
     for(j in seq_along(pairs)) {

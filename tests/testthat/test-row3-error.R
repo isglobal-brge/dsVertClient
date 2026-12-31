@@ -26,7 +26,7 @@ test_that('information batches reassemble values and their component bounds', {
   base<-list(columns=cols,recipe=list(terms=terms(reformulate(paste0('x',seq_len(p)),'y'))))
   groups<-.vert_row3_information_groups(base,sites)
   expect_identical(sort(unlist(groups,use.names=FALSE)),1:231)
-  expect_lte(max(lengths(groups)),32L)
+  expect_lte(max(lengths(groups)),32L);expect_length(groups,8L)
   seen<-list()
   testthat::local_mocked_bindings(.vert_row3_information_piece=function(base,coefficients,data,conns,fraction,approximation,outputs) {
     seen[[length(seen)+1L]]<<-outputs
@@ -38,4 +38,40 @@ test_that('information batches reassemble values and their component bounds', {
   expect_identical(seen,groups);expect_equal(z$function_error,c(information=1e-10))
   expect_equal(z$traffic$inputs,2*length(groups));expect_equal(z$preparation_seconds,.5*length(groups))
   expect_equal(length(z$profiles),length(groups))
+})
+
+test_that('multi-function information batches retain every total and bound', {
+  conns<-setNames(as.list(LETTERS[1:3]),LETTERS[1:3]);seen<-list()
+  testthat::local_mocked_bindings(.vert_row3_information_piece=function(base,coefficients,data,conns,fraction,approximation,outputs,kind='information') {
+    seen[[length(seen)+1L]]<<-list(ids=outputs,kind=kind)
+    list(value=outputs,error=outputs*1e-12,function_error=c(a=1e-11,b=2e-11),function_rounding=c(a=1e-13,b=2e-13),
+      profiles=list(),traffic=list(keys=1,inputs=2,replies=3,relay_legs=4),preparation_seconds=.5)
+  },.package='dsVertClient')
+  for(family in c('negative.binomial','ordinal','survival'))for(kind in if(family=='survival')c('information','observed') else 'information') {
+    count<-switch(family,negative.binomial=57L,ordinal=27L,survival=27L*if(kind=='observed')2L else 1L)
+    seen<-list();base<-list(plan=list(family=family))
+    z<-suppressMessages(.vert_row3_information(base,rep(0,6),'D',conns,48L,list(cutpoints=c(-1,1),periods=c(-1,1)),kind))
+    expect_equal(z$value,seq_len(count));expect_equal(z$error,seq_len(count)*1e-12)
+    expect_lte(max(vapply(seen,function(x)length(x$ids),integer(1))),if(family=='negative.binomial')24L else 16L)
+    expect_true(all(vapply(seen,function(x)identical(x$kind,kind),logical(1))))
+    expect_equal(z$function_error,c(a=1e-11,b=2e-11));expect_equal(z$traffic$inputs,2*length(seen))
+  }
+})
+
+test_that('NB information reuses intercept identities across function batches', {
+  set.seed(8442);X<-cbind(1,matrix(rnorm(300),60,5));q<-plogis(drop(X%*%rep(.1,6)))
+  w<-runif(60,1,3)*q*(1-q);pack<-function(h)unlist(lapply(seq_len(nrow(h)),function(i)h[i,seq_len(i)]))
+  full<-c(pack(crossprod(X,X*w)),pack(crossprod(X,X*q)),drop(crossprod(X,q)),drop(crossprod(X,w)),sum(w),sum(q),.2)
+  base<-list(plan=list(family='negative.binomial'),recipe=list(terms=terms(y~x1+x2+x3+x4+x5)))
+  conns<-setNames(as.list(LETTERS[1:3]),LETTERS[1:3]);seen<-list()
+  testthat::local_mocked_bindings(.vert_row3_information_piece=function(base,coefficients,data,conns,fraction,approximation,outputs) {
+    seen[[length(seen)+1L]]<<-outputs
+    list(value=full[outputs],error=outputs*1e-12,function_error=c(mean=1e-11,information=2e-11),
+      function_rounding=c(mean=1e-13,information=2e-13),profiles=list(),traffic=list(keys=1,inputs=2,replies=3,relay_legs=4),preparation_seconds=.5)
+  },.package='dsVertClient')
+  z<-suppressMessages(.vert_row3_information(base,rep(0,6),'D',conns,48L,list()))
+  expect_equal(z$value,full,tolerance=1e-12);expect_length(seen,2L)
+  expect_equal(length(unlist(seen)),43L);expect_lte(max(lengths(seen)),24L)
+  first<-(1:6)*(0:5)/2+1
+  expect_equal(z$error,c(1:42,21+first,first,1,22,57)*1e-12)
 })

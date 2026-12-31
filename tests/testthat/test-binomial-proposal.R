@@ -26,3 +26,13 @@ test_that("unsuitable moment proposals fall back without restricting the model",
   m$scatter['y','x']<-m$scatter['x','y']<-49
   expect_null(.vert_binomial_proposal(m,'y','x'))
 })
+test_that('Gaussian working information uses only released moments and stays a proposal', {
+  center<-c(x=2,z=-3);S<-matrix(c(2,.3,.3,1),2,dimnames=list(names(center),names(center)))
+  m<-list(mass=100,center=center,scatter=100*S);b<-c(.1,.2,-.3)
+  H<-.vert_gaussian_information(m,names(center),b,function(eta)rep(.25,length(eta)))
+  expected<-100*rbind(c(1,center),cbind(center,S+tcrossprod(center)))*.25
+  expect_equal(unname(H),unname(expected),tolerance=1e-12)
+  expect_true(all(eigen(.vert_gaussian_information(m,names(center),b,function(eta)2*plogis(eta-log(2))),symmetric=TRUE)$values>0))
+  expect_null(.vert_gaussian_information(m,names(center),rep(0,3),plogis))
+  expect_null(.vert_gaussian_information(m,names(center),b,function(eta)rep(Inf,length(eta))))
+})

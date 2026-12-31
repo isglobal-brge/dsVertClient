@@ -1,11 +1,12 @@
 # Benchmark-only bounded continuation. The caller supplies cache_root, d,
 # owners, f, root and start. Save only completed, verified public results.
+source('tests/row3-request.R',local=TRUE)
 ns<-asNamespace('dsVertClient');dataset<-digest::digest(list(d,owners),algo='sha256')
 files<-c(system.file('R/dsVert.rdb',package='dsVert'),system.file('R/dsVertClient.rdb',package='dsVertClient'),dsVert:::.findMpcBinary())
 implementation<-digest::digest(vapply(files,function(path)digest::digest(file=path,algo='sha256'),character(1)))
 binding<-list(dataset=dataset,implementation=implementation)
 limit<-as.numeric(Sys.getenv('DSVERT_SEGMENT_SECONDS','400'));stopifnot(is.finite(limit),limit>0,limit<=600)
-new_passes<-0L;pass_number<-0L;moment_number<-0L;records<-list();models<-list()
+new_passes<-0L;pass_number<-0L;moment_number<-0L;records<-list();piece_records<-list();models<-list()
 save_atomic<-function(value,path){saveRDS(value,paste0(path,'.tmp'));stopifnot(file.rename(paste0(path,'.tmp'),path))}
 original_call<-ns$.vert_model_call
 original_moments<-ns$.vert_protected_moments
@@ -14,9 +15,9 @@ original_piece<-ns$.vert_row3_information_piece
 segment_check<-function()if(proc.time()[3]-start>limit)
   stop(structure(list(message='Completed bounded benchmark segment',call=NULL),class=c('benchmark_checkpoint','error','condition')))
 replay<-function(signature,path,compute) {
-  signature<-c(binding,signature)
+  signature<-row3_request(c(binding,signature))
   if(file.exists(path)) {
-    old<-readRDS(path);if(!identical(signature,old$signature))stop('Checkpoint request or build changed')
+    old<-readRDS(path);if(!identical(signature,row3_request(old$signature)))stop('Checkpoint request or build changed')
     return(old$value)
   }
   value<-compute();save_atomic(list(signature=signature,value=value),path);value
@@ -28,9 +29,25 @@ testthat::local_mocked_bindings(.vert_model_call=function(conns,data,model,actio
   replay(sig,file.path(cache_root,paste0('public-',digest::digest(c(binding,sig)),'.rds')),
     function()original_call(conns,data,model,action,request,number,value))
 },.vert_protected_moments=function(...) {
+  # A second model or a precision refinement can start after a long final
+  # pass. Stop before its fresh admission, not only before its first score.
+  segment_check()
   a<-list(...);nm<-names(a);if(is.null(nm))nm<-rep('',length(a))
   positional<-which(!nzchar(nm));nm[positional]<-setdiff(names(formals(original_moments)),nm[nzchar(nm)])[seq_along(positional)];names(a)<-nm
-  a$datasources<-names(a$datasources);a$formula<-paste(deparse(a$formula),collapse=' ')
+  a$datasources<-names(a$datasources)
+  # Formula environments are invocation state, not part of a public request.
+  # This includes the auxiliary outcome formula admitted by an IPW fit.
+  for(j in seq_along(a))if(inherits(a[[j]],'formula'))a[[j]]<-paste(deparse(a[[j]]),collapse=' ')
+  path<-file.path(cache_root,sprintf('moments-%03d.rds',moment_number+1L))
+  if(file.exists(path)) {
+    old<-readRDS(path)$signature
+    request<-row3_request(c(binding,list(request=a)))
+    expected<-row3_request(old[c('dataset','implementation','request')])
+    if(!identical(request,expected)) {
+      saveRDS(list(expected=expected,request=request),file.path(root,'admission-mismatch.rds'))
+      stop('Checkpoint admission request changed before native calculation')
+    }
+  }
   value<-original_moments(...);moment_number<<-moment_number+1L
   sig<-list(number=moment_number,columns=value$columns,recipe=value$recipe$formula,request=a)
   # Explicitly compare data/build and the public design. Session names and
@@ -52,11 +69,16 @@ testthat::local_mocked_bindings(.vert_model_call=function(conns,data,model,actio
   })
   records[[length(records)+1L]]<<-data.frame(number=pass_number,kind=kind,cached=cached,seconds=value$seconds,bytes=value$bytes,calls=value$calls)
   write.csv(do.call(rbind,records),file.path(root,'completed-passes.csv'),row.names=FALSE);value$pass
-},.vert_row3_information_piece=function(base,coefficients,data,conns,fraction,approximation,outputs) {
-  sig<-list(pass=pass_number,coefficients=coefficients,fraction=fraction,approximation=approximation,outputs=outputs,
+},.vert_row3_information_piece=function(base,coefficients,data,conns,fraction,approximation,outputs,kind="information") {
+  t0<-proc.time()[3];bytes<-f$metrics$bytes;calls<-f$metrics$calls
+  sig<-list(pass=pass_number,coefficients=coefficients,fraction=fraction,approximation=approximation,outputs=outputs,kind=kind,
     moments=base$moments[c('n','mass','center','scatter')],columns=base$columns)
   path<-file.path(cache_root,paste0('piece-',digest::digest(c(binding,sig)),'.rds'))
-  replay(sig,path,function(){segment_check();original_piece(base,coefficients,data,conns,fraction,approximation,outputs)})
+  cached<-file.exists(path)
+  z<-replay(sig,path,function(){segment_check();original_piece(base,coefficients,data,conns,fraction,approximation,outputs,kind)})
+  piece_records[[length(piece_records)+1L]]<<-data.frame(pass=pass_number,kind=kind,outputs=length(outputs),cached=cached,
+    seconds=proc.time()[3]-t0,bytes=f$metrics$bytes-bytes,calls=f$metrics$calls-calls)
+  write.csv(do.call(rbind,piece_records),file.path(root,'information-pieces.csv'),row.names=FALSE);z
 },.package='dsVertClient',.env=globalenv())
 
 stopifnot(identical(environment(ns$.vert_score_pass),globalenv()),grepl("Checkpoint request or build changed",paste(deparse(body(replay)),collapse=" "),fixed=TRUE))
