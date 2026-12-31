@@ -165,7 +165,7 @@ original order, avoiding extra middle-owner column branches.
 
 The initial information-budget proposal uses a fourfold allowance for
 ordinary three-owner fits, eightfold for the propensity and sixteenfold for
-the weighted outcome. Three-owner acceptance explicitly checks the reported
+the weighted outcome. Acceptance for both owner counts explicitly checks the reported
 covariance enclosure against `1e-8` as well. A larger propensity proposal
 failed that check and was discarded. The weighted
 outcome starts at 48 fractional bits and a `1e-10` link-series tolerance.

@@ -303,7 +303,7 @@
           score_link=opt$evaluation$link,
           information_link=if(length(conns)==3L)list(error=unname(function_error),quantization=info$error))
         covariance_error<-if(is.null(z$reported))z$covariance else z$reported$covariance.error
-        if(length(conns)==3L)z$valid<-isTRUE(z$valid)&&isTRUE(covariance_error<=1e-8)
+        z$valid<-isTRUE(z$valid)&&isTRUE(covariance_error<=1e-8)
         z$hard<-z$valid;z$valid<-z$valid&&z$coef<=certificate_goal;z
       }
       certificate<-certify(info$function_error["information"])
