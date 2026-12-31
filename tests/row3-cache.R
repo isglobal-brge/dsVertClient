@@ -1,5 +1,6 @@
 # Benchmark-only bounded continuation. The caller supplies cache_root, d,
 # owners, f, root and start. Save only completed, verified public results.
+source('tests/row3-request.R',local=TRUE)
 ns<-asNamespace('dsVertClient');dataset<-digest::digest(list(d,owners),algo='sha256')
 files<-c(system.file('R/dsVert.rdb',package='dsVert'),system.file('R/dsVertClient.rdb',package='dsVertClient'),dsVert:::.findMpcBinary())
 implementation<-digest::digest(vapply(files,function(path)digest::digest(file=path,algo='sha256'),character(1)))
@@ -14,9 +15,9 @@ original_piece<-ns$.vert_row3_information_piece
 segment_check<-function()if(proc.time()[3]-start>limit)
   stop(structure(list(message='Completed bounded benchmark segment',call=NULL),class=c('benchmark_checkpoint','error','condition')))
 replay<-function(signature,path,compute) {
-  signature<-c(binding,signature)
+  signature<-row3_request(c(binding,signature))
   if(file.exists(path)) {
-    old<-readRDS(path);if(!identical(signature,old$signature))stop('Checkpoint request or build changed')
+    old<-readRDS(path);if(!identical(signature,row3_request(old$signature)))stop('Checkpoint request or build changed')
     return(old$value)
   }
   value<-compute();save_atomic(list(signature=signature,value=value),path);value
@@ -37,6 +38,16 @@ testthat::local_mocked_bindings(.vert_model_call=function(conns,data,model,actio
   # Formula environments are invocation state, not part of a public request.
   # This includes the auxiliary outcome formula admitted by an IPW fit.
   for(j in seq_along(a))if(inherits(a[[j]],'formula'))a[[j]]<-paste(deparse(a[[j]]),collapse=' ')
+  path<-file.path(cache_root,sprintf('moments-%03d.rds',moment_number+1L))
+  if(file.exists(path)) {
+    old<-readRDS(path)$signature
+    request<-row3_request(c(binding,list(request=a)))
+    expected<-row3_request(old[c('dataset','implementation','request')])
+    if(!identical(request,expected)) {
+      saveRDS(list(expected=expected,request=request),file.path(root,'admission-mismatch.rds'))
+      stop('Checkpoint admission request changed before native calculation')
+    }
+  }
   value<-original_moments(...);moment_number<<-moment_number+1L
   sig<-list(number=moment_number,columns=value$columns,recipe=value$recipe$formula,request=a)
   # Explicitly compare data/build and the public design. Session names and
