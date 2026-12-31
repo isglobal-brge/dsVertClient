@@ -622,13 +622,13 @@ Certificates enclose interior stationary fits; variance boundaries, small-cell p
 Step K remains partial. Everything remains unregistered and tests-only; entry retains the test dealer and piece A remains deferred.
 No production accepted case changes. All 320 workload decisions remain undecided.
 Conditional kernels have no fit price and cannot establish a full GLMM, PQL or correlated GEE fit.
-Small-case coverage: conditional working 4/12; conditional gee 5/12; guarded multinomial 2/4; guarded cox 2/2.
+Small-case coverage: conditional working 12/12; conditional gee 7/12; guarded multinomial 4/4; guarded cox 2/2.
 
 | Family | State |
 | --- | --- |
-| GLMM | conditional binomial/Poisson general working systems only; outer Laplace fitting and conditional-mode certificates pending |
-| PQL | general penalized working-system kernels only; estimated covariance, finite PQL sequence and whole-fit certificate pending |
-| Multinomial | private-cohort covariate/guard compiler added; all four certified R comparisons not yet complete |
+| GLMM | all 12 conditional binomial/Poisson working-design cases complete; outer Laplace fitting and conditional-mode certificates pending |
+| PQL | all 12 conditional binomial/Poisson working-design cases complete; estimated covariance, finite PQL sequence and whole-fit certificate pending |
+| Multinomial | small private-cohort covariate fits with per-iterate person guard, three/four classes and both rosters complete |
 | Cox | small general-covariate fits with the specified per-iterate weighted-row guard complete for both rosters; production admission and further tie/entry cases pending |
 | Nonlinear GEE | public-structure conditional exchangeable/AR1/unstructured equations and sandwich kernels; fitted correlation and whole-fit certificate pending |
 
@@ -640,7 +640,9 @@ Small-case coverage: conditional working 4/12; conditional gee 5/12; guarded mul
 | k-cox-guard-2 | native-numerical-fit | completed | 288.092 | 43302 | 144.04 | 138.31 | 1286.4 |
 | k-cox-guard-3 | native-numerical-fit | completed | 1420.856 | 43314 | 240.11 | 229.65 | 1677.3 |
 | k-gee-binomial-ar1-2 | native-conditional-kernel | completed | 25.971 | 15387 | 125.67 | 121.11 | 566.0 |
+| k-gee-binomial-ar1-3 | native-conditional-kernel | completed | 157.745 | 15388 | 230.13 | 206.78 | 882.5 |
 | k-gee-binomial-exchangeable-2 | native-conditional-kernel | completed | 25.971 | 15387 | 126.98 | 122.27 | 568.6 |
+| k-gee-binomial-exchangeable-3 | native-conditional-kernel | completed | 157.745 | 15388 | 240.59 | 211.21 | 881.5 |
 | k-gee-binomial-unstructured-2 | native-conditional-kernel | completed | 25.971 | 15387 | 124.44 | 120.15 | 567.4 |
 | k-gee-poisson-ar1-3 | native-conditional-kernel | completed | 150.891 | 12506 | 139.95 | 134.71 | 794.3 |
 | k-gee-poisson-unstructured-3 | native-conditional-kernel | completed | 150.891 | 12506 | 145.39 | 139.73 | 789.0 |
@@ -651,11 +653,24 @@ Small-case coverage: conditional working 4/12; conditional gee 5/12; guarded mul
 | k-multi-3-3-v4 | native-numerical-fit | completed | 639.831 | 63886 | 356.62 | 341.19 | 1546.4 |
 | k-multi-4-2 | diagnostic-only | cancelled-superseded | — | — | 211.45 | 201.83 | 638.2 |
 | k-multi-4-2-v2 | diagnostic-only | failed | — | — | 870.52 | 830.94 | 1292.2 |
+| k-multi-4-2-v4 | native-numerical-fit | completed | 209.998 | 120582 | 653.50 | 621.25 | 1529.0 |
+| k-multi-4-3-v4 | diagnostic-only | cancelled-superseded | — | — | 215.08 | 207.62 | 1100.4 |
+| k-multi-4-3-v5 | native-numerical-fit | completed | 699.056 | 101617 | 559.05 | 538.22 | 1544.1 |
+| k-multi-rare-2 | functional-refusal | completed | — | — | 38.32 | 36.75 | 537.5 |
+| k-multi-rare-3 | functional-refusal | completed | — | — | 51.02 | 49.38 | 752.3 |
 | k-working-binomial-crossed-2 | native-conditional-kernel | completed | 24.890 | 37805 | 189.87 | 182.61 | 1040.1 |
+| k-working-binomial-crossed-3 | native-conditional-kernel | completed | 79.907 | 37806 | 276.50 | 265.13 | 1348.6 |
+| k-working-binomial-incomplete-2 | native-conditional-kernel | completed | 22.932 | 34637 | 248.20 | 235.56 | 977.9 |
+| k-working-binomial-incomplete-3 | native-conditional-kernel | completed | 74.032 | 34638 | 261.48 | 250.88 | 1215.3 |
 | k-working-binomial-slope-2 | diagnostic-only | failed | — | — | 0.31 | 0.21 | 141.7 |
 | k-working-binomial-slope-2-v2 | diagnostic-only | failed | — | — | 4.33 | 4.17 | 273.9 |
 | k-working-binomial-slope-2-v3 | diagnostic-only | failed | — | — | 381.19 | 372.06 | 982.1 |
 | k-working-binomial-slope-2-v4 | native-conditional-kernel | completed | 60.715 | 34022 | 747.79 | 722.73 | 1504.8 |
 | k-working-binomial-slope-3-v5 | native-conditional-kernel | completed | 97.599 | 47195 | 366.13 | 350.54 | 1523.2 |
+| k-working-poisson-crossed-2 | native-conditional-kernel | completed | 16.785 | 35032 | 149.30 | 143.87 | 870.6 |
+| k-working-poisson-crossed-3 | native-conditional-kernel | completed | 55.590 | 35033 | 229.83 | 218.96 | 1087.3 |
+| k-working-poisson-incomplete-2 | native-conditional-kernel | completed | 15.583 | 32278 | 214.60 | 200.07 | 819.7 |
+| k-working-poisson-incomplete-3 | native-conditional-kernel | completed | 51.986 | 32279 | 249.58 | 230.10 | 1021.0 |
+| k-working-poisson-slope-2 | native-conditional-kernel | completed | 20.941 | 44421 | 184.09 | 177.77 | 1103.5 |
 | k-working-poisson-slope-3 | diagnostic-only | cancelled-superseded | — | — | 107.18 | 102.90 | 669.5 |
 | k-working-poisson-slope-3-v2 | native-conditional-kernel | completed | 118.675 | 24958 | 632.06 | 610.96 | 1302.9 |

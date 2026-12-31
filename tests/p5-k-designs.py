@@ -86,6 +86,9 @@ def record(root):
         item.update(status="cancelled-superseded", note=json.loads((root / "cancel-note.json").read_text())["reason"])
         return item
     if resource["status"] != "completed":
+        note = root / "failure-note.json"
+        if note.exists():
+            item["note"] = json.loads(note.read_text())["reason"]
         return item
     refusal = root / "fixture" / "refusal.json"
     if refusal.exists():
@@ -127,12 +130,16 @@ def family_state(records):
     multi = {(r["result"]["classes"], r["result"]["owners"]) for r in fits if r["kind"] == "multinom"}
     full_multi = {(k, o) for k in (3, 4) for o in (2, 3)} <= multi
     cox = {r["result"]["owners"] for r in fits if r["kind"] == "cox" and r["result"]["guard_integrated"]}
+    working = {(r["result"]["family"], r["result"]["scenario"], r["result"]["owners"]) for r in records if r.get("kind") == "working"}
+    gee = {(r["result"]["family"], r["result"]["correlation"], r["result"]["owners"]) for r in records if r.get("kind") == "gee-equation"}
+    working_state = "all 12 conditional binomial/Poisson working-design cases complete" if len(working) == 12 else "conditional binomial/Poisson general working systems only"
+    gee_state = "all 12 public-structure conditional GEE cases complete" if len(gee) == 12 else "public-structure conditional exchangeable/AR1/unstructured equations and sandwich kernels"
     return {
-        "GLMM": "conditional binomial/Poisson general working systems only; outer Laplace fitting and conditional-mode certificates pending",
-        "PQL": "general penalized working-system kernels only; estimated covariance, finite PQL sequence and whole-fit certificate pending",
+        "GLMM": working_state + "; outer Laplace fitting and conditional-mode certificates pending",
+        "PQL": working_state + "; estimated covariance, finite PQL sequence and whole-fit certificate pending",
         "Multinomial": ("small private-cohort covariate fits with per-iterate person guard, three/four classes and both rosters complete" if full_multi else "private-cohort covariate/guard compiler added; all four certified R comparisons not yet complete"),
         "Cox": ("small general-covariate fits with the specified per-iterate weighted-row guard complete for both rosters; production admission and further tie/entry cases pending" if cox == {2, 3} else "general-covariate numerical fits; both certified R comparisons with the integrated guard not yet complete"),
-        "Nonlinear GEE": "public-structure conditional exchangeable/AR1/unstructured equations and sandwich kernels; fitted correlation and whole-fit certificate pending",
+        "Nonlinear GEE": gee_state + "; fitted correlation and whole-fit certificate pending",
     }
 
 
