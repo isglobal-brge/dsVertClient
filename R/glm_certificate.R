@@ -4,7 +4,8 @@
 # error); residual_mass bounds sum(w_used*|y-mu|*||x||) at the returned point.
 .vert_glm_certificate <- function(m,h,inverse,gradient,score_error,information_error,
                                   response,predictors,intercept,row_bound=NULL,information_norm=NULL,
-                                  weight_error=0,residual_mass=0,weight_score=NULL,coefficients=NULL,score_link=NULL) {
+                                  weight_error=0,residual_mass=0,weight_score=NULL,coefficients=NULL,score_link=NULL,
+                                  information_link=NULL) {
   eps<-.Machine$double.eps;dimension<-nrow(h)
   residual<-max(rowSums(abs(diag(1,dimension)-h%*%inverse)))+
     (dimension*eps/(1-dimension*eps))*max(rowSums(abs(h)%*%abs(inverse)))
@@ -34,6 +35,25 @@
   if(length(row_bound)!=1L||!is.finite(row_bound)||row_bound<0)
     stop("Invalid design norm bound",call.=FALSE)
   same<-norm_inverse^2*information_error/(1-norm_inverse*information_error)+norm_inverse*residual
+  if(!is.null(information_link)&&residual<1&&norm_inverse*information_error<1) {
+    # In the resolvent expansion, retain A Delta A before taking a norm.
+    # The link perturbation is X'W diag(delta) X, so its first term is
+    # bounded by e ||A G A||. Quantization remains an entrywise enclosure.
+    a<-max(rowSums(abs(inverse)));ea<-norm_inverse*residual
+    sandwich<-.vert_gram_sandwich_bound(m,inverse,predictors,intercept)
+    q<-matrix(0,dimension,dimension);at<-0L
+    for(i in seq_len(dimension))for(j in seq_len(i)) {
+      at<-at+1L;q[i,j]<-q[j,i]<-information_link$quantization[at]
+    }
+    e<-information_link$error
+    if(length(e)==1L&&is.finite(e)&&e>=0&&all(is.finite(q)&q>=0)&&is.finite(sandwich)) {
+      gamma<-dimension*eps/(1-dimension*eps)
+      first<-e*sandwich+max(rowSums(abs(inverse)%*%q%*%abs(inverse)))*(1+8*gamma)+16*dimension*2^-1074
+      sharper<-first+(2*a*ea+ea^2)*information_error+
+        norm_inverse^3*information_error^2/(1-norm_inverse*information_error)+ea
+      same<-min(same,sharper*(1+128*dimension*eps))
+    }
+  }
   if(weight_error==0&&lower>0&&residual<1&&is.finite(same)&&same>=0) {
     # Bound H(beta)^-1 g before taking a norm. For the map with this fixed
     # inverse, ||F'(b)|| <= kappa*expm1(B*r) throughout the radius-r ball.
@@ -74,6 +94,11 @@
   # H(w) <= exp(row_bound*radius)*(h+error); the 2-norm is below the inf-norm.
   if(weight_error>0)change<-change+relative*exp(row_bound*radius)*(max(rowSums(abs(h)))+information_error)
   covariance_error<-norm_inverse^2*change/(1-norm_inverse*change)+norm_inverse*residual
+  if(is.finite(same)&&same>=0) {
+    transported<-same+(expm1(row_bound*radius)+weight_error)/(1-weight_error)*
+      (max(rowSums(abs(inverse)))+same)
+    covariance_error<-min(covariance_error,transported*(1+128*dimension*eps))
+  }
   variances<-diag(inverse)
   se_error<-max(ifelse(variances>covariance_error,
     covariance_error/(sqrt(variances)+sqrt(pmax(0,variances-covariance_error))),sqrt(covariance_error)))
@@ -101,13 +126,22 @@
   p<-nrow(inverse);eps<-.Machine$double.eps
   if(length(error)!=1L||!is.finite(error)||error<0||p*eps>=1)return(Inf)
   raw<-.vert_raw_gram(m,predictors,intercept)
+  if(is.null(raw))return(Inf)
+  upper<-.vert_gram_sandwich_bound(m,inverse,predictors,intercept)
+  (sqrt(raw$mass)*error*sqrt(upper)+16*p*2^-1074)*(1+128*p*eps)
+}
+
+.vert_gram_sandwich_bound <- function(m,inverse,predictors,intercept) {
+  p<-nrow(inverse);eps<-.Machine$double.eps
+  if(p*eps>=1)return(Inf)
+  raw<-.vert_raw_gram(m,predictors,intercept)
   if(is.null(raw)||!identical(dim(raw$value),dim(inverse)))return(Inf)
   gram<-raw$value;enclosure<-raw$error
   gamma<-p*eps/(1-p*eps);a<-abs(inverse)
   product<-inverse%*%gram%*%t(inverse)
   uncertainty<-a%*%enclosure%*%t(a)+(2*gamma+gamma^2)*(a%*%abs(gram)%*%t(a))+16*p*2^-1074
   upper<-max(rowSums(abs(product)+uncertainty))*(1+128*p*eps)
-  (sqrt(raw$mass)*error*sqrt(upper)+16*p*2^-1074)*(1+128*p*eps)
+  upper
 }
 
 # Reconstruct a full admitted Gram matrix with the error of the original raw

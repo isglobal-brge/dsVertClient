@@ -75,3 +75,56 @@ deadline and resource monitor. Sum the actual `segment.json` metrics across
 invocations and retain any interrupted invocation's progress; the final
 invocation's `result.csv` alone is not a full-fit timing. Information-piece
 records distinguish reused batches from newly measured ones.
+
+## Shared information errors
+
+Let `H` be the returned symmetric information matrix, `A` its computed
+inverse, and `H + Delta` the exact information at these coefficients. The
+existing inverse-residual calculation bounds `||H^-1||_2 <= a` and
+`||H^-1 - A||_2 <= u`. The unchanged information enclosure gives
+`||Delta||_2 <= d`, with `a*d < 1` required for acceptance.
+
+For three owners the link approximation contributes
+`Delta_link = X' W diag(delta) X`, where `|delta_i| <= e`. Therefore
+`||A Delta_link A'||_2 <= e * ||A G A'||_2`, with `G = X' W X`.
+The full admitted Gram, its original quantization bounds and matrix-product
+rounding bounds enclose this sandwich. An entrywise quantization enclosure
+`Q` contributes at most `|| |A| Q |A|' ||_infinity`.
+
+Writing their sum as `f`, the resolvent expansion gives the same-point bound
+
+```
+|| (H + Delta)^-1 - A ||_2
+  <= f + (2*||A||_2*u + u^2)*d + a^3*d^2/(1-a*d) + u.
+```
+
+The second term replaces the computed inverse by the exact inverse in the
+first-order term; the third bounds every higher-order term. The code takes
+the smaller of this enclosure and the previous norm-only enclosure, with
+outward floating-point allowances. Missing complete Gram bounds retain the
+previous enclosure. This does not change any acceptance threshold.
+
+If the coefficient radius is `r`, every row norm is at most `B`, and the
+relative weight enclosure is `w < 1`, information varies in Loewner order
+by factors between `(1-w)*exp(-B*r)` and `(1+w)*exp(B*r)`. Hence an
+additional covariance enclosure is
+`same + (expm1(B*r)+w)/(1-w) * (||A||_2+same)`.
+Coordinate transforms still propagate this operator enclosure to uncentred
+reported coefficients and covariance. The independent lower-curvature,
+contraction, coefficient, SE and deviance conditions all remain required.
+
+The Gram sandwich also proposes an information approximation tolerance in
+inverse coordinates. It is only a cost proposal: returned errors must satisfy
+the full certificate. Intermediate score precision now follows the measured
+residual; a coarse score cannot authorize termination. IPW retains precise
+local arithmetic and its tighter propensity coefficient goal. Its outcome
+starts at the ordinary three-owner precision and refines whenever required.
+
+Released score moments can be reused after fresh owner preparation, current
+disclosure checks and, for private cohorts, fresh joint admission. The cache
+binds revisions, alignment, owner keys, the full plan, definitions, coordinates,
+cohort and exact precision. It holds at most 16 MiB of public moments and no
+native protocol state. Each reused retained model still starts fresh sessions.
+Information requests group at most 48 outputs; existing native tile, branch
+and memory checks remain unchanged. The end-to-end local-arithmetic
+certification limitation stated above remains.

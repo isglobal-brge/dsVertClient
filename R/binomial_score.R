@@ -146,8 +146,10 @@
       gradient<-z$value[-1]-xy
       size<-max(abs(gradient)/pmax(scale,1))
       score_budget<<-max(tolerance,min(score_budget,10^(floor(log10(max(size,.Machine$double.xmin)))-2)))
-      # Three owners: each budget costs new certified series at every owner, so use two.
-      if(length(conns)==3L&&score_budget<1e-6)score_budget<<-tolerance
+      # Tighten with the measured residual. Jumping straight from the first
+      # coarse score to propensity precision repeats expensive fine rows while
+      # the optimizer is still far from its root. The same-point refinement
+      # below still forbids termination on an unresolved coarse score.
       # Never terminate on a coarse-gradient root. Tighten this same point
       # before BFGS can declare convergence; final certificates remain intact.
       resolved<-sqrt(sum(gradient^2))>2*sqrt(sum(error[-1]^2))
@@ -268,6 +270,13 @@
       1e-8*if(final_proposal)4 else 1) else NULL
     if(!is.null(information_budget)&&information_budget>0) {
       information_scale<-if(is.null(gram_bound))length(design)*max(scale) else gram_bound
+      sandwich<-.vert_gram_sandwich_bound(m,final_metric,predictors,intercept)
+      if(is.finite(sandwich)&&sandwich>0) {
+        # Spend the same proposed covariance budget in A G A coordinates.
+        # The actual resolvent enclosure, including its higher-order terms,
+        # must still pass every original acceptance threshold below.
+        information_scale<-min(information_scale,sandwich/max(rowSums(abs(final_metric)))^2)
+      }
       information_tolerance<-min(information_tolerance,information_budget/(4*information_scale))
     } else information_budget<-NULL
     message("Computing logistic information at the final coefficients.")
@@ -288,7 +297,8 @@
           info$error+information_scale*function_error,response,predictors,intercept,row_bound,norm,
           weight_error=weights,residual_mass=if(weights>0)(1+1e-6)*sqrt(m$mass*sum(scale)) else 0,
           weight_score=if(weights>0).vert_ipw_score_shift(m,ipw,(1+1e-6)*sum(scale),weights),coefficients=opt$coefficients,
-          score_link=opt$evaluation$link)
+          score_link=opt$evaluation$link,
+          information_link=if(length(conns)==3L)list(error=unname(function_error),quantization=info$error))
         z$hard<-z$valid;z$valid<-z$valid&&z$coef<=certificate_goal;z
       }
       certificate<-certify(info$function_error["information"])
