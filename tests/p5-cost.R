@@ -93,6 +93,31 @@ test_that("native numerical fits retain certificates without completing the prot
   for(family in c("binomial","poisson")) for(owners in 2:3) {
     completed <- Filter(function(r)r$family==family && r$owners==owners && r$status=="completed",prices$native_fit_records)
     expect_true(length(completed)>0)
+    guarded <- Filter(function(r)identical(r$preprocessing,"MASCOT-guard; chain-bulk"),completed)
+    expect_true(length(guarded)>0)
+    for(r in guarded) for(g in r$result$guards) {
+      expect_true(g$pass)
+      expect_equal(g$released_bits,1)
+      expect_false(g$M_released)
+    }
+  }
+})
+
+test_that("three-owner native batch prices require complete bounded trials", {
+  prices <- jsonlite::fromJSON("inst/extdata/mpc-costs.json",simplifyVector=FALSE)
+  for(primitive in c("truncpr","compare")) {
+    complete <- Filter(function(r)r$owners==3 && r$primitive==primitive && r$status=="completed",prices$native_integer_records)
+    expect_true(length(complete)>0)
+    for(r in complete) {
+      expect_lte(r$process_tree_wall_seconds,900)
+      expect_identical(r$scope,"native-only")
+      expect_equal(r$batch,1024)
+      expect_equal(r$raw_bytes_per_unit*r$batch,r$raw_peer_bytes)
+    }
+  }
+  for(r in prices$native_integer_records)if(r$status!="completed") {
+    expect_null(r$raw_bytes_per_unit)
+    expect_null(r$wall_seconds_per_unit)
   }
 })
 
