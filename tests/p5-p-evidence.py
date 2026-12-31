@@ -102,6 +102,10 @@ for name, record in sorted(records.items()):
         split = [result["column_owners"].count(i) for i in range(result["owners"])]
         if split != ([10, 10] if result["owners"] == 2 else [7, 7, 6]):
             raise ValueError("price split differs")
+        prep = "price-prepare-two" if result["owners"] == 2 else "price-prepare-three"
+        case["preparation_resources"] = prep
+        case["preparation_plus_native_wall_seconds"] = resources[prep]["wall_seconds"] + resources[execution[name]]["wall_seconds"]
+        case["preparation_plus_native_cpu_seconds"] = resources[prep]["core_seconds"] + resources[execution[name]]["core_seconds"]
 
 sample_runs = {execution[name] for name in expected_suite | expected_fixtures}
 preparation_runs = {name for name in resources if name.startswith("sample-prepare-")}
