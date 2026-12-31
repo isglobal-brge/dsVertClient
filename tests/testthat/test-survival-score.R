@@ -31,6 +31,11 @@ survival_mock <- function(d,breaks,intercept=TRUE,link="logit") {
         objective=c(colSums(exact),colSums(w*death*(-log(-expm1(-u))))),
         information=block(w*risk*u^2/E),
         observed=c(block(w*risk*u^2/E),block(exact+w*death*u*((u-1)*exp(u)+1)/E^2)))
+      if(kind=='gradient'&&isTRUE(approximation$gradient_sum)) {
+        v<-matrix(value,ncol=2L*k)
+        v<-v[,seq_len(k),drop=FALSE]-v[,k+seq_len(k),drop=FALSE]
+        value<-c(rowSums(v[-1,,drop=FALSE]),v[1,])
+      }
       funs<-switch(kind,gradient='cmean',objective='csoftplus',information='cinformation',observed=c('cinformation','cobserved'))
       fe<-setNames(rep(0,k*length(funs)),paste0(rep(funs,each=k),seq_len(k)))
     } else {

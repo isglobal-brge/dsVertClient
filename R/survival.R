@@ -44,7 +44,7 @@
   traffic<-attr(m,"traffic");profiles<-list(attr(m,"profiles"));tolerance<-if(three)1e-11 else 1e-14
   score_budget<-if(three)1e-7 else tolerance
   evaluations<-iterations<-information_passes<-0L;row_bound<-0;coefficient_goal<-1e-11;last_inverse<-NULL
-  metric_ready<-!three||!cloglog;initial_evaluation<-NULL
+  initial_evaluation<-NULL
   predictor_error<-0
   # Lipschitz constants of each link function in t, for the local predictor
   # error; the cloglog slopes 1/2, 0.63 and 0.43 are certified by MPFR
@@ -194,11 +194,9 @@
       message("Computing survival information at the starting coefficients.")
       initial<-.vert_inverse(assemble(run(start,"information"))$h);information_passes<-information_passes+1L
     } else initial<-last_inverse
-    refresh_metric<-!metric_ready
     opt<-.vert_bfgs(evaluate,start,scale,maxit=maxit,initial_inverse=initial,initial_evaluation=initial_evaluation,slope_only=TRUE,contraction_limit=Inf,
       stop_test=function(b,z,h)isTRUE(z$accurate)&&(2*max(rowSums(abs(h)))*sqrt(sum(z$gradient^2))<=coefficient_goal||
-        sqrt(sum(z$gradient^2))<=2*sqrt(sum(z$error[-1]^2))||
-        (refresh_metric&&max(abs(z$gradient)/sqrt(pmax(scale,1)))<=1e-4)))
+        sqrt(sum(z$gradient^2))<=2*sqrt(sum(z$error[-1]^2))))
     initial_evaluation<-NULL
     if(!opt$converged)stop("The protected survival score did not converge",call.=FALSE)
     iterations<-iterations+opt$iterations;b<-opt$coefficients
@@ -206,7 +204,6 @@
     # Cloglog: Fisher's information for the standard errors and the observed
     # information, the score's Jacobian, for the coefficient radius.
     info<-run(b,if(cloglog)"observed" else "information");information_passes<-information_passes+1L
-    metric_ready<-TRUE
     assembled<-assemble(info);h<-assembled$h;e<-assembled$e
     covariance<-.vert_inverse(h)
     # A period predictor moves by at most sqrt(||x||^2+1) times the coefficient
@@ -235,10 +232,11 @@
         sum(abs(b[seq_len(p)])*linear_error[-1])+offset_error+certificate$score*certificate$coef
       if(objective_error<=1e-8*max(1,abs(objective)))break
     }
-    if(refresh_metric) {
-      # Cloglog's observed curvature can differ substantially from the null
-      # Gram metric. Buy it once near the solution, without changing precision
-      # or authorizing this coarse candidate. The final certificate still decides.
+    if(cloglog&&!certificate$valid&&
+       sqrt(sum(opt$evaluation$gradient^2))>4*sqrt(sum(opt$evaluation$error[-1]^2))) {
+      # Use the final observed metric if the optimizer residual still prevents
+      # certification. This does not require more link or quantization precision.
+      coefficient_goal<-coefficient_goal/4
       start<-b;last_inverse<-observed_inverse;initial_evaluation<-opt$evaluation
       message("Continuing the survival score with the observed information.")
       next
@@ -328,6 +326,8 @@
   evaluate<-function(a) {
     z<-run(c(rep(0,p),rep(a,k)),"gradient");size<-p+1L
     if(cloglog) {
+      if(three)return(list(value=NA_real_,gradient=sum(z$value[p+seq_len(k)]),
+        error=c(0,sum(z$error[p+seq_len(k)])+total*max(z$function_error))))
       v<-matrix(z$value[seq_len(size*k)],size,k)-matrix(z$value[size*k+seq_len(size*k)],size,k)
       e<-matrix(z$error[seq_len(size*k)],size,k)+matrix(z$error[size*k+seq_len(size*k)],size,k)
       return(list(value=NA_real_,gradient=sum(v[1,]),error=c(0,sum(e[1,])+total*max(z$function_error))))
