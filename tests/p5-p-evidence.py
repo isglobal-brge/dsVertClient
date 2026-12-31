@@ -172,8 +172,17 @@ out = dict(scope="tests-only native protected guard; fixed sample, not the full 
            client_tools_sha256={name: sha(Path(__file__).parent / name) for name in
                                 ("p5-run.py", "p5-p-continue.py", "p5-p-evidence.py", "p5-p-concurrent.py")},
            resources=resources, validations=validations, cases=cases)
-text = json.dumps(out, indent=2) + "\n"
-if "/workspace/" in text:
-    raise ValueError("local workspace path in evidence")
-output.write_text(text)
+def reject_absolute_paths(value):
+    if isinstance(value, str) and Path(value).is_absolute():
+        raise ValueError("absolute local path in evidence")
+    if isinstance(value, dict):
+        for key, child in value.items():
+            reject_absolute_paths(key)
+            reject_absolute_paths(child)
+    if isinstance(value, list):
+        for child in value:
+            reject_absolute_paths(child)
+
+reject_absolute_paths(out)
+output.write_text(json.dumps(out, indent=2) + "\n")
 print(json.dumps(dict(coverage=out["coverage"], sample_cpu_seconds=cpu, sample_total_cpu_seconds=total_cpu), indent=2))
