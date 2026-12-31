@@ -11,3 +11,20 @@ test_that("coefficient, covariance and cutpoint transformations preserve predict
   theta<-c(.4,-.2,.3);raw<-drop(O%*%theta)
   expect_equal(raw[3]-drop(X[,-1]%*%raw[1:2]),theta[3]-drop(Z[,-1]%*%theta[1:2]),tolerance=1e-14)
 })
+
+test_that("reported radius covers coefficient, covariance and SE perturbations", {
+  m<-structure(list(),coordinates=list(center=c(age=50,chol=200),scale=c(age=16,chol=64)))
+  labels<-c("(Intercept)","age","chol");T<-.vert_coordinate_matrix(m,labels)
+  b<-setNames(c(.3,.4,-.2),labels);V<-matrix(c(.1,.01,0,.01,.05,.01,0,.01,.08),3)
+  radius<-1e-8;delta<-2e-10
+  z<-.vert_coordinate_report(T,b,V,radius,delta)
+  set.seed(193)
+  for(j in 1:20) {
+    direction<-rnorm(3);direction<-direction/sqrt(sum(direction^2))
+    beta<-drop(T%*%(b+radius*direction))
+    covariance<-T%*%(V+delta*tcrossprod(direction))%*%t(T)
+    expect_lte(sqrt(sum((beta-z$coefficients)^2)),z$coef)
+    expect_lte(norm(covariance-z$covariance,"2"),z$covariance.error)
+    expect_lte(max(abs(sqrt(diag(covariance))-sqrt(diag(z$covariance)))),z$se)
+  }
+})

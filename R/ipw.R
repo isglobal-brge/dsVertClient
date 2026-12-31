@@ -244,7 +244,7 @@ ds.vert.ipw <- function(outcome,treatment,data=NULL,family=stats::gaussian(),est
       "poisson log"=.vert_poisson(outcome,data,weights,subset,NULL,control,conns,na.action,model_options=list(ipw=ipw))),
       dsvert_ipw_precision=function(e)e)
     if(!inherits(fit,"dsvert_ipw_precision"))break
-    if(attempt==3L)stop("The propensity certificate could not support the outcome error bound",call.=FALSE)
+    if(attempt==3L)stop("The propensity certificate could not support the outcome error bound. Check for nearly redundant propensity columns or extreme weights and refit; if this persists, ask the administrator to update dsVert.",call.=FALSE)
     goal<-min(goal/10,ps$score.error*fit$factor)
     # Warm restart at the reached precision from the fitted coefficients.
     options$fraction<-ps$fraction+4L;options$tolerance<-ps$tolerance/16;options$start<-ps$coefficients
