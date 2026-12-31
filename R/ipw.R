@@ -237,9 +237,17 @@ ds.vert.ipw <- function(outcome,treatment,data=NULL,family=stats::gaussian(),est
       ipw<-c(ipw,list(share=s$share,share_error=s$error,count=s$count,mass=s$mass))
     }
     message("Fitting the weighted outcome model.")
+    outcome_options<-list(ipw=ipw,precise=TRUE)
+    if(length(conns)==3L) {
+      # Precise local predictors remain necessary for weight propagation.
+      # The outcome's initial accumulation need not inherit the propensity's
+      # much tighter coefficient target. Its complete certificate and the
+      # ordinary precision-refinement fallback decide acceptance below.
+      outcome_options$fraction<-48L;outcome_options$tolerance<-1e-11
+    }
     fit<-tryCatch(switch(kind,
       "gaussian identity"=.vert_ipw_gaussian(outcome,data,subset,na.action,conns,ipw,weights),
-      "binomial logit"=.vert_binomial(outcome,data,weights,subset,NULL,control,conns,na.action,model_options=list(ipw=ipw,precise=TRUE)),
+      "binomial logit"=.vert_binomial(outcome,data,weights,subset,NULL,control,conns,na.action,model_options=outcome_options),
       "poisson log"=.vert_poisson(outcome,data,weights,subset,NULL,control,conns,na.action,model_options=list(ipw=ipw))),
       dsvert_ipw_precision=function(e)e)
     if(!inherits(fit,"dsvert_ipw_precision"))break
