@@ -622,7 +622,7 @@ Certificates enclose interior stationary fits; variance boundaries, small-cell p
 Step K remains partial. Everything remains unregistered and tests-only; entry retains the test dealer and piece A remains deferred.
 No production accepted case changes. All 320 workload decisions remain undecided.
 Conditional kernels have no fit price and cannot establish a full GLMM, PQL or correlated GEE fit.
-Small-case coverage: conditional working 12/12; conditional gee 7/12; guarded multinomial 4/4; guarded cox 2/2.
+Small-case coverage: conditional working 12/12; conditional gee 12/12; guarded multinomial 4/4; guarded cox 2/2.
 
 | Family | State |
 | --- | --- |
@@ -630,7 +630,7 @@ Small-case coverage: conditional working 12/12; conditional gee 7/12; guarded mu
 | PQL | all 12 conditional binomial/Poisson working-design cases complete; estimated covariance, finite PQL sequence and whole-fit certificate pending |
 | Multinomial | small private-cohort covariate fits with per-iterate person guard, three/four classes and both rosters complete |
 | Cox | small general-covariate fits with the specified per-iterate weighted-row guard complete for both rosters; production admission and further tie/entry cases pending |
-| Nonlinear GEE | public-structure conditional exchangeable/AR1/unstructured equations and sandwich kernels; fitted correlation and whole-fit certificate pending |
+| Nonlinear GEE | all 12 public-structure conditional GEE cases complete; fitted correlation and whole-fit certificate pending |
 
 | Trial | Evidence | Status | Native MB | Rounds | Wall s | CPU s | Peak MB |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
@@ -644,7 +644,12 @@ Small-case coverage: conditional working 12/12; conditional gee 7/12; guarded mu
 | k-gee-binomial-exchangeable-2 | native-conditional-kernel | completed | 25.971 | 15387 | 126.98 | 122.27 | 568.6 |
 | k-gee-binomial-exchangeable-3 | native-conditional-kernel | completed | 157.745 | 15388 | 240.59 | 211.21 | 881.5 |
 | k-gee-binomial-unstructured-2 | native-conditional-kernel | completed | 25.971 | 15387 | 124.44 | 120.15 | 567.4 |
+| k-gee-binomial-unstructured-3 | native-conditional-kernel | completed | 157.745 | 15388 | 194.43 | 183.33 | 885.2 |
+| k-gee-poisson-ar1-2 | native-conditional-kernel | completed | 23.686 | 12505 | 97.78 | 94.47 | 451.1 |
 | k-gee-poisson-ar1-3 | native-conditional-kernel | completed | 150.891 | 12506 | 139.95 | 134.71 | 794.3 |
+| k-gee-poisson-exchangeable-2 | native-conditional-kernel | completed | 23.686 | 12505 | 133.11 | 124.79 | 453.8 |
+| k-gee-poisson-exchangeable-3 | native-conditional-kernel | completed | 150.891 | 12506 | 143.24 | 132.85 | 766.1 |
+| k-gee-poisson-unstructured-2 | native-conditional-kernel | completed | 23.686 | 12505 | 135.90 | 130.47 | 440.7 |
 | k-gee-poisson-unstructured-3 | native-conditional-kernel | completed | 150.891 | 12506 | 145.39 | 139.73 | 789.0 |
 | k-multi-3-2 | diagnostic-only | cancelled-superseded | — | — | 39.63 | 38.75 | 854.0 |
 | k-multi-3-2-v2 | diagnostic-only | cancelled-superseded | — | — | 578.68 | 560.64 | 1485.1 |
