@@ -17,6 +17,11 @@ test_that("NB dispersion information drift covers the joint parameter ball", {
         sqrt(sum(delta[1:2]^2)),abs(delta[3]))
       expect_lte(abs(after-before),split)
       expect_lte(split,bound)
+      sharp<-.vert_nb_theta_drift(theta,sum(w),sum(w*y),radius,r,
+        sqrt(sum(delta[1:2]^2)),abs(delta[3]),sum(w*rowSums(x^2)),sum(w*y^2),
+        sum(w*plogis(drop(x%*%b)-log(theta))))
+      expect_lte(abs(after-before),sharp)
+      expect_lte(sharp,split*(1+128*.Machine$double.eps))
     }
   }
   expect_identical(.vert_nb_theta_drift(1,80,240,radius,0),0)
@@ -24,6 +29,23 @@ test_that("NB dispersion information drift covers the joint parameter ball", {
   expect_identical(.vert_nb_theta_drift(1,80,240,radius,1,-1,0),Inf)
   expect_identical(.vert_nb_theta_drift(1,80,240,radius,1,1,Inf),Inf)
   expect_identical(.vert_nb_theta_drift(1,80,240,radius,1,0,0),0)
+  expect_identical(.vert_nb_theta_drift(1,80,240,radius,1,design_square=-1,response_square=1),Inf)
+  expect_identical(.vert_nb_theta_drift(1,80,240,radius,1,probability_sum=-1),Inf)
+})
+
+test_that('NB drift uses upper enclosures of admitted design and response squares', {
+  set.seed(7392);n<-120L;x<-cbind(1,matrix(rnorm(n*3),n,3));w<-runif(n,.5,2);y<-rpois(n,3)
+  d<-cbind(y=y,x[,-1]);colnames(d)<-c('y',paste0('x',1:3));mass<-sum(w);first<-colSums(d*w)
+  second<-crossprod(d*sqrt(w));e<-1e-4;mr<-mass-e/2;fr<-first-e/2
+  center<-fr/mr;m<-.vert_moments(n,mr,center,second-e/2-mr*outer(center,center))
+  attr(m,'raw.error')<-list(mass=e,first=setNames(rep(e,4),colnames(d)),second=matrix(e,4,4,dimnames=list(colnames(d),colnames(d))))
+  for(intercept in c(FALSE,TRUE)) {
+    z<-.vert_nb_squares(m,'y',colnames(d)[-1],intercept)
+    X<-if(intercept)x else x[,-1]
+    expect_gte(z$design,sum(w*rowSums(X^2)))
+    expect_gte(z$response,sum(w*y^2))
+  }
+  class(m)<-'vert_score_moments';expect_identical(.vert_nb_squares(m,'y',colnames(d)[-1],TRUE),list(design=NULL,response=NULL))
 })
 
 test_that("NB inference and real factor error bounds agree with MASS", {

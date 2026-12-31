@@ -2,18 +2,40 @@
 # (theta/(theta+j))^2 - theta*p_i^2 - y_i*(1-p_i)^2],
 # p_i = mu_i/(theta+mu_i). For integer counts, differentiation gives
 # |dN/deta_i| <= (8/27) w_i (y_i+theta) and
-# |dN/dlog(theta)| <= (16/27) sum(w*y) + theta*sum(w).
+# |dN/dlog(theta)| <= (8/27) sum(w*y) + theta*sum(w*p).
+# The two y-dependent terms in the latter derivative have opposite signs,
+# and each lies between zero and (8/27)*sum(w*y). Also
+# |dN/deta_i| <= (8/27)*w_i*max(y_i,theta), so admitted squares can replace
+# a worst-row bound by Cauchy--Schwarz. On a component ball, sum(w*p) grows
+# by at most exp(B*r_beta+r_theta), since |d log(p)/d logit(p)|<=1.
 # Integrate over the joint root ball and its certified component enclosures.
 # Each line segment to a root stays inside both enclosures, so either the
 # Euclidean gradient bound or the sum of component bounds can be used.
-.vert_nb_theta_drift <- function(theta,mass,ysum,row_bound,radius,beta_radius=radius,theta_radius=radius) {
+.vert_nb_theta_drift <- function(theta,mass,ysum,row_bound,radius,beta_radius=radius,theta_radius=radius,
+                                 design_square=NULL,response_square=NULL,probability_sum=NULL) {
   if(any(!is.finite(c(radius,beta_radius,theta_radius)))||min(radius,beta_radius,theta_radius)<0)return(Inf)
   if(radius==0)return(0)
   beta_radius<-min(radius,beta_radius);theta_radius<-min(radius,theta_radius)
-  upper<-theta*exp(theta_radius)*mass
+  theta_upper<-theta*exp(theta_radius);upper<-theta_upper*mass
   beta<-(8/27)*(ysum+upper)*row_bound
-  dispersion<-(16/27)*ysum+upper
-  (1+64*.Machine$double.eps)*min(radius*sqrt(beta^2+dispersion^2),beta*beta_radius+dispersion*theta_radius)
+  if(!is.null(design_square)||!is.null(response_square)) {
+    if(length(design_square)!=1L||length(response_square)!=1L||
+       any(!is.finite(c(design_square,response_square)))||min(design_square,response_square)<0)return(Inf)
+    beta<-min(beta,(8/27)*sqrt((response_square+theta_upper^2*mass)*design_square)*(1+64*.Machine$double.eps))
+  }
+  if(!is.null(probability_sum)) {
+    if(length(probability_sum)!=1L||!is.finite(probability_sum)||probability_sum<0)return(Inf)
+    upper<-theta_upper*min(mass,exp(row_bound*beta_radius+theta_radius)*probability_sum)*(1+64*.Machine$double.eps)
+  }
+  dispersion<-(8/27)*ysum+upper
+  (1+128*.Machine$double.eps)*min(radius*sqrt(beta^2+dispersion^2),beta*beta_radius+dispersion*theta_radius)
+}
+
+.vert_nb_squares <- function(m,response,predictors,intercept) {
+  x<-.vert_raw_gram(m,predictors,intercept);y<-.vert_raw_gram(m,response,FALSE)
+  if(is.null(x)||is.null(y))return(list(design=NULL,response=NULL))
+  list(design=sum(diag(x$value)+diag(x$error))*(1+64*nrow(x$value)*.Machine$double.eps),
+    response=unname(y$value[1,1]+y$error[1,1])*(1+64*.Machine$double.eps))
 }
 
 # A log-linear working model with Gaussian covariates gives
@@ -187,8 +209,11 @@
     theta_same_error<-theta_total_error/theta^2
     theta_info_error<-.vert_nb_theta_error(v[k+2*p+3],e[k+2*p+3],theta_info,theta_same_error,row_bound,theta_radius,beta_radius)
     mass_error<-if(is.null(raw_error$mass))0 else raw_error$mass
+    squares<-.vert_nb_squares(m,response,predictors,intercept)
+    probability_sum<-(abs(v[k+2*p+2])+e[k+2*p+2]+(mass+mass_error)*z$function_error["mean"])*(1+64*.Machine$double.eps)
     theta_change<-.vert_nb_theta_drift(theta,mass+mass_error,
-      ysum+y_error+4*.Machine$double.eps*abs(ysum),row_bound,radius,beta_radius,theta_radius)
+      ysum+y_error+4*.Machine$double.eps*abs(ysum),row_bound,radius,beta_radius,theta_radius,
+      squares$design,squares$response,probability_sum)
     theta_info_error<-min(theta_info_error,exp(2*theta_radius)*(theta_total_error+theta_change)/theta^2+
       abs(theta_info)*expm1(2*theta_radius))
     reported<-.vert_coordinate_report(.vert_coordinate_matrix(m,design),b[seq_len(p)],covariance,beta_radius,cov_error)
