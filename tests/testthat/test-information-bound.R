@@ -68,3 +68,20 @@ test_that("the information proposal reserves an SE budget", {
     expect_gt(budget,0);expect_lt(bound,1e-8/8)
   }
 })
+test_that("the solved score certifies a root without the worst curvature in every direction", {
+  set.seed(127);n<-200L;x<-cbind(1,.1*rnorm(n),10*rnorm(n));truth<-c(.1,.2,-.1)
+  y<-plogis(drop(x%*%truth));data<-cbind(y=y,x=x[,2],z=x[,3])
+  center<-colMeans(data);m<-.vert_moments(n,n,center,crossprod(sweep(data,2,center)))
+  attr(m,'raw.error')<-list(first=setNames(numeric(3),colnames(data)),second=matrix(0,3,3,dimnames=list(colnames(data),colnames(data))))
+  for(step in c(1e-11,4e-12,1e-12)) {
+    b<-truth+c(0,0,step);mu<-plogis(drop(x%*%b))
+    gradient<-drop(crossprod(x,mu-y));h<-crossprod(x,x*(mu*(1-mu)));inverse<-solve(h)
+    error<-rep(1e-12,3)
+    z<-.vert_glm_certificate(m,h,inverse,gradient,error,0,'y',c('x','z'),TRUE,
+      row_bound=max(sqrt(rowSums(x^2))))
+    expect_true(z$valid)
+    expect_lte(sqrt(sum((b-truth)^2)),z$coef)
+    old<-2*max(rowSums(abs(inverse)))*sqrt(sum((abs(gradient)+error)^2))
+    expect_lt(z$coef,old/10)
+  }
+})

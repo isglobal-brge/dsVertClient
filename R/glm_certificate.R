@@ -41,6 +41,23 @@
   }
   if(length(row_bound)!=1L||!is.finite(row_bound)||row_bound<0)
     stop("Invalid design norm bound",call.=FALSE)
+  same<-norm_inverse^2*information_error/(1-norm_inverse*information_error)+norm_inverse*residual
+  if(weight_error==0&&lower>0&&residual<1&&is.finite(same)&&same>=0) {
+    # Bound H(beta)^-1 g before taking a norm. For the map with this fixed
+    # inverse, ||F'(b)|| <= kappa*expm1(B*r) throughout the radius-r ball.
+    # A displacement <= r/2 and contraction <= 1/2 certify a root in that
+    # ball. This avoids charging every score direction the smallest curvature.
+    q<-score_error+xyerror
+    absolute<-abs(inverse)%*%(abs(gradient)+q)
+    displacement<-abs(drop(inverse%*%gradient))+drop(abs(inverse)%*%q)+
+      (dimension*eps/(1-dimension*eps))*drop(absolute)+8*dimension*2^-1074
+    top<-max(displacement)
+    step_norm<-if(top==0)0 else top*sqrt(sum((displacement/top)^2))
+    candidate<-2*(step_norm+same*g)*(1+64*dimension*eps)
+    contraction<-expm1(row_bound*candidate)*(max(rowSums(abs(h)))+information_error)/lower*(1+64*dimension*eps)
+    if(is.finite(candidate)&&candidate>=0&&candidate<radius&&is.finite(contraction)&&contraction<=.5)
+      radius<-candidate
+  }
   change<-expm1(row_bound*radius)*(max(rowSums(abs(h)))+information_error)+information_error
   # In Loewner order |H(w_exact)-H(w)| <= relative*H(w), and on the ball
   # H(w) <= exp(row_bound*radius)*(h+error); the 2-norm is below the inf-norm.
@@ -52,7 +69,6 @@
   # First bound inversion at this beta, then propagate the coefficient ball
   # in Loewner order. Multiplicative information changes multiply each exact
   # variance; charging ||H|| ||H^-1||^2 for this step loses that structure.
-  same<-norm_inverse^2*information_error/(1-norm_inverse*information_error)+norm_inverse*residual
   t<-row_bound*radius
   if(is.finite(same)&&same>=0&&all(variances>same)&&is.finite(t)&&t>=0) {
     up<-expm1(t)*variances+exp(t)*(same+relative*(variances+same))
