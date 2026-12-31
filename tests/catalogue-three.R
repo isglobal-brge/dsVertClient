@@ -66,7 +66,7 @@ if(family%in%c('gaussian','poisson','binomial')) {
     stopifnot(fit$score.error<=1e-8,fit$se.error<=1e-8,fit$deviance.error<=1e-8*max(1,abs(fit$deviance)))
     stopifnot(errors['binomial_coef']<=fit$score.error,errors['binomial_se']<=fit$se.error,
       abs(fit$deviance-deviance(ref))<=fit$deviance.error)
-    if(!is.null(fit$covariance.error))stopifnot(errors['binomial_covariance']<=fit$covariance.error)
+    if(!is.null(fit$covariance.error))stopifnot(errors['binomial_covariance']<=fit$covariance.error,fit$covariance.error<=1e-8)
     bounds[c('binomial_bound_coef','binomial_bound_se','binomial_bound_deviance')]<-
       c(fit$score.error,fit$se.error,fit$deviance.error/max(1,deviance(ref)))
     if(!is.null(fit$covariance.error))bounds['binomial_bound_covariance']<-fit$covariance.error
