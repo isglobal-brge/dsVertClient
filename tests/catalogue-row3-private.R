@@ -71,7 +71,8 @@ if(family=='binomial') {
   } else stopifnot(is.na(fit$aic))
 } else if(family=='lasso') {
   fit<-ds.vert.lasso(y~x1+x2,'D',family='binomial',lambda=.02,subset=subset,datasources=f$conns)
-  ref<-glmnet::glmnet(as.matrix(cc[c('x1','x2')]),cc$y,family='binomial',lambda=.02,thresh=1e-20,maxit=1000000)
+  ref<-glmnet::glmnet(as.matrix(cc[c('x1','x2')]),cc$y,family='binomial',lambda=.02,
+    control=list(thresh=1e-20,maxit=1000000))
   reference_deviance<-ref$nulldev*(1-ref$dev.ratio)
   errors<-c(coef=max(abs(fit$coefficients-as.matrix(coef(ref)))),
     deviance=max(abs(fit$deviance-reference_deviance)/pmax(1,abs(reference_deviance))),
