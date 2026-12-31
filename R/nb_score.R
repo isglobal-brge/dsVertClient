@@ -1,7 +1,22 @@
+# N = theta^2 I_theta = sum_i w_i [sum_{j=0}^{y_i-1}
+# (theta/(theta+j))^2 - theta*p_i^2 - y_i*(1-p_i)^2],
+# p_i = mu_i/(theta+mu_i). For integer counts, differentiation gives
+# |dN/deta_i| <= (8/27) w_i (y_i+theta) and
+# |dN/dlog(theta)| <= (16/27) sum(w*y) + theta*sum(w).
+# Integrate the joint beta/log(theta) gradient over its Euclidean root ball.
+.vert_nb_theta_drift <- function(theta,mass,ysum,row_bound,radius) {
+  if(!is.finite(radius)||radius<0)return(Inf)
+  if(radius==0)return(0)
+  upper<-theta*exp(radius)*mass
+  beta<-(8/27)*(ysum+upper)*row_bound
+  dispersion<-(16/27)*ysum+upper
+  (1+64*.Machine$double.eps)*radius*sqrt(beta^2+dispersion^2)
+}
+
 .vert_nb <- function(formula,data,weights,subset,offset,control,datasources,na.action,init.theta=NULL) {
   conns<-.dsvert_datasources(datasources)
   base<-.vert_protected_moments(formula,data,conns,subset,fraction=52L,family="negative.binomial",
-    weights=weights,offset=offset,mode="score-gram",retain=TRUE,na.action=na.action)
+    weights=weights,offset=offset,mode="score-gram",retain=TRUE,normalize=TRUE,na.action=na.action)
   on.exit(try(.vert_model_call(conns,data,base$model,"close"),silent=TRUE),add=TRUE)
   on.exit(try(.vert_request(conns,call("vertCloseDS",session=base$plan$session)),silent=TRUE),add=TRUE)
   m<-base$moments;terms<-base$recipe$terms;intercept<-attr(terms,"intercept")==1L
@@ -25,7 +40,7 @@
   theta<-if(is.null(init.theta))max(.1,m$center[response]^2/max(m$scatter[response,response]/mass-m$center[response],.1)) else init.theta
   if(length(theta)!=1L||!is.finite(theta)||theta<=0)stop("Supply a positive finite init.theta",call.=FALSE)
   start[p+1L]<-log(theta)
-  run<-function(b,kind) {
+  run<-function(b,kind,budget=tolerance) {
     beta<-b[seq_len(p)];theta<-exp(b[p+1L]);args<-list(coefficients=as.list(beta),theta=theta)
     bands<-.vert_model_call(conns,data,base$model,"bands",args)
     row_bound<<-sqrt(sum(vapply(bands,function(z)z$design_radius^2,numeric(1))))
@@ -41,7 +56,8 @@
   }
   evaluate<-function(b) {
     evaluations<<-evaluations+1L;message("Negative-binomial score evaluation ",evaluations,".")
-    z<-run(b,"score");theta<-exp(b[p+1]);v<-z$value;e<-z$error;k<-p+2L
+    used<-max(tolerance,score_budget)
+    z<-run(b,"score",used);theta<-exp(b[p+1]);v<-z$value;e<-z$error;k<-p+2L
     gradient<-v[1L+seq_len(p)]-xy
     gt<-theta*(v[k]+v[k+3L])-v[k+1L]+ysum
     value<-v[1]-sum(b[seq_len(p)]*xy)+ysum*log(theta)-v[k+2L]-sum(v[k+4:5])
@@ -64,7 +80,9 @@
       dim*eps/(1-dim*eps)*max(rowSums(abs(h)%*%abs(inverse)))
     list(norm=if(residual<1)max(rowSums(abs(inverse)))/(1-residual) else Inf,residual=residual)
   }
+  refine<-.vert_refinement("The negative-binomial fit",8L)
   repeat {
+    refine()
     theta<-exp(start[p+1]);curvature<-max(1e-4,theta*m$center[response]/(theta+m$center[response]))
     initial<-matrix(0,p+1,p+1);initial[seq_len(p),seq_len(p)]<-.vert_inverse(gram)/curvature
     # A null-model scale for log(theta), approaching the Poisson-limit Fisher
@@ -118,6 +136,13 @@
     # are bounded by exp(2*r) and exp((3+2*B)*r), respectively.
     theta_same_error<-theta_total_error/theta^2
     theta_info_error<-.vert_nb_theta_error(v[k+2*p+3],e[k+2*p+3],theta_info,theta_same_error,row_bound,theta_radius,beta_radius)
+    mass_error<-if(is.null(raw_error$mass))0 else raw_error$mass
+    theta_change<-.vert_nb_theta_drift(theta,mass+mass_error,
+      ysum+y_error+4*.Machine$double.eps*abs(ysum),row_bound,radius)
+    theta_info_error<-min(theta_info_error,exp(2*radius)*(theta_total_error+theta_change)/theta^2+
+      abs(theta_info)*expm1(2*radius))
+    reported<-.vert_coordinate_report(.vert_coordinate_matrix(m,design),b[seq_len(p)],covariance,beta_radius,cov_error)
+    valid<-valid&&reported$coef<=1e-8&&reported$se<=1e-8
     theta_se_error<-if(theta_info>theta_info_error)theta_info_error/(sqrt(theta_info)*sqrt(theta_info-theta_info_error)*(sqrt(theta_info)+sqrt(theta_info-theta_info_error))) else Inf
     # Saturated NB likelihood also moves with theta. For integer y,
     # |d saturated/d log(theta)| = theta*(sum_{j=0}^{y-1}1/(theta+j)
@@ -126,10 +151,10 @@
     if(valid&&is.finite(se_error)&&se_error<=1e-8&&is.finite(theta_se_error)&&theta_se_error<=1e-8&&
        score0$error[1]+g*radius<=1e-8*max(1,abs(score0$value))&&
        deviance_error<=1e-8*max(1,abs(2*(score0$value-score0$saturated))))break
-    error_ratio<-max(beta_radius,theta_error,se_error,theta_se_error)/1e-8
+    error_ratio<-max(beta_radius,theta_error,se_error,theta_se_error,reported$coef,reported$se)/1e-8
     stagnant<-if(is.finite(previous_error)&&error_ratio>=.9*previous_error)stagnant+1L else 0L
     previous_error<-error_ratio
-    if(stagnant>=2L)stop("The negative-binomial numerical certificate needs tighter local arithmetic",call.=FALSE)
+    if(stagnant>=2L)stop("The negative-binomial numerical certificate could not meet the numerical error bound. Check for nearly redundant columns or extreme weights and refit; if this persists, ask the administrator to update dsVert.",call.=FALSE)
     fraction<-fraction+4L;tolerance<-tolerance/16;score_budget<-tolerance;start<-b;coefficient_goal<-coefficient_goal/16;last_inverse<-inverse
     message("Refining negative-binomial precision to meet the inference error budget (coefficient bound ",
       signif(radius,3),", SE bound ",signif(se_error,3),", theta SE bound ",signif(theta_se_error,3),").")
@@ -137,7 +162,7 @@
     # would leave the original moment error as an irreducible stopping floor.
     old<-base
     base<-.vert_protected_moments(formula,data,conns,subset,fraction=fraction,family="negative.binomial",
-      weights=weights,offset=offset,mode="score-gram",retain=TRUE,na.action=na.action)
+      weights=weights,offset=offset,mode="score-gram",retain=TRUE,normalize=TRUE,na.action=na.action)
     .vert_model_call(conns,data,old$model,"close")
     .vert_request(conns,call("vertCloseDS",session=old$plan$session))
     if(!identical(lapply(base$prepared,`[[`,"revision"),lapply(old$prepared,`[[`,"revision"))||
@@ -169,6 +194,7 @@
     logLik.error=score0$error[1]+g*radius,deviance.error=deviance_error,
     error.scope="Analytic link approximation, protected quantization and optimizer residual; local floating point is not fully certified")
   fit<-lapply(fit,function(value)if(is.numeric(value)&&length(value)==1L&&!is.matrix(value))unname(value) else value)
+  fit<-.vert_coordinate_fit(fit,m,reported)
   class(fit)<-c("dsvert_negbin","dsvert_glm","negbin","glm","lm");fit
 }
 

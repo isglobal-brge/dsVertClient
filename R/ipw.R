@@ -95,17 +95,22 @@
   list(value=unname(value),error=unname(error),traffic=z$traffic,profiles=z$profiles)
 }
 
-# Weighted least squares with exact weights w*=w(1+d), |d|<=e: X'WX(b-b*) =
-# X'W*D r*, so ||b-b*|| <= e/(1-e) sqrt(RSS tr(G)) ||G^-1||; G and RSS change
-# by relative factors within [1-e,1+e].
-.vert_ipw_gaussian_bound <- function(m,fit,response,predictors,intercept,e) {
+# With W*=W(I+D), ||D||<=e, the weighted normal equations give
+# ||b*-b||_G <= e/(1-e) sqrt(RSS), G=X'WX. Hence each coefficient is
+# bounded by e/(1-e) sqrt(RSS * (G^-1)[j,j]). This energy-norm bound is
+# invariant to centring/scaling and avoids multiplying two loose matrix norms.
+.vert_ipw_gaussian_bound <- function(m,fit,response,predictors,intercept,e,quantization=NULL) {
   if(e==0)return(list(coef=0,se=0,deviance=0))
-  relative<-e/(1-e)
-  g<-m$scatter[predictors,predictors,drop=FALSE]+m$mass*outer(m$center[predictors],m$center[predictors])
-  if(intercept){first<-m$mass*m$center[predictors];g<-rbind(c(m$mass,first),cbind(first,g))}
-  norm<-if(length(g))max(rowSums(abs(.vert_inverse(g)))) else 0
-  coef<-(1+1e-6)*relative*sqrt(fit$deviance*sum(diag(g)))*norm
-  list(coef=coef,se=(1+1e-6)*max(fit$se)*((1+e)/(1-e)-1),deviance=(1+1e-6)*relative*fit$deviance)
+  relative<-e/(1-e);rss<-fit$deviance
+  er<-if(is.null(quantization))0 else quantization$deviance
+  es<-if(is.null(quantization))0 else quantization$se
+  df<-m$n-length(predictors)-as.integer(intercept)
+  ratio<-if(rss>er)(rss+er)/(rss-er) else if(rss==0&&er==0)0 else Inf
+  # V=(RSS/df)G^-1; use the already certified reported-unit SE upper bound.
+  se<-max(fit$se)+es
+  coef<-if(!is.finite(ratio)||!is.finite(se))Inf else
+    (1+64*.Machine$double.eps)*relative*se*sqrt(df*ratio)
+  list(coef=coef,se=(1+1e-6)*se*((1+e)/(1-e)-1),deviance=(1+1e-6)*relative*(rss+er))
 }
 
 .vert_ipw_gaussian <- function(outcome,data,subset,na.action,conns,ipw,weights=NULL) {
@@ -115,8 +120,10 @@
     try(.vert_request(conns,call("vertCloseDS",session=value$plan$session)),silent=TRUE)
   }
   on.exit(close(value),add=TRUE)
+  refine<-.vert_refinement("The weighted Gaussian fit",8L)
   repeat {
-    value<-.vert_protected_moments(outcome,data,conns,subset,fraction,weights=weights,mode="score-gram",retain=TRUE,na.action=na.action,ipw=ipw)
+    refine()
+    value<-.vert_protected_moments(outcome,data,conns,subset,fraction,weights=weights,mode="score-gram",retain=TRUE,normalize="moments",na.action=na.action,ipw=ipw)
     profiles<-c(profiles,attr(value$moments,"profiles"))
     traffic<-Map(`+`,traffic,attr(value$moments,"traffic")[names(traffic)])
     terms<-value$recipe$terms;columns<-vapply(value$columns,`[[`,character(1),"name")
@@ -133,7 +140,7 @@
     close(value);value<-NULL
   }
   m<-value$moments;e<-.vert_ipw_error(m,ipw)
-  weights<-.vert_ipw_gaussian_bound(m,fit,columns[1],columns[-1],intercept,e)
+  weights<-.vert_ipw_gaussian_bound(m,fit,columns[1],columns[-1],intercept,e,error)
   if(weights$coef>2.5e-9||weights$se>2.5e-9).vert_ipw_precision(max(1e-4,min(.1,6e-10/max(weights$coef,weights$se))))
   message("Computing the propensity log-weights for the Gaussian likelihood.")
   logw<-.vert_ipw_logweights(value,ipw,data,conns,fraction,m$n)
@@ -220,6 +227,10 @@ ds.vert.ipw <- function(outcome,treatment,data=NULL,family=stats::gaussian(),est
     message("Fitting the propensity model.")
     ps<-.vert_binomial(treatment,data,weights,subset,NULL,list(certificate_goal=goal),conns,na.action,model_options=options)
     ipw<-list(formula=treatment,coefficients=ps$coefficients,estimand=estimand,radius=ps$score.error)
+    if(!robust&&!stacked&&!is.null(ps$coordinates)) {
+      ipw$coordinates<-ps$coordinates;ipw$coordinate.coefficients<-ps$coordinate.coefficients
+      ipw$radius<-ps$coordinate.error
+    }
     if(stabilize) {
       s<-ps$response.share
       if(!(s$share>0&&s$share<1))stop("Stabilized weights need both treated and control rows",call.=FALSE)
@@ -232,7 +243,7 @@ ds.vert.ipw <- function(outcome,treatment,data=NULL,family=stats::gaussian(),est
       "poisson log"=.vert_poisson(outcome,data,weights,subset,NULL,control,conns,na.action,model_options=list(ipw=ipw))),
       dsvert_ipw_precision=function(e)e)
     if(!inherits(fit,"dsvert_ipw_precision"))break
-    if(attempt==3L)stop("The propensity certificate could not support the outcome error bound",call.=FALSE)
+    if(attempt==3L)stop("The propensity certificate could not support the outcome error bound. Check for nearly redundant propensity columns or extreme weights and refit; if this persists, ask the administrator to update dsVert.",call.=FALSE)
     goal<-min(goal/10,ps$score.error*fit$factor)
     # Warm restart at the reached precision from the fitted coefficients.
     options$fraction<-ps$fraction+4L;options$tolerance<-ps$tolerance/16;options$start<-ps$coefficients
@@ -351,8 +362,8 @@ print.dsvert_ipw <- function(x,...) {
   residual<-if(kind=="gaussian identity") {
     fitted<-setNames(lapply(sites,function(s).vert_ipw_predictor_text(out,b,s,s==ysite)),sites)
     parts<-list(list(sign=1,parts=setNames(lapply(sites,function(s)if(s==ysite)paste0("((",out$response$text,")-",fitted[[s]],")") else character()),sites)))
-    o<-setdiff(sites,ysite)
-    if(fitted[[o]]!="0")parts<-c(parts,list(list(sign=-1,parts=setNames(lapply(sites,function(s)if(s==ysite)character() else fitted[[s]]),sites))))
+    for(o in setdiff(sites,ysite))if(fitted[[o]]!="0")
+      parts<-c(parts,list(list(sign=-1,parts=setNames(lapply(sites,function(s)if(s==o)fitted[[s]] else character()),sites))))
     parts
   } else {
     linear<-setNames(lapply(sites,function(s).vert_ipw_predictor_text(out,b,s,s==ysite)),sites)

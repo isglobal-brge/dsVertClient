@@ -23,19 +23,33 @@
   .vert_open_cross(profile,left,right,alpha,masked=masked)
 }
 
-.vert_chain_score_pass <- function(base,coefficients,kind,data,conns,fraction) {
+.vert_chain_score_pass <- function(base,coefficients,kind,data,conns,fraction,extra=list()) {
   model<-paste0("pass-",paste(format(openssl::rand_bytes(16)),collapse=""))
   on.exit(try(.vert_model_call(conns,data,model,"close"),silent=TRUE),add=TRUE)
-  prepared<-.vert_model_call(conns,data,base$model,"pass",list(model=model,kind=kind,coefficients=as.list(coefficients)))
+  prepared<-.vert_model_call(conns,data,base$model,"pass",c(list(model=model,kind=kind,coefficients=as.list(coefficients),precision=max(128L,fraction+64L)),extra))
   if(kind=="constants"&&all(vapply(prepared,function(x)length(x$local_constants)==2L&&!isTRUE(x$has_offsets),logical(1)))) {
     values<-Reduce(`+`,lapply(prepared,function(x)unlist(x$local_constants)))
-    return(list(value=c(values,rep(0,length(conns)),base$plan$n),error=c(8*.Machine$double.eps*base$plan$n*abs(values),rep(0,length(conns)+1L)),
+    errors<-Reduce(`+`,lapply(prepared,function(x)unlist(x$local_constant_errors)))
+    if(length(errors)!=2L)stop("Update dsVert on every owner to obtain the local likelihood certificate",call.=FALSE)
+    return(list(value=c(values,rep(0,length(conns)),base$plan$n),error=c(errors,rep(0,length(conns)+1L)),
       profiles=list(),traffic=list(keys=0,inputs=0,replies=0,relay_legs=0)))
   }
   groups<-prepared[[1]]$groups
   if(!all(vapply(prepared,function(x)identical(x$groups,groups),logical(1))))stop("Owners received different chain layouts",call.=FALSE)
-  run<-.vert_chain_groups(model,groups,lapply(prepared,`[[`,"scales"),conns,data,base$plan,fraction)
+  plan<-base$plan
+  if(!is.null(prepared[[1]]$rows)) {
+    rows<-vapply(prepared,`[[`,numeric(1),"rows")
+    if(length(unique(rows))!=1L||!is.finite(rows[1])||rows[1]<plan$n)
+      stop("Owners received different chain row layouts",call.=FALSE)
+    plan$n<-rows[1]
+  }
+  run<-.vert_chain_groups(model,groups,lapply(prepared,`[[`,"scales"),conns,data,plan,fraction)
   values<-run$values;errors<-run$errors;profiles<-run$profiles;metrics<-run$traffic
+  for(owner in prepared)for(id in names(owner$local_totals)) {
+    if(id%in%names(values))stop("Duplicate local model total",call.=FALSE)
+    total<-unlist(owner$local_totals[[id]])
+    values[id]<-total[1];errors[id]<-total[2]
+  }
   order<-as.character(seq_along(values))
   list(value=unname(values[order]),error=unname(errors[order]),profiles=profiles,traffic=metrics)
 }

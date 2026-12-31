@@ -24,7 +24,7 @@
   if(!is.numeric(breaks)||!length(breaks)||any(!is.finite(breaks))||any(breaks<=0)||any(diff(breaks)<=0))
     stop("Supply positive increasing breaks, as the cut points of survival::survSplit",call.=FALSE)
   prepare<-function(fraction).vert_protected_moments(parsed$formula,data,conns,subset,fraction=fraction,family="survival",
-    weights=weights,offset=offset,mode="score-gram",retain=TRUE,na.action=na.action,
+    weights=weights,offset=offset,mode="score-gram",retain=TRUE,normalize=TRUE,na.action=na.action,
     survival=list(time=parsed$time,breaks=breaks,link=if(cloglog)"cloglog"))
   # Three owners: the certified three-owner series and four quantized factors
   # start coarser, as for the logistic; the certificate refines both.
@@ -42,14 +42,16 @@
   gram_bound<-diag(gram)
   if(!is.null(attr(m,"raw.error")))gram_bound<-gram_bound+diag(attr(m,"raw.error")$second[predictors,predictors,drop=FALSE])
   traffic<-attr(m,"traffic");profiles<-list(attr(m,"profiles"));tolerance<-if(three)1e-11 else 1e-14
-  evaluations<-iterations<-information_passes<-0L;row_bound<-0;coefficient_goal<-1e-9;last_inverse<-NULL
+  score_budget<-if(three)1e-7 else tolerance
+  evaluations<-iterations<-information_passes<-0L;row_bound<-0;coefficient_goal<-1e-11;last_inverse<-NULL
+  metric_ready<-!three||!cloglog;initial_evaluation<-NULL
   predictor_error<-0
   # Lipschitz constants of each link function in t, for the local predictor
   # error; the cloglog slopes 1/2, 0.63 and 0.43 are certified by MPFR
   # intervals in dsVert's tests (1 is used for 0.63).
   lipschitz<-if(cloglog)c(cmean=.5,cinformation=1,csoftplus=1,cobserved=.43) else c(mean=.25,information=.25,softplus=1)
   maxit<-if(is.null(control$maxit))100L else control$maxit
-  run<-function(b,kind) {
+  run<-function(b,kind,budget=tolerance) {
     coefficients<-c(0,b[seq_len(p)]);alpha<-b[p+seq_len(k)];approximation<-NULL
     if(kind!="constants") {
       args<-list(coefficients=as.list(unname(coefficients)),periods=as.list(unname(alpha)))
@@ -59,16 +61,16 @@
       # factor in score passes; it covers each period's shifted predictor.
       common<-lapply(bands,function(x)max(unlist(x$radius)))
       radius<-rep(list(common),k)
-      args<-c(args,list(kind=kind,radius=radius,tolerance=tolerance))
+      args<-c(args,list(kind=kind,radius=radius,tolerance=budget))
       series<-.vert_model_call(conns[1],data,base$model,"series",args)[[1]]$series
-      approximation<-list(periods=as.list(unname(alpha)),radius=radius,tolerance=tolerance,series=series)
+      approximation<-list(periods=as.list(unname(alpha)),radius=radius,tolerance=budget,series=series)
     }
     z<-.vert_score_pass(base,unname(coefficients),kind,data,conns,fraction,approximation)
     if(kind!="constants")for(j in seq_len(k)) {
       error<-sum(vapply(bands,function(x)x$predictor_error[[j]],numeric(1)));predictor_error<<-max(predictor_error,error)
       for(fun in names(lipschitz)) {
         label<-paste0(fun,j)
-        if(label%in%names(z$function_error))z$function_error[label]<-z$function_error[label]+lipschitz[[fun]]*error
+        if(!three&&label%in%names(z$function_error))z$function_error[label]<-z$function_error[label]+lipschitz[[fun]]*error
       }
     }
     traffic<<-Map(`+`,traffic,z$traffic);profiles[[length(profiles)+1L]]<<-z$profiles;z
@@ -91,7 +93,16 @@
   mass_bound<-sum(risk)+sum(risk_error)
   evaluate<-function(b) {
     evaluations<<-evaluations+1L;message("Survival score evaluation ",evaluations,".")
-    z<-run(b,"gradient");bound<-max(z$function_error)
+    used<-max(tolerance,score_budget)
+    z<-run(b,"gradient",used);bound<-max(z$function_error)
+    result<-function(gradient,error) {
+      if(used>tolerance&&(sqrt(sum(gradient^2))<=4*sqrt(sum(error^2))||
+         max(abs(gradient)/sqrt(pmax(scale,1)))<=1e-4)) {
+        score_budget<<-tolerance
+        return(evaluate(b))
+      }
+      list(value=NA_real_,gradient=gradient,error=c(0,error),accurate=used<=tolerance)
+    }
     if(cloglog) {
       # Exact exponentials of the at-risk rows without an event, minus the
       # event rows' certified u/expm1(u) totals; no linear term.
@@ -99,7 +110,7 @@
       e<-matrix(z$error[seq_len(size*k)],size,k)+matrix(z$error[size*k+seq_len(size*k)],size,k)
       gradient<-c(rowSums(v[-1,,drop=FALSE]),v[1,])
       error<-c(rowSums(e[-1,,drop=FALSE])+sqrt(k*mass_bound*gram_bound)*bound,e[1,]+(events+events_error)*bound)
-      return(list(value=NA_real_,gradient=gradient,error=c(0,error)))
+      return(result(gradient,error))
     }
     # Three owners return each period's intercept total and the slope totals
     # summed over periods; two owners every period's totals.
@@ -112,7 +123,7 @@
     # w*|x| is at most sqrt(k * person-period mass * sum(w*x^2)).
     error<-c(slope_error+linear_error[-1]+sqrt(k*mass_bound*gram_bound)*bound,
       total_error+events_error+(risk+risk_error)*bound)
-    list(value=NA_real_,gradient=gradient,error=c(0,error))
+    result(gradient,error)
   }
   pairs<-unlist(lapply(seq_len(p),function(i)lapply(seq_len(i),function(j)c(i,j))),recursive=FALSE);np<-length(pairs)
   # Bounds on sum over person-periods of w*|x_a*x_b| for every information
@@ -154,7 +165,9 @@
     list(h=h,e=e)
   }
   scale<-c(diag(gram)*mean(risk)/max(m$mass,1),risk);previous_error<-Inf;stagnant<-0L
+  refine<-.vert_refinement("The survival fit",8L)
   repeat {
+    refine()
     # One information pass at the start is the BFGS metric; it costs about two
     # score passes and removes most of the curvature search.
     if(is.null(last_inverse)&&three) {
@@ -170,15 +183,19 @@
       message("Computing survival information at the starting coefficients.")
       initial<-.vert_inverse(assemble(run(start,"information"))$h);information_passes<-information_passes+1L
     } else initial<-last_inverse
-    opt<-.vert_bfgs(evaluate,start,scale,maxit=maxit,initial_inverse=initial,slope_only=TRUE,
-      stop_test=function(b,z,h)2*max(rowSums(abs(h)))*sqrt(sum(z$gradient^2))<=coefficient_goal||
-        sqrt(sum(z$gradient^2))<=2*sqrt(sum(z$error[-1]^2)))
+    refresh_metric<-!metric_ready
+    opt<-.vert_bfgs(evaluate,start,scale,maxit=maxit,initial_inverse=initial,initial_evaluation=initial_evaluation,slope_only=TRUE,
+      stop_test=function(b,z,h)isTRUE(z$accurate)&&(2*max(rowSums(abs(h)))*sqrt(sum(z$gradient^2))<=coefficient_goal||
+        sqrt(sum(z$gradient^2))<=2*sqrt(sum(z$error[-1]^2))||
+        (refresh_metric&&max(abs(z$gradient)/sqrt(pmax(scale,1)))<=1e-4)))
+    initial_evaluation<-NULL
     if(!opt$converged)stop("The protected survival score did not converge",call.=FALSE)
     iterations<-iterations+opt$iterations;b<-opt$coefficients
     message("Computing survival information at the final coefficients.")
     # Cloglog: Fisher's information for the standard errors and the observed
     # information, the score's Jacobian, for the coefficient radius.
     info<-run(b,if(cloglog)"observed" else "information");information_passes<-information_passes+1L
+    metric_ready<-TRUE
     assembled<-assemble(info);h<-assembled$h;e<-assembled$e
     covariance<-.vert_inverse(h)
     # A period predictor moves by at most sqrt(||x||^2+1) times the coefficient
@@ -197,7 +214,7 @@
         sqrt(row_bound^2+1),Inf),h,covariance,e,sqrt(row_bound^2+1))
     # Bounds for the reported (contrast) coefficients: |t'd| <= ||t||_1 ||d||_2 and
     # |t'(C-C*)t| <= ||t||_1^2 ||C-C*||_inf.
-    reported<-.vert_survival_reported(b,covariance,certificate,p,k,parsed$intercept)
+    reported<-.vert_survival_reported(b,covariance,certificate,p,k,parsed$intercept,m)
     certificate$valid<-certificate$valid&&reported$coef<=1e-8&&reported$se<=1e-8
     if(certificate$valid) {
       z<-run(b,"objective");alpha<-b[p+seq_len(k)]
@@ -207,9 +224,17 @@
         sum(abs(b[seq_len(p)])*linear_error[-1])+offset_error+certificate$score*certificate$coef
       if(objective_error<=1e-8*max(1,abs(objective)))break
     }
+    if(refresh_metric) {
+      # Cloglog's observed curvature can differ substantially from the null
+      # Gram metric. Buy it once near the solution, without changing precision
+      # or authorizing this coarse candidate. The final certificate still decides.
+      start<-b;last_inverse<-observed_inverse;initial_evaluation<-opt$evaluation
+      message("Continuing the survival score with the observed information.")
+      next
+    }
     ratio<-max(certificate$coef,certificate$se)/1e-8
     stagnant<-if(is.finite(previous_error)&&ratio>=.9*previous_error)stagnant+1L else 0L;previous_error<-ratio
-    if(stagnant>=2L)stop("The survival numerical certificate needs tighter local arithmetic",call.=FALSE)
+    if(stagnant>=2L)stop("The survival numerical certificate could not meet the numerical error bound. Check for nearly redundant columns or extreme weights and refit; if this persists, ask the administrator to update dsVert.",call.=FALSE)
     fraction<-fraction+4L;tolerance<-tolerance/16;coefficient_goal<-coefficient_goal/8;start<-b
     last_inverse<-if(cloglog)observed_inverse else covariance
     message("Refining survival precision to meet the inference error budget.")
@@ -327,24 +352,20 @@
 
 # glm(event ~ factor(period) + terms) on survSplit rows: the intercept is the
 # first period and later periods are contrasts with it; slopes follow.
-.vert_survival_reported <- function(b,covariance,certificate,p,k,intercept) {
+.vert_survival_reported <- function(b,covariance,certificate,p,k,intercept,m=NULL) {
   dimension<-p+k;transform<-matrix(0,dimension,dimension)
   for(j in seq_len(k))transform[j,p+j]<-1
   if(intercept&&k>1L)transform[2:k,p+1L]<- -1
   for(i in seq_len(p))transform[k+i,i]<-1
-  vcov<-transform%*%covariance%*%t(transform);norm<-rowSums(abs(transform))
-  variance<-diag(vcov);delta<-norm^2*certificate$covariance
-  se<-if(is.finite(certificate$covariance))max(ifelse(variance>delta,delta/(sqrt(variance)+sqrt(pmax(0,variance-delta))),sqrt(delta))) else Inf
-  if(!is.null(certificate$same)&&is.finite(certificate$same)&&is.finite(certificate$exponent)) {
-    # |t'(C-C(b))t| <= ||t||_1^2 same; C(b*) within exp(+-exponent) C(b).
-    same<-norm^2*certificate$same;x<-certificate$exponent
-    if(all(variance>same)) {
-      up<-expm1(x)*variance+exp(x)*same;down<- -expm1(-x)*variance+exp(-x)*same
-      sharp<-max(up/(sqrt(variance+up)+sqrt(variance)),down/(sqrt(variance)+sqrt(pmax(0,variance-down))))*(1+64*.Machine$double.eps)
-      se<-min(se,sharp)
-    }
+  if(!is.null(m)&&!is.null(attr(m,"coordinates"))) {
+    coordinate<-attr(m,"coordinates");predictors<-names(m$center)[-1L]
+    C<-diag(1,dimension)
+    diag(C)[seq_len(p)]<-1/coordinate$scale[predictors]
+    for(j in p+seq_len(k))C[j,seq_len(p)]<- -coordinate$center[predictors]/coordinate$scale[predictors]
+    transform<-transform%*%C
   }
-  list(coefficients=drop(transform%*%b),covariance=vcov,coef=max(norm)*certificate$coef,se=se)
+  .vert_coordinate_report(transform,b,covariance,certificate$coef,certificate$covariance,
+    certificate$same,certificate$exponent)
 }
 
 #' Discrete-time survival regression

@@ -12,7 +12,7 @@
   indicator<-paste0("groups(",text(bars[[1]][[3]]),")")
   extra<-c(indicator,paste0(indicator,":(",slopes,")"))[seq_len(1L+length(slopes))]
   augmented<-stats::update.formula(fixed,paste(". ~ . +",paste(extra,collapse=" + ")))
-  z<-.vert_protected_moments(augmented,data,datasources,fraction=fraction,joint=FALSE)
+  z<-.vert_protected_moments(augmented,data,datasources,fraction=fraction,joint=FALSE,normalize="all")
   select_recipe<-function(f) {
     recipe<-z$recipe;recipe$terms<-stats::terms(f)
     labels<-vapply(as.list(attr(recipe$terms,"variables"))[-1L],text,character(1))
@@ -89,10 +89,25 @@ ds.vert.lmer <- function(formula,data=NULL,REML=TRUE,control=list(),datasources=
     fit<-.dsvert_lmm_profile(s,reml=REML,tol=tol,max_iter=maxit)
     if(!isTRUE(fit$converged))stop("The mixed-model likelihood did not converge",call.=FALSE)
     certificate<-.vert_lmm_certificate(s,fit,REML,s$errors)
+    coordinate<-attr(s$moments,"coordinates");response<-names(s$moments$center)[1L]
+    sy<-coordinate$scale[[response]];cy<-coordinate$center[[response]]
+    T<-sy*.vert_coordinate_matrix(s$moments,names(fit$coefficients))
+    reported<-if(!is.null(certificate$covariance)).vert_coordinate_report(T,fit$coefficients,fit$covariance,
+      certificate$coef,certificate$covariance,certificate$same,certificate$exponent) else list(coef=Inf,se=Inf)
+    certificate$valid<-certificate$valid&&reported$coef<=1e-8&&reported$se<=1e-8
     if(certificate$valid)break
     message("Refining the grouped moments to meet the 1e-8 error bound.")
   }
-  if(!certificate$valid)stop("The mixed-model certificate needs a better conditioned design or tighter arithmetic",call.=FALSE)
+  if(!certificate$valid)stop("The mixed-model certificate could not meet the numerical error bound. Check for nearly redundant columns or extreme weights and refit; if this persists, ask the administrator to update dsVert.",call.=FALSE)
+  fit$coefficients<-reported$coefficients
+  if("(Intercept)"%in%names(fit$coefficients))fit$coefficients["(Intercept)"]<-fit$coefficients["(Intercept)"]+cy
+  fit$covariance<-reported$covariance;fit$std_errors<-sqrt(diag(fit$covariance))
+  fit$sigma2<-fit$sigma2*sy^2;fit$random_covariance<-fit$random_covariance*sy^2
+  df<-s$n-if(REML)length(fit$coefficients) else 0L
+  jacobian<-2*df*log(sy)+if(REML)2*sum(log(coordinate$scale[intersect(names(fit$coefficients),names(coordinate$scale))])) else 0
+  fit$criterion<-fit$criterion+jacobian
+  certificate$coef<-reported$coef+4*.Machine$double.eps*abs(cy);certificate$se<-reported$se
+  certificate$loglik<-certificate$loglik+8*.Machine$double.eps*(abs(fit$criterion)+abs(jacobian))
   dimnames(fit$random_covariance)<-list(s$random_names,s$random_names)
   fit$se<-fit$std_errors;fit$nobs<-s$n;fit$REML<-REML;fit$traffic<-traffic;fit$profiles<-attr(s$moments,"profiles")
   fit$logLik<--fit$criterion/2;fit$formula<-formula;fit$call<-match.call()
@@ -261,5 +276,6 @@ print.dsvert_lmer <- function(x,...) {
   se<-se_data+(sqrt(max(variance))+se_data)*(sqrt((1+k)/(1-k))-1)
   loglik<-(score*r+data_move(0))/2
   valid<-coef<=goal&&se<=goal
-  list(valid=isTRUE(valid),coef=coef,se=se,loglik=loglik,theta=r,score=score,curvature=mu,third=gamma)
+  list(valid=isTRUE(valid),coef=coef,se=se,loglik=loglik,theta=r,score=score,curvature=mu,third=gamma,
+    covariance=dcov+(two(fit$covariance)+dcov)*2*k/(1-k),same=dcov,exponent=log((1+k)/(1-k)))
 }

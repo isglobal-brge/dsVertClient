@@ -76,8 +76,9 @@
     }
     variance<-0
     if(score(0)<0) {
-      upper<-1
+      upper<-1;refine<-.vert_refinement("The random-effect variance search",128L)
       while(score(upper)<0) {
+        refine()
         upper<-upper*4
         if(!is.finite(upper))stop("The random-effect variance is unbounded",call.=FALSE)
       }

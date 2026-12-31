@@ -158,7 +158,7 @@
   se<-max(ifelse(variances>dV,dV/(sqrt(variances)+sqrt(pmax(0,variances-dV))),sqrt(dV)))
   scale<-(z$data+shift)/max(z$rss-z$data-shift,.Machine$double.xmin)
   valid<-is.finite(D)&&D<=goal&&is.finite(se)&&se<=goal
-  list(valid=isTRUE(valid),coef=D,se=se,alpha=delta,scale=scale,delta=delta,covariance=V)
+  list(valid=isTRUE(valid),coef=D,se=se,alpha=delta,scale=scale,delta=delta,covariance=V,covariance.error=dV)
 }
 
 .vert_gee <- function(formula,data,id,corstr,datasources) {
@@ -171,7 +171,7 @@
   # quantization, up to 64 fractional bits.
   for(fraction in c(52L,58L,64L)) {
     # Design Gram on the complete aligned cohort.
-    moments<-.vert_protected_moments(t$formula,data,conns,fraction=fraction,joint=FALSE)
+    moments<-.vert_protected_moments(t$formula,data,conns,fraction=fraction,joint=FALSE,normalize="all")
     m<-moments$moments;names<-vapply(moments$columns,`[[`,character(1),"name");response<-names[1];predictors<-names[-1]
     design<-c(if(t$intercept)"(Intercept)",predictors);p<-length(design)
     raw<-m$scatter+m$mass*outer(m$center,m$center);N<-m$n
@@ -182,7 +182,11 @@
     add(attr(m,"traffic"))
     # Cluster sums of the design and the response.
     group<-paste0("groups(",id,")")
-    pieces<-c(group,paste0(group,":(",c(predictors,response),")"))
+    coordinate<-attr(m,"coordinates");sy<-coordinate$scale[[response]];cy<-coordinate$center[[response]]
+    text<-function(v)formatC(v,digits=17,format="g")
+    expression<-setNames(vapply(c(predictors,response),function(name)
+      paste0("I((",name,"-(",text(coordinate$center[[name]]),"))/",text(coordinate$scale[[name]]),")"),character(1)),c(predictors,response))
+    pieces<-c(group,paste0(group,":(",expression,")"))
     sums<-.vert_protected_moments(stats::reformulate(pieces,intercept=FALSE),data,conns,fraction=fraction,mode="totals",joint=FALSE)
     add(sums$traffic)
     C<-length(sums$totals)%/%(length(predictors)+2L)
@@ -202,12 +206,12 @@
     offsets<-character()
     sites<-names(conns);constant<-if(t$intercept)text(b[1]) else "0"
     for(s in sites) {
-      own<-which(owner==s);parts<-if(length(own))paste0(text(b[predictors[own]]),"*",predictors[own]) else character()
+      own<-which(owner==s);parts<-if(length(own))paste0(text(b[predictors[own]]),"*",expression[predictors[own]]) else character()
       if(s==sites[1])parts<-c(constant,parts)
       if(length(parts))offsets<-c(offsets,paste0("offset(",paste(parts,collapse="+"),")"))
     }
     if(any(!predictors%in%t$labels))stop("GEE design terms must be plain numeric columns",call.=FALSE)
-    score<-.vert_protected_moments(stats::reformulate(c(group,paste0(group,":(",predictors,")"),offsets),response=t$response,intercept=FALSE),
+    score<-.vert_protected_moments(stats::reformulate(c(group,paste0(group,":(",expression[predictors],")"),offsets),response=expression[[response]],intercept=FALSE),
       data,conns,fraction=fraction,mode="score-base",joint=FALSE)
     add(attr(score$moments,"traffic"))
     # terms() orders main effects before interactions: the C group indicators
@@ -222,12 +226,18 @@
     if(!t$intercept){XR<-XR[,-1,drop=FALSE];eXR<-eXR[,-1,drop=FALSE]}
     errors$XR<-eXR
     certificate<-.vert_gee_certificate(G,Xy,yy,N,S,Sy,nc,fit,XR,errors,corstr)
+    T<-sy*.vert_coordinate_matrix(m,design)
+    reported<-if(!is.null(certificate$covariance.error)).vert_coordinate_report(T,b,certificate$covariance,
+      sqrt(p)*certificate$coef,certificate$covariance.error) else list(coef=Inf,se=Inf)
+    certificate$valid<-certificate$valid&&reported$coef+4*.Machine$double.eps*abs(cy)<=1e-8&&reported$se<=1e-8
     if(certificate$valid)break
     message("Refining the GEE moments to meet the 1e-8 error bound.")
   }
-  if(!certificate$valid)stop("The GEE certificate needs a better conditioned design or tighter arithmetic",call.=FALSE)
-  V<-certificate$covariance;dimnames(V)<-list(design,design)
-  alpha<-fit$alpha;phi<-fit$phi
+  if(!certificate$valid)stop("The GEE certificate could not meet the numerical error bound. Check for nearly redundant columns or extreme weights and refit; if this persists, ask the administrator to update dsVert.",call.=FALSE)
+  V<-reported$covariance;dimnames(V)<-list(design,design)
+  b<-reported$coefficients;if(t$intercept)b["(Intercept)"]<-b["(Intercept)"]+cy
+  certificate$coef<-reported$coef+4*.Machine$double.eps*abs(cy);certificate$se<-reported$se
+  alpha<-fit$alpha;phi<-fit$phi*sy^2
   structure(list(coefficients=setNames(b,design),vcov=V,se=sqrt(diag(V)),
     geese=list(alpha=if(corstr=="exchangeable")c(alpha=alpha) else numeric(),gamma=c(`(Intercept)`=phi),
       clusz=nc,ncluster=C,iterations=fit$iterations),corstr=corstr,std.err="san.se",nobs=N,

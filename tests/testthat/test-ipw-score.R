@@ -85,3 +85,23 @@ test_that("the Poisson weighted score shift covers a propensity coefficient erro
   bound<-.vert_ipw_poisson_shift(m,list(radius=radius),row,sum(used*(y-mu)^2),mass,e)
   expect_lte(shift,bound);expect_lt(bound,e/(1-e)*mass)
 })
+
+test_that("the Gaussian weight bound remains useful in reported uncentred units", {
+  set.seed(193);n<-240L
+  v<-cbind(y=170+10*rnorm(n),age=50+10*rnorm(n),chol=200+40*rnorm(n))
+  exact<-runif(n,1,4);e<-1e-6;used<-exact*(1+runif(n,-e,e))
+  m<-ipw_moments(v,used);fit<-.vert_gaussian(m,"y",c("age","chol"),TRUE)
+  ref<-glm(y~age+chol,data=as.data.frame(v),weights=exact)
+  z<-.vert_ipw_gaussian_bound(m,fit,"y",c("age","chol"),TRUE,e)
+  expect_lte(max(abs(coef(ref)-fit$coefficients)),z$coef)
+  expect_lte(max(abs(sqrt(diag(vcov(ref)))-fit$se)),z$se)
+  uncertain<-.vert_ipw_gaussian_bound(m,fit,"y",c("age","chol"),TRUE,e,list(deviance=1e-8,se=1e-9))
+  expect_gte(uncertain$coef,z$coef)
+})
+
+
+test_that("an unresolved zero residual variance requests refinement without NaN", {
+  z<-.vert_ipw_gaussian_bound(list(n=200),list(deviance=0,se=0),"y","x",TRUE,1e-6,
+    list(deviance=1e-15,se=0))
+  expect_identical(z$coef,Inf)
+})

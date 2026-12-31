@@ -16,7 +16,7 @@ survival_mock <- function(d,breaks,intercept=TRUE,link="logit") {
     model='test',plan=list(session='test',n=n,periods=k),prepared=list())
   score<-function(base,coefficients,kind,data,conns,fraction,approximation=NULL) {
     if(kind=='constants') {
-      value<-c(colSums(w*death),colSums(w*risk),sum(period),drop(crossprod(x,w*d$event)),0,sum(w*d$event*d$o))
+      value<-c(colSums(w*death),colSums(w*risk),sum(period),drop(crossprod(x,w*d$event)),rep(0,length(conns)-1L),sum(w*d$event*d$o))
       fe<-numeric()
     } else if(link=="cloglog") {
       eta<-drop(x%*%coefficients)+d$o;alpha<-unlist(approximation$periods)
@@ -43,6 +43,9 @@ survival_mock <- function(d,breaks,intercept=TRUE,link="logit") {
           curvature<-w*risk*q*(1-q);h<-crossprod(x[,-1],x[,-1]*rowSums(curvature))
           c(unlist(lapply(seq_len(ncol(h)),function(i)h[i,seq_len(i)])),unlist(lapply(seq_len(k),function(j)drop(crossprod(x,curvature[,j])))))
         })
+      if(kind=='gradient'&&length(conns)==3L) {
+        v<-matrix(value,ncol=k);value<-c(v[1,],rowSums(v[-1,,drop=FALSE]))
+      }
       fun<-switch(kind,gradient='mean',objective='softplus',information='information')
       fe<-setNames(rep(0,k),paste0(fun,seq_len(k)))
     }
@@ -57,12 +60,12 @@ test_that("discrete-time survival matches glm on survSplit person-period rows", 
   d$z<-.6*d$x+.8*d$z
   d$time<-pmax(.05,round(rexp(n,exp(-.8+.4*d$x-.3*d$z+d$o)),2));d$event<-rbinom(n,1,.75)
   breaks<-c(.4,1,2.2)
-  for(intercept in c(TRUE,FALSE)) {
-    mock<-survival_mock(d,breaks);conns<-list(A='a',B='b');k<-mock$k
+  for(owners in 2:3)for(intercept in c(TRUE,FALSE)) {
+    mock<-survival_mock(d,breaks);conns<-as.list(setNames(letters[seq_len(owners)],LETTERS[seq_len(owners)]));k<-mock$k
     testthat::local_mocked_bindings(
       .dsvert_datasources=function(...)conns,.vert_protected_moments=function(...)mock$base,.vert_request=function(...)list(),
       .vert_model_call=function(conns,data,model,action,request=list(),...) {
-        if(action=='bands')return(setNames(rep(list(list(radius=as.list(rep(8,k)),predictor_error=as.list(rep(0,k)),design_radius=8)),2),c('A','B')))
+        if(action=='bands')return(setNames(rep(list(list(radius=as.list(rep(8,k)),predictor_error=as.list(rep(0,k)),design_radius=8)),owners),names(conns)))
         if(action=='series')return(list(A=list(series=list())))
         list()
       },.vert_score_pass=mock$score,.package='dsVertClient')
@@ -102,11 +105,12 @@ test_that("cloglog survival certifies its coefficients with the observed informa
   d$z<-.6*d$x+.8*d$z
   d$time<-pmax(.05,round(rexp(n,exp(-.6+.4*d$x-.3*d$z+d$o)),2));d$event<-rbinom(n,1,.8)
   breaks<-c(.5,1.2)
-  mock<-survival_mock(d,breaks,link="cloglog");conns<-list(A='a',B='b');k<-mock$k
+  for(owners in 2:3) {
+  mock<-survival_mock(d,breaks,link="cloglog");conns<-as.list(setNames(letters[seq_len(owners)],LETTERS[seq_len(owners)]));k<-mock$k
   testthat::local_mocked_bindings(
     .dsvert_datasources=function(...)conns,.vert_protected_moments=function(...)mock$base,.vert_request=function(...)list(),
     .vert_model_call=function(conns,data,model,action,request=list(),...) {
-      if(action=='bands')return(setNames(rep(list(list(radius=as.list(rep(8,k)),predictor_error=as.list(rep(0,k)),design_radius=8)),2),c('A','B')))
+      if(action=='bands')return(setNames(rep(list(list(radius=as.list(rep(8,k)),predictor_error=as.list(rep(0,k)),design_radius=8)),owners),names(conns)))
       if(action=='series')return(list(A=list(series=list())))
       list()
     },.vert_score_pass=mock$score,.package='dsVertClient')
@@ -115,6 +119,7 @@ test_that("cloglog survival certifies its coefficients with the observed informa
   expect_lt(max(abs(coef(fit)-ref$coefficients)),1e-8)
   expect_lt(max(abs(fit$se-ref$se)),1e-8)
   expect_lte(fit$score.error,1e-8);expect_lte(fit$se.error,1e-8)
+  }
 })
 
 test_that("the cloglog certificate refuses a tolerance tighter than its radius", {
