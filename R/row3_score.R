@@ -78,7 +78,9 @@
     send<-function(value,last) {
       metrics[[category]]<<-metrics[[category]]+nchar(value,type="bytes")
       metrics$relay_legs<<-metrics$relay_legs+2*nchar(value,type="bytes")
-      width<-if(inherits(conns[[to]],"DSLiteConnection"))786432L else 131072L
+      # One literal carries the frame. 960 KiB leaves over 16 KiB for its
+      # header below rly's 1e6-character substring boundary, with fewer parses.
+      width<-if(inherits(conns[[to]],"DSLiteConnection"))983040L else 131072L
       size<-nchar(value);at<-1L
       while(size-at+1L>if(last)width else 0L) {
         take<-min(width,size-at+1L-if(last)width else 0L);number<<-number+1L
