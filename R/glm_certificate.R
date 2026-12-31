@@ -98,8 +98,27 @@
 # This uses only admitted raw moments and their enclosures; A is the fixed
 # computed inverse in the score-ball map, so it need not be an exact inverse.
 .vert_glm_link_radius <- function(m,inverse,predictors,intercept,error) {
-  raw<-attr(m,"raw.error");p<-nrow(inverse);eps<-.Machine$double.eps
-  if(is.null(raw)||length(error)!=1L||!is.finite(error)||error<0)return(Inf)
+  p<-nrow(inverse);eps<-.Machine$double.eps
+  if(length(error)!=1L||!is.finite(error)||error<0||p*eps>=1)return(Inf)
+  raw<-.vert_raw_gram(m,predictors,intercept)
+  if(is.null(raw)||!identical(dim(raw$value),dim(inverse)))return(Inf)
+  gram<-raw$value;enclosure<-raw$error
+  gamma<-p*eps/(1-p*eps);a<-abs(inverse)
+  product<-inverse%*%gram%*%t(inverse)
+  uncertainty<-a%*%enclosure%*%t(a)+(2*gamma+gamma^2)*(a%*%abs(gram)%*%t(a))+16*p*2^-1074
+  upper<-max(rowSums(abs(product)+uncertainty))*(1+128*p*eps)
+  (sqrt(raw$mass)*error*sqrt(upper)+16*p*2^-1074)*(1+128*p*eps)
+}
+
+# Reconstruct a full admitted Gram matrix with the error of the original raw
+# totals and of undoing centring. Score-base moments omit cross-owner entries
+# and must never be treated as a full Gram matrix.
+.vert_raw_gram <- function(m,predictors,intercept) {
+  raw<-attr(m,"raw.error");eps<-.Machine$double.eps
+  if(!inherits(m,"vert_moments")||is.null(raw)||length(raw$mass)!=1L||
+     !is.finite(raw$mass)||raw$mass<0||!is.matrix(raw$second)||
+     !all(predictors%in%rownames(raw$second))||!all(predictors%in%colnames(raw$second))||
+     !all(predictors%in%names(raw$first)))return(NULL)
   center<-m$center[predictors];product<-m$mass*outer(center,center)
   gram<-m$scatter[predictors,predictors,drop=FALSE]+product
   enclosure<-raw$second[predictors,predictors,drop=FALSE]+
@@ -109,13 +128,8 @@
     gram<-rbind(c(m$mass,first),cbind(first,gram))
     enclosure<-rbind(c(raw$mass,first_error),cbind(first_error,enclosure))
   }
-  if(!identical(dim(gram),dim(inverse))||any(!is.finite(enclosure)|enclosure<0)||
-     !is.finite(m$mass+raw$mass)||m$mass+raw$mass<0||p*eps>=1)return(Inf)
-  gamma<-p*eps/(1-p*eps);a<-abs(inverse)
-  product<-inverse%*%gram%*%t(inverse)
-  uncertainty<-a%*%enclosure%*%t(a)+(2*gamma+gamma^2)*(a%*%abs(gram)%*%t(a))+16*p*2^-1074
-  upper<-max(rowSums(abs(product)+uncertainty))*(1+128*p*eps)
-  (sqrt(m$mass+raw$mass)*error*sqrt(upper)+16*p*2^-1074)*(1+128*p*eps)
+  if(any(!is.finite(enclosure)|enclosure<0)||!is.finite(m$mass+raw$mass)||m$mass+raw$mass<0)return(NULL)
+  list(value=gram,error=enclosure,mass=m$mass+raw$mass)
 }
 
 .vert_se_ball <- function(variances,same,t,weight_error=0) {
@@ -158,9 +172,16 @@
 
 # A uniform row-weight error perturbs information by X' diag(e) X. The
 # concatenated design's squared operator norm is bounded by the sum of its
-# local blocks' squared norms. The generic producer omits these off-diagonals.
+# local blocks' squared norms. Full admitted raw moments give a sharper bound;
+# score-base moments, which omit cross-owner entries, retain the block bound.
 .vert_design_gram_bound <- function(m,columns,intercept) {
-  if(!is.null(attr(m,"raw.error")))return(NULL)
+  if(!is.null(attr(m,"raw.error"))) {
+    predictors<-vapply(columns[-1L],`[[`,character(1),"name")
+    raw<-.vert_raw_gram(m,predictors,intercept)
+    if(is.null(raw))return(NULL)
+    bound<-max(rowSums(abs(raw$value)+raw$error))*(1+128*nrow(raw$value)*.Machine$double.eps)
+    return(if(is.finite(bound)&&bound>=0)bound else NULL)
+  }
   columns<-columns[-1L]
   if(any(vapply(columns,function(x)x$site=="joint",logical(1))))return(NULL)
   sites<-names(attr(m,"prepared"))
