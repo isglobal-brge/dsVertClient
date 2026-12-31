@@ -20,13 +20,16 @@ for path in sorted(root.glob("native-f-*/resources.json")):
         continue
     is_cox = "cox" in command[1]
     result_path = path.parent / "fixture" / ("cox-results.json" if is_cox else "gee-results.json")
-    input_path = path.parent / "fixture" / "input.json"
-    input_profile = json.loads(input_path.read_text()) if input_path.exists() and not is_cox else {}
+    input_path = path.parent / "fixture" / (command[4]+"-input.json" if is_cox else "input.json")
+    input_profile = json.loads(input_path.read_text()) if input_path.exists() else {}
     record = dict(id=path.parent.name, family="cox" if is_cox else command[4],
                   fixture=command[4], owners=int(command[5]),
                   preprocessing=command[6] if is_cox and len(command)>6 else input_profile.get("Backend", "none-required-for-chain-polynomials"),
                   status=resource["status"], runner_status=resource["status"],
                   scope="native-numerical-fit-only", full_protected_fit=False,
+                  rows=len(input_profile["X"]) if "X" in input_profile else None,
+                  covariates=len(input_profile["X"][0]) if input_profile.get("X") else None,
+                  input_sha256=hashlib.sha256(input_path.read_bytes()).hexdigest() if input_path.exists() else None,
                   binary_sha256=hashlib.sha256(Path(command[2]).read_bytes()).hexdigest(),
                   process_tree_wall_seconds=resource["wall_seconds"],
                   process_tree_core_seconds=resource["core_seconds"],

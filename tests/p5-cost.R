@@ -101,6 +101,18 @@ test_that("native numerical fits retain certificates without completing the prot
       expect_false(g$M_released)
     }
   }
+  for(fixture in c("tied","stratified")) {
+    completed <- Filter(function(r)r$family=="cox" && r$fixture==fixture &&
+      r$owners==2 && r$status=="completed" && r$preprocessing=="MASCOT" &&
+      r$workers==1,prices$native_fit_records)
+    expect_true(length(completed)>0)
+    for(r in completed) {
+      expect_equal(r$rows,24)
+      expect_equal(r$covariates,2)
+      expect_match(r$input_sha256,"^[0-9a-f]{64}$")
+      expect_true(r$result$preprocessing$dealer_entry_only)
+    }
+  }
 })
 
 test_that("three-owner native batch prices require complete bounded trials", {
