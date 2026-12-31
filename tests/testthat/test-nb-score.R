@@ -1,3 +1,24 @@
+test_that("NB dispersion information drift covers the joint parameter ball", {
+  set.seed(614);n<-80L;x<-cbind(1,rnorm(n));y<-rpois(n,3);w<-runif(n,.5,2)
+  radius<-max(sqrt(rowSums(x^2)));b<-c(-.4,.7)
+  information<-function(beta,theta) {
+    p<-plogis(drop(x%*%beta)-log(theta))
+    first<-vapply(y,function(count)if(count)sum((theta/(theta+seq_len(count)-1))^2) else 0,numeric(1))
+    sum(w*(first-theta*p^2-y*(1-p)^2))
+  }
+  for(theta in c(.3,1,7))for(r in c(1e-5,.1,.4)) {
+    bound<-.vert_nb_theta_drift(theta,sum(w),sum(w*y),radius,r)
+    before<-information(b,theta)
+    for(i in seq_len(12L)) {
+      delta<-rnorm(3);delta<-delta*r/sqrt(sum(delta^2))
+      after<-information(b+delta[1:2],theta*exp(delta[3]))
+      expect_lte(abs(after-before),bound)
+    }
+  }
+  expect_identical(.vert_nb_theta_drift(1,80,240,radius,0),0)
+  expect_identical(.vert_nb_theta_drift(1,80,240,radius,Inf),Inf)
+})
+
 test_that("NB inference and real factor error bounds agree with MASS", {
   skip_if_not_installed("dsVert")
   set.seed(614);n<-1000L

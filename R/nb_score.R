@@ -1,3 +1,18 @@
+# N = theta^2 I_theta = sum_i w_i [sum_{j=0}^{y_i-1}
+# (theta/(theta+j))^2 - theta*p_i^2 - y_i*(1-p_i)^2],
+# p_i = mu_i/(theta+mu_i). For integer counts, differentiation gives
+# |dN/deta_i| <= (8/27) w_i (y_i+theta) and
+# |dN/dlog(theta)| <= (16/27) sum(w*y) + theta*sum(w).
+# Integrate the joint beta/log(theta) gradient over its Euclidean root ball.
+.vert_nb_theta_drift <- function(theta,mass,ysum,row_bound,radius) {
+  if(!is.finite(radius)||radius<0)return(Inf)
+  if(radius==0)return(0)
+  upper<-theta*exp(radius)*mass
+  beta<-(8/27)*(ysum+upper)*row_bound
+  dispersion<-(16/27)*ysum+upper
+  (1+64*.Machine$double.eps)*radius*sqrt(beta^2+dispersion^2)
+}
+
 .vert_nb <- function(formula,data,weights,subset,offset,control,datasources,na.action,init.theta=NULL) {
   conns<-.dsvert_datasources(datasources)
   base<-.vert_protected_moments(formula,data,conns,subset,fraction=52L,family="negative.binomial",
@@ -92,7 +107,8 @@
     # For integer y, polygamma differences telescope; t^j |difference| is
     # bounded by (j-1)! y. Link derivatives are bounded by one.
     lipschitz<-32*(ysum+theta*exp(max(0,radius))*mass*(score0$radius+max(1,row_bound)*max(0,radius)+2))*max(1,row_bound)^3
-    valid<-is.finite(radius)&&radius>=0&&radius*max(1,theta)<=1e-8&&lipschitz*radius<lower/2
+    parameter_error<-max(radius,theta*expm1(radius))
+    valid<-is.finite(radius)&&radius>=0&&parameter_error<=1e-8&&lipschitz*radius<lower/2
     covariance<-.vert_inverse(expected);theta_info<-(htheta-score0$gradient[p+1])/theta^2
     se_theta<-1/sqrt(theta_info)
     # Bound covariance drift from the certified root ball and factor error.
@@ -101,17 +117,17 @@
     expected_error<-inverse_bound(expected,covariance);norm<-expected_error$norm
     cov_error<-if(norm*change<1)norm^2*change/(1-norm*change)+norm*expected_error$residual else Inf
     se_error<-max(cov_error/(sqrt(diag(covariance))+sqrt(pmax(0,diag(covariance)-cov_error))))
-    theta_change<-(ysum+theta*mass)*(row_bound+16)*radius*exp(3*radius)
+    theta_change<-.vert_nb_theta_drift(theta,mass,ysum,row_bound,radius)
     theta_total_error<-e[k+2*p+1]+2*theta*e[k+2*p+2]+theta^2*e[k+2*p+3]+score0$intercept_error+
       (ysum+theta*mass)*z$function_error["information"]+2*theta*mass*z$function_error["mean"]
-    theta_info_error<-(theta_total_error+theta_change)/theta^2+
+    theta_info_error<-exp(2*radius)*(theta_total_error+theta_change)/theta^2+
       abs(theta_info)*expm1(2*radius)
     theta_se_error<-if(theta_info>theta_info_error)theta_info_error/(sqrt(theta_info)*sqrt(theta_info-theta_info_error)*(sqrt(theta_info)+sqrt(theta_info-theta_info_error))) else Inf
     reported<-.vert_coordinate_report(.vert_coordinate_matrix(m,design),b[seq_len(p)],covariance,radius,cov_error)
     valid<-valid&&reported$coef<=1e-8&&reported$se<=1e-8
     if(valid&&is.finite(se_error)&&se_error<=1e-8&&is.finite(theta_se_error)&&theta_se_error<=1e-8&&
        score0$error[1]+g*radius<=1e-8*max(1,abs(score0$value)))break
-    error_ratio<-max(radius*max(1,theta),se_error,theta_se_error)/1e-8
+    error_ratio<-max(parameter_error,se_error,theta_se_error)/1e-8
     stagnant<-if(is.finite(previous_error)&&error_ratio>=.9*previous_error)stagnant+1L else 0L
     previous_error<-error_ratio
     if(stagnant>=2L)stop("The negative-binomial numerical certificate could not meet the numerical error bound. Check for nearly redundant columns or extreme weights and refit; if this persists, ask the administrator to update dsVert.",call.=FALSE)
