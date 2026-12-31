@@ -740,6 +740,8 @@ GLMM uses refined glmer deviance; PQL uses the independently refined glmmPQL/nlm
 | l-pql-binomial-slope-2-v35 | native-numerical-fit | completed | 83.721 | 31775 | 664.21 | 641.08 | 385.4 |
 | l-pql-binomial-slope-3-v39 | diagnostic-only | failed | — | — | 870.33 | 844.23 | 446.7 |
 | l-pql-binomial-slope-3-v48 | native-numerical-fit | completed | 203.697 | 22805 | 508.12 | 491.32 | 395.1 |
+| l-pql-poisson-crossed-2-v53 | diagnostic-only | failed | — | — | 478.59 | 464.21 | 342.2 |
+| l-pql-poisson-crossed-3-v53 | diagnostic-only | failed | — | — | 667.57 | 648.33 | 405.1 |
 | l-pql-poisson-slope-2-v44 | diagnostic-only | failed | — | — | 880.35 | 841.14 | 425.4 |
 | l-pql-poisson-slope-2-v50 | native-numerical-fit | completed | 106.036 | 31230 | 563.86 | 545.84 | 412.0 |
 | l-pql-poisson-slope-3-v50 | native-numerical-fit | completed | 323.361 | 31243 | 832.49 | 801.07 | 476.6 |
