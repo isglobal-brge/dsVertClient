@@ -57,3 +57,36 @@ test_that("pieced alignment requests end with a named run", {
   expect_null(calls[[3L]]$value)
   expect_identical(.vert_untoken(calls[[4L]]$value), list(Action = "prepare", Ticket = ""))
 })
+
+test_that("aggregate vector literals lex for Opal and reach the server unchanged", {
+  values <- list(
+    edges = c(-Inf, 27, Inf),
+    awkward = c(1/3, 5e-324, 1e300, -0.1, NaN, NA, 2^53 + 2),
+    zero = character(0), none = numeric(0), named = c(a = 1L, b = NA),
+    nested = list(x = "", y = c(-Inf, 1)))
+  expr <- as.call(c(list(as.name("dsvertHistogramDS"), data_name = "DA2",
+                         variable = "bmi", flag = TRUE, count = -3L, top = Inf,
+                         bottom = -Inf), values))
+  encoded <- .dsvert_literal_expression(expr)
+  expect_null(.dsvert_opal_refusal(encoded))
+  received <- .dsvert_test_received_arguments(encoded)
+  expect_identical(received[names(values)], values)
+  # Opal-safe scalars stay as they are.
+  expect_identical(as.list(encoded)[c("data_name", "variable", "flag", "count", "top", "bottom")],
+                   as.list(expr)[c("data_name", "variable", "flag", "count", "top", "bottom")])
+})
+
+test_that("the installed server decodes infinite literals faithfully", {
+  skip_if_not_installed("dsVert")
+  decode <- function(value) eval(.dsvert_literal_expression(call("f", x = value))$x,
+                                 asNamespace("dsVert"))
+  if (inherits(try(decode(c(-Inf, Inf)), silent = TRUE), "try-error"))
+    skip("the installed dsVert predates infinite literals")
+  # The reproduction of the platform report: edges used to arrive as NA 27 NA.
+  edges <- eval(as.list(.dsvert_literal_expression(call("f", edges = c(-Inf, 27, Inf))))$edges,
+                asNamespace("dsVert"))
+  expect_identical(edges, c(-Inf, 27, Inf))
+  value <- c(-Inf, 1/3, NaN, NA, 5e-324, Inf)
+  expect_identical(decode(value), value)
+  expect_identical(decode(c(a = "", b = NA)), c(a = "", b = NA))
+})
