@@ -1,3 +1,7 @@
+# Exact joint guard evidence (tests only)
+
+- The step-N evidence importer keeps the numerical guard study and H6 circuit prices separate from the unimplemented protected H3-H5 pipeline. It checks refusal denominators against step M and records complete guard costs as unavailable. No client function, registration or production gate changes.
+
 # Correlation and PCA reuse uncentred Gaussian moments (development)
 
 - After `ds.vert.glm`, `ds.vert.cor` and `ds.vert.pca` again reuse the fit's moments without protected work: both now request the moments the Gaussian fit computes (exact local coordinates, restored to original units), so a reuse equals a fresh computation at the same precision, values and error bounds alike. A fresh correlation costs what those moments cost: n = 3,000, six columns, two owners 8.0 s and 62 MB, against 4.7 s and 29 MB with the earlier standardised columns; three owners use the keyed chain. Private-cohort correlations of strongly uncentred columns are exact: columns near 1e4 were off by 5e-6, now by 1e-12.

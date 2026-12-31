@@ -54,7 +54,7 @@ def main(scratch, server, output):
                          "result_sha256": sha(root / "refusals.json")})
     native = []
     for owners in (2, 3):
-        root = scratch / f"n-fixtures-{owners}-final"
+        root = scratch / f"n-fixtures-{owners}-bounded"
         result = json.loads((root / "fixture/fixtures.json").read_text())
         if result["checks"] != 11 or result["owners"] != owners:
             raise ValueError("incomplete H6 fixtures")
@@ -66,8 +66,8 @@ def main(scratch, server, output):
                        "output_sha256": sha(root / "fixture/output.json")})
     prices = []
     for owners in (2, 3):
-        for n in (10000, 30298):
-            root = scratch / f"n-price-{owners}-{n}"
+        for n in (10000, 30560):
+            root = scratch / f"n-price-{owners}-{n}-bounded"
             line, = [line for line in (root / "run.log").read_text().splitlines()
                      if line.startswith("P5_GUARD_COMPONENT ")]
             result = json.loads(line.split(" ", 1)[1])
@@ -75,7 +75,7 @@ def main(scratch, server, output):
                 raise ValueError("price scope mismatch")
             prices.append({"fixture": root.name, "resources": resources(root), "result": result})
     checks = []
-    for name in ("n-build-final", "n-circuit-final", "n-vet", "n-production-compile", "n-isolation"):
+    for name in ("n-build-bounded", "n-circuit-bounded", "n-vet-bounded", "n-production-compile", "n-isolation"):
         root = scratch / name
         checks.append({"fixture": name, "resources": resources(root), "log_sha256": sha(root / "run.log")})
     sources = {
@@ -87,8 +87,11 @@ def main(scratch, server, output):
     diagnostics = []
     for path in sorted(scratch.glob("n-*/resources.json")):
         if path.parent.name not in qualified:
-            diagnostics.append({"fixture": path.parent.name, "resources": resources(path.parent, False),
-                                "log_sha256": sha(path.parent / "run.log")})
+            log = path.parent / "run.log"
+            scope = ("expected public allocation-preflight refusal" if "component memory preflight:" in log.read_text()
+                     else "superseded diagnostic; not qualified current evidence")
+            diagnostics.append({"fixture": path.parent.name, "scope": scope,
+                                "resources": resources(path.parent, False), "log_sha256": sha(log)})
     ledger = {
         "status": "partial; arithmetic specification and implementation pending",
         "production_release": False, "protected_H3_H5": False,
@@ -102,7 +105,7 @@ def main(scratch, server, output):
         "false_refusals": rates, "numerical_runs": runs, "H6_fixtures": native,
         "H6_component_prices": prices, "complete_guard_prices": None,
         "checks": checks, "diagnostics": diagnostics,
-        "binary_sha256": sha(scratch / "p5-n-final.test"),
+        "binary_sha256": sha(scratch / "p5-n-bounded.test"),
         "source_sha256": {f"{repo}/{name}": sha(base / name)
                           for repo, (base, names) in sources.items() for name in names}}
     data = json.dumps(ledger, indent=2, allow_nan=False) + "\n"
