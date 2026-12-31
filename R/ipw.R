@@ -86,7 +86,7 @@
   }
   z<-.vert_score_pass(base,numeric(),"ipw-log",data,conns,fraction,approximation)
   v<-z$value;e<-z$error
-  value<-switch(ipw$estimand,ATE=v[1]-v[2]-v[3],ATT=v[1]+v[2],ATC=-v[1]-v[2])
+  value<-switch(ipw$estimand,ATE=v[1]-sum(v[-1]),ATT=sum(v),ATC=-sum(v))
   error<-sum(e)+n*(3*predictor_error+if(ipw$estimand=="ATE")z$function_error[["softplus"]] else 0)
   if(!is.null(ipw$share)) {
     value<-value+ipw$count*log(ipw$share)+(ipw$mass-ipw$count)*log1p(-ipw$share)
@@ -103,8 +103,16 @@
   relative<-e/(1-e)
   g<-m$scatter[predictors,predictors,drop=FALSE]+m$mass*outer(m$center[predictors],m$center[predictors])
   if(intercept){first<-m$mass*m$center[predictors];g<-rbind(c(m$mass,first),cbind(first,g))}
-  norm<-if(length(g))max(rowSums(abs(.vert_inverse(g)))) else 0
-  coef<-(1+1e-6)*relative*sqrt(fit$deviance*sum(diag(g)))*norm
+  # Solve the weight perturbation in centered/scaled coordinates too: the
+  # uncentred inverse norm would magnify a uniform weight error needlessly.
+  scale<-sqrt(diag(m$scatter[predictors,predictors,drop=FALSE])/m$mass);scale[scale==0]<-1
+  T<-diag(1,length(predictors)+as.integer(intercept))
+  indices<-seq_along(predictors)+as.integer(intercept);diag(T)[indices]<-1/scale
+  if(intercept)T[1,indices]<- -m$center[predictors]/scale
+  h<-m$scatter[predictors,predictors,drop=FALSE]/outer(scale,scale)
+  if(intercept)h<-rbind(c(m$mass,rep(0,length(predictors))),cbind(0,h)) else h<-t(T)%*%g%*%T
+  norm<-if(length(h))max(rowSums(abs(.vert_inverse(h)))) else 0
+  coef<-(1+1e-6)*relative*sqrt(fit$deviance*sum(diag(h)))*norm*max(sqrt(rowSums(T*T)))
   list(coef=coef,se=(1+1e-6)*max(fit$se)*((1+e)/(1-e)-1),deviance=(1+1e-6)*relative*fit$deviance)
 }
 
@@ -118,7 +126,7 @@
   refine<-.vert_refinement("The weighted Gaussian fit",8L)
   repeat {
     refine()
-    value<-.vert_protected_moments(outcome,data,conns,subset,fraction,weights=weights,mode="score-gram",retain=TRUE,na.action=na.action,ipw=ipw)
+    value<-.vert_protected_moments(outcome,data,conns,subset,fraction,weights=weights,mode="score-gram",retain=TRUE,normalize="moments",na.action=na.action,ipw=ipw)
     profiles<-c(profiles,attr(value$moments,"profiles"))
     traffic<-Map(`+`,traffic,attr(value$moments,"traffic")[names(traffic)])
     terms<-value$recipe$terms;columns<-vapply(value$columns,`[[`,character(1),"name")
@@ -194,7 +202,7 @@ ds.vert.ipw <- function(outcome,treatment,data=NULL,family=stats::gaussian(),est
                         stabilize=FALSE,weights=NULL,robust=FALSE,subset=NULL,na.action=NULL,control=list(),datasources=NULL,
                         stacked=FALSE) {
   conns<-.dsvert_datasources(datasources);na.action<-.vert_na_action(na.action)
-  if(length(conns)!=2L)stop("IPW currently needs two owners",call.=FALSE)
+  if(!length(conns)%in%2:3)stop("IPW needs two or three owners",call.=FALSE)
   if(is.character(family))family<-get(family,asNamespace("stats"))()
   if(is.function(family))family<-family()
   kind<-paste(family$family,family$link)

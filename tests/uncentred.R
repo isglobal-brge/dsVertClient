@@ -7,6 +7,7 @@ d<-data.frame(id=seq_len(n),age=50+10*rnorm(n),chol=200+40*rnorm(n),crp=3+2*rnor
 eta<-.1+.03*(d$age-50)-.005*(d$chol-200)+.08*(d$crp-3)
 d$g<-factor(rep(seq_len(8),length.out=n))
 d$y<-170+.2*(d$age-50)-.05*(d$chol-200)+d$crp+rnorm(n,sd=10)
+if(kind=='lmer')d$y<-d$y+rnorm(8,sd=8)[d$g]
 d$event<-rbinom(n,1,plogis(eta));d$count<-rpois(n,exp(eta));d$nb<-rnbinom(n,mu=exp(eta),size=2)
 d$ord<-ordered(findInterval(eta+rlogis(n),c(-1.3,.4,1.5))+1L)
 d$bmi<-27+4*rnorm(n);d$glucose<-100+20*rnorm(n)
@@ -22,7 +23,7 @@ formula<-switch(kind,gaussian=y~age+chol+crp,'gaussian-missing'=y~age+chol+crp,
  binomial=event~age+chol,'binomial-bmi'=event~bmi+glucose,poisson=count~age+chol+crp,
  nb=nb~age+chol+crp,ordinal=ord~age+chol+crp,
  'gaussian-lasso'=y~age+chol+crp,'binomial-lasso'=event~age+chol,'poisson-lasso'=count~age+chol+crp,
- gee=y~age+chol+crp,lmer=y~age+chol+crp+(1|g),
+ ipw=y~event+age+chol,gee=y~age+chol+crp,lmer=y~age+chol+crp+(1|g),
  'survival-logit'=survival::Surv(time,event)~age+chol,
  'survival-cloglog'=survival::Surv(time,event)~age+chol)
 errors<-numeric();fit<-ref<-NULL
@@ -37,6 +38,13 @@ if(kind%in%c('gaussian','gaussian-missing','binomial','binomial-bmi','poisson'))
  }
  errors<-c(coef=max(abs(coef(fit)-coef(ref))),se=max(abs(fit$se-sqrt(diag(V)))),
   covariance=max(abs(vcov(fit)-V)),deviance=abs(fit$deviance-deviance(ref))/max(1,deviance(ref)))
+}
+if(kind=='ipw') {
+ fit<-ds.vert.ipw(formula,event~age+chol,'D',datasources=f$conns)
+ ps<-glm(event~age+chol,binomial,d,control=tight);prop<-fitted(ps);d$iw<-ifelse(d$event==1,1/prop,1/(1-prop))
+ ref<-glm(formula,gaussian,d,weights=iw,control=tight)
+ errors<-c(propensity=max(abs(coef(fit$propensity)-coef(ps))),coef=max(abs(coef(fit)-coef(ref))),
+  se=max(abs(fit$outcome$se-sqrt(diag(vcov(ref))))),deviance=abs(fit$outcome$deviance-deviance(ref))/max(1,deviance(ref)))
 }
 if(kind=='nb') {
  fit<-ds.vert.nb(formula,'D',datasources=f$conns);ref<-catalogue_nb_reference(formula,d)
@@ -55,7 +63,7 @@ if(grepl('lasso$',kind)) {
  errors<-c(coef=max(abs(fit$coefficients-as.matrix(coef(ref)))))
 }
 if(kind=='gee') {
- fit<-ds.vert.geeglm(formula,'D',id='g',corstr='exchangeable',datasources=f$conns)
+ fit<-ds.vert.geeglm(formula,data='D',id='g',corstr='exchangeable',datasources=f$conns)
  ref<-geepack::geeglm(formula,id=g,data=d[order(d$g),],corstr='exchangeable',control=geepack::geese.control(epsilon=1e-15,maxit=1000))
  errors<-c(coef=max(abs(coef(fit)-coef(ref))),se=max(abs(fit$se-sqrt(diag(vcov(ref))))),alpha=abs(fit$geese$alpha-ref$geese$alpha))
 }
