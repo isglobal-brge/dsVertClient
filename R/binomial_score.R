@@ -154,7 +154,8 @@
       if((max(abs(gradient)/sqrt(pmax(scale,1)))>1e-6&&resolved)||used<=tolerance)break
       score_budget<<-tolerance
     }
-    list(value=z$value[1]-sum(beta*xy),gradient=gradient,error=unname(error),radius=z$radius,accurate=used<=tolerance)
+    list(value=z$value[1]-sum(beta*xy),gradient=gradient,error=unname(error),radius=z$radius,accurate=used<=tolerance,
+      link=if(length(conns)==3L)list(error=unname(z$function_error["mean"]),quantization=unname(z$error[-1])) else NULL)
   }
   # The response is binary in this stage. Fractional/grouped responses require
   # their separate protected binomial normalization constant.
@@ -286,7 +287,8 @@
         z<-.vert_glm_certificate(m,h,inverse,opt$evaluation$gradient,opt$evaluation$error[-1],
           info$error+information_scale*function_error,response,predictors,intercept,row_bound,norm,
           weight_error=weights,residual_mass=if(weights>0)(1+1e-6)*sqrt(m$mass*sum(scale)) else 0,
-          weight_score=if(weights>0).vert_ipw_score_shift(m,ipw,(1+1e-6)*sum(scale),weights),coefficients=opt$coefficients)
+          weight_score=if(weights>0).vert_ipw_score_shift(m,ipw,(1+1e-6)*sum(scale),weights),coefficients=opt$coefficients,
+          score_link=opt$evaluation$link)
         z$hard<-z$valid;z$valid<-z$valid&&z$coef<=certificate_goal;z
       }
       certificate<-certify(info$function_error["information"])

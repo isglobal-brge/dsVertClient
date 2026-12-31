@@ -4,7 +4,7 @@
 # error); residual_mass bounds sum(w_used*|y-mu|*||x||) at the returned point.
 .vert_glm_certificate <- function(m,h,inverse,gradient,score_error,information_error,
                                   response,predictors,intercept,row_bound=NULL,information_norm=NULL,
-                                  weight_error=0,residual_mass=0,weight_score=NULL,coefficients=NULL) {
+                                  weight_error=0,residual_mass=0,weight_score=NULL,coefficients=NULL,score_link=NULL) {
   eps<-.Machine$double.eps;dimension<-nrow(h)
   residual<-max(rowSums(abs(diag(1,dimension)-h%*%inverse)))+
     (dimension*eps/(1-dimension*eps))*max(rowSums(abs(h)%*%abs(inverse)))
@@ -45,10 +45,29 @@
       (dimension*eps/(1-dimension*eps))*drop(absolute)+8*dimension*2^-1074
     top<-max(displacement)
     step_norm<-if(top==0)0 else top*sqrt(sum((displacement/top)^2))
-    candidate<-2*(step_norm+same*g)*(1+64*dimension*eps)
+    if(!is.null(score_link)) {
+      # The same per-row link error appears in every score coordinate.
+      # Keep its ellipsoid X'W delta instead of enclosing each coordinate
+      # independently. Protected quantization and XY retain their boxes.
+      shared<-.vert_glm_link_radius(m,inverse,predictors,intercept,score_link$error)
+      other<-score_link$quantization+xyerror
+      if(length(other)==dimension&&all(is.finite(other)&other>=0)&&is.finite(shared)) {
+        separated<-abs(drop(inverse%*%gradient))+drop(abs(inverse)%*%other)+
+          (dimension*eps/(1-dimension*eps))*drop(absolute)+8*dimension*2^-1074
+        top<-max(separated)
+        solved<-if(top==0)0 else top*sqrt(sum((separated/top)^2))
+        step_norm<-min(step_norm,(solved+shared)*(1+64*dimension*eps))
+      }
+    }
+    displacement_bound<-(step_norm+same*g)*(1+64*dimension*eps)
+    candidate<-2*displacement_bound
     contraction<-expm1(row_bound*candidate)*(max(rowSums(abs(h)))+information_error)/lower*(1+64*dimension*eps)
-    if(is.finite(candidate)&&candidate>=0&&candidate<radius&&is.finite(contraction)&&contraction<=.5)
-      radius<-candidate
+    if(is.finite(candidate)&&candidate>=0&&candidate<radius&&is.finite(contraction)&&contraction<=.5) {
+      # The candidate ball proves existence first. On that same ball, the
+      # fixed-point remainder gives distance <= displacement/(1-contraction).
+      # Near a root this is appreciably sharper than the generic factor two.
+      radius<-min(candidate,displacement_bound/(1-contraction)*(1+64*dimension*eps))
+    }
   }
   change<-expm1(row_bound*radius)*(max(rowSums(abs(h)))+information_error)+information_error
   # In Loewner order |H(w_exact)-H(w)| <= relative*H(w), and on the ball
@@ -73,6 +92,30 @@
   }
   list(reported=reported,valid=isTRUE(valid),coef=radius,se=se_error,score=g,xy=xyerror,weights=2*shift/lower,covariance=covariance_error,
     same=same)
+}
+
+# ||A X'W delta||_2 <= sqrt(sum(w))*error*sqrt(||A G A'||_2), G=X'WX.
+# This uses only admitted raw moments and their enclosures; A is the fixed
+# computed inverse in the score-ball map, so it need not be an exact inverse.
+.vert_glm_link_radius <- function(m,inverse,predictors,intercept,error) {
+  raw<-attr(m,"raw.error");p<-nrow(inverse);eps<-.Machine$double.eps
+  if(is.null(raw)||length(error)!=1L||!is.finite(error)||error<0)return(Inf)
+  center<-m$center[predictors];product<-m$mass*outer(center,center)
+  gram<-m$scatter[predictors,predictors,drop=FALSE]+product
+  enclosure<-raw$second[predictors,predictors,drop=FALSE]+
+    64*eps*(abs(m$scatter[predictors,predictors,drop=FALSE])+abs(product))+8*2^-1074
+  if(intercept) {
+    first<-m$mass*center;first_error<-raw$first[predictors]+16*eps*abs(first)+8*2^-1074
+    gram<-rbind(c(m$mass,first),cbind(first,gram))
+    enclosure<-rbind(c(raw$mass,first_error),cbind(first_error,enclosure))
+  }
+  if(!identical(dim(gram),dim(inverse))||any(!is.finite(enclosure)|enclosure<0)||
+     !is.finite(m$mass+raw$mass)||m$mass+raw$mass<0||p*eps>=1)return(Inf)
+  gamma<-p*eps/(1-p*eps);a<-abs(inverse)
+  product<-inverse%*%gram%*%t(inverse)
+  uncertainty<-a%*%enclosure%*%t(a)+(2*gamma+gamma^2)*(a%*%abs(gram)%*%t(a))+16*p*2^-1074
+  upper<-max(rowSums(abs(product)+uncertainty))*(1+128*p*eps)
+  (sqrt(m$mass+raw$mass)*error*sqrt(upper)+16*p*2^-1074)*(1+128*p*eps)
 }
 
 .vert_se_ball <- function(variances,same,t,weight_error=0) {
