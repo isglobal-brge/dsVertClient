@@ -44,7 +44,7 @@
     if(length(target)!=1L||!is.finite(target)||target<=0)stop("Invalid information quantization target",call.=FALSE)
     while(max(unlist(lapply(groups,function(g)quantization(g,fraction)$error)))>target) {
       fraction<-fraction+1L
-      if(fraction>1024L)stop("Information precision exceeds numerical range",call.=FALSE)
+      if(fraction>1024L)stop("The information error bound exceeds the available numerical range. Check for nearly redundant columns or extreme weights and refit; if this persists, ask the administrator to update dsVert.",call.=FALSE)
     }
   }
   metrics<-list(keys=0,inputs=0,replies=0,relay_legs=0);profiles<-list()
