@@ -1,5 +1,7 @@
 # Rscript tests/nonlinear-profile.R FAMILY N OUT P OWNERS [uncentred|private]
 # Timings are inclusive: do not add nested relay, native and proposal totals.
+# DSVERT_PROFILE_SCRIPT can select another benchmark with the same OUT argument,
+# including tests/catalogue-row3-continue.R for the bounded large logistic fit.
 a<-commandArgs(TRUE);root<-a[3]
 dir.create(root,recursive=TRUE,showWarnings=FALSE)
 library(dsVert);library(dsVertClient)
@@ -26,7 +28,7 @@ wrap('dsVert','.model_series3_verify','verify',function(a)as.character(a[[3]]))
 wrap('dsVert','.model_series3_factors','factors')
 wrap('dsVertClient','.vert_score_pass','pass',function(a)as.character(a[[3]]))
 Rprof(file.path(root,'Rprof.out'),interval=.02)
-tryCatch(source('tests/nonlinear-speed.R',local=globalenv()),finally={
+tryCatch(source(Sys.getenv('DSVERT_PROFILE_SCRIPT','tests/nonlinear-speed.R'),local=globalenv()),finally={
   Rprof(NULL);close(log)
   for(z in rev(restore)) {
     unlockBinding(z$name,z$ns);assign(z$name,z$value,z$ns);lockBinding(z$name,z$ns)
