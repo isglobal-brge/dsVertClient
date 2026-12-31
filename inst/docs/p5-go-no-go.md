@@ -234,6 +234,7 @@ Native serialized chain plus peer bytes omit federation/DSI encoding.
 | native-f-cox-efron-dealer-2-2 | completed | 1 | 998.949 | 7153 | 98.16 | 88.36 | 490.8 |
 | native-f-cox-efron-dealer-2-public-step | completed | 1 | 998.779 | 6193 | 83.75 | 78.94 | 525.0 |
 | native-f-cox-efron-pairs-dealer-2-1 | completed | 1 | 1066.725 | 1797 | 60.49 | 57.49 | 458.3 |
+| native-f-cox-efron-pairs-mascot-2-w2-1 | completed | 2 | 12636.934 | 75233 | 515.60 | 692.85 | 497.6 |
 | native-f-cox-efron-small-dealer-2-1 | completed | 1 | 998.187 | 3209 | 59.48 | 57.38 | 482.4 |
 | native-f-cox-efron-small-mascot-2-w2-1 | censored-time | 2 | unknown | unknown | 871.17 | 1204.40 | 483.3 |
 | native-f-cox-exact-dealer-2-1 | failed | 1 | unknown | unknown | 170.37 | 162.81 | 558.4 |
@@ -244,6 +245,7 @@ Native serialized chain plus peer bytes omit federation/DSI encoding.
 | native-f-cox-exact-mascot-2-w2-1 | censored-time | 2 | unknown | unknown | 871.42 | 1196.68 | 475.7 |
 | native-f-cox-exact-pairs-dealer-2-1 | completed | 1 | 1121.986 | 2007 | 110.18 | 98.68 | 460.9 |
 | native-f-cox-exact-pairs-dealer-2-metric | completed | 1 | 927.291 | 1678 | 62.20 | 58.68 | 450.2 |
+| native-f-cox-exact-pairs-mascot-2-w2-1 | completed | 2 | 30363.703 | 86894 | 695.76 | 980.95 | 494.7 |
 | native-f-cox-exact-small-dealer-2-1 | completed | 1 | 733.518 | 2611 | 73.05 | 70.04 | 485.2 |
 | native-f-cox-exact-small-mascot-2-w2-1 | censored-time | 2 | unknown | unknown | 871.11 | 1211.37 | 459.5 |
 | native-f-cox-sized-dealer-2-1 | failed | 1 | unknown | unknown | 85.15 | 77.41 | 764.8 |
@@ -266,6 +268,8 @@ Native serialized chain plus peer bytes omit federation/DSI encoding.
 | native-f-cox-tied-mascot-2-1 | censored-time | 1 | unknown | unknown | 871.45 | 822.12 | 805.8 |
 | native-f-cox-tied-mascot-2-public-step-w1 | completed | 1 | 11736.725 | 71314 | 596.48 | 571.94 | 473.5 |
 | native-f-cox-tied-mascot-2-w2-1 | completed | 2 | 15174.313 | 86658 | 603.28 | 831.98 | 476.7 |
+| native-f-cox-tied-pairs-dealer-3-w2-1 | completed | 2 | 14359.476 | 1131 | 293.24 | 297.43 | 1090.5 |
+| native-f-cox-tied-pairs-mascot-3-w4-1 | completed | 4 | 31710.316 | 49671 | 564.84 | 1037.06 | 1131.1 |
 | native-f-gee-binomial-2-1 | failed | 1 | unknown | unknown | 0.32 | 0.27 | 46.9 |
 | native-f-gee-binomial-2-2 | completed | 1 | 1288.160 | 118 | 74.71 | 70.88 | 920.0 |
 | native-f-gee-binomial-2-3 | failed | 1 | unknown | unknown | 12.70 | 11.70 | 276.0 |

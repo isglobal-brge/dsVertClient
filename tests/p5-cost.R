@@ -120,6 +120,10 @@ test_that("native numerical fits retain certificates without completing the prot
     expect_true(length(completed)>0)
     for(r in completed)expect_equal(r$rows,if(fixture=="startstop")24 else 16)
   }
+  three_cox <- Filter(function(r)r$family=="cox" && r$owners==3 &&
+    r$status=="completed" && r$preprocessing=="MASCOT",prices$native_fit_records)
+  expect_true(length(three_cox)>0)
+  for(r in three_cox)expect_true(r$result$preprocessing$dealer_entry_only)
 })
 
 test_that("three-owner native batch prices require complete bounded trials", {
