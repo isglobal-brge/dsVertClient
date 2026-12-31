@@ -221,8 +221,27 @@
   if(is.null(n))n<-base$moments$n
   if(length(n)==1L&&is.finite(n)&&n>=8192L) {
     width<-min(width,24L)
-    return(unname(unlist(lapply(split(seq_along(family),family),function(ids)
-      unname(split(ids,(seq_along(ids)-1L)%/%width))),recursive=FALSE)))
+    # Equal input-owner column products share one protected input within a
+    # request. Put them together instead of repeating them across triangular
+    # output slices, and bound distinct input blocks independently of outputs.
+    input<-unlist(lapply(seq_along(cols),function(i)vapply(seq_len(i),function(j) {
+      at<-c(i,j);at<-sort(at[real[at]&owner[at]==sites[3L]])
+      paste(at,collapse=",")
+    },character(1))),use.names=FALSE)
+    degree<-ifelse(nzchar(input),1L+grepl(",",input,fixed=TRUE),0L)
+    groups<-list()
+    for(ids in split(seq_along(family),family)) {
+      ids<-ids[order(degree[ids],input[ids],ids)]
+      group<-integer();keys<-character()
+      for(id in ids) {
+        if(length(group)>=width||(!(input[id]%in%keys)&&length(keys)>=6L)) {
+          groups[[length(groups)+1L]]<-group;group<-integer();keys<-character()
+        }
+        group<-c(group,id);keys<-unique(c(keys,input[id]))
+      }
+      if(length(group))groups[[length(groups)+1L]]<-group
+    }
+    return(groups)
   }
   # Put equal middle-owner products together, then fill complete batches.
   # A separate partly empty batch per product repeats all input uploads and

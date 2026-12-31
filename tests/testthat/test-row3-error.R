@@ -41,10 +41,17 @@ test_that('information batches reassemble values and their component bounds', {
   base$moments<-list(n=10000L)
   sites<-c('B','A','C');large<-.vert_row3_information_groups(base,sites)
   expect_identical(sort(unlist(large,use.names=FALSE)),1:231)
-  expect_lte(max(lengths(large)),24L);expect_length(large,15L)
+  expect_lte(max(lengths(large)),24L);expect_length(large,18L)
   source(test_path('..','row3-piece-merge.R'),local=TRUE)
   family<-row3_information_families(base,sites)
   expect_true(all(vapply(large,function(ids)length(unique(family[ids]))==1L,logical(1))))
+  owner<-c(sites[1L],vapply(cols[-1L],`[[`,character(1),'site'))
+  input<-unlist(lapply(seq_len(p+1L),function(i)vapply(seq_len(i),function(j) {
+    at<-c(i,j);paste(sort(at[at>1L&owner[at]==sites[3L]]),collapse=',')
+  },character(1))),use.names=FALSE)
+  uploads<-vapply(large,function(ids)length(unique(input[ids])),integer(1))
+  expect_lte(max(uploads),6L)
+  expect_equal(sum(uploads),74L) # The former triangular slices repeated 99.
   seen<-list()
   z<-suppressMessages(.vert_row3_information(base,rep(0,p+1L),'D',setNames(as.list(sites),sites),50L,list()))
   expect_identical(seen,large)

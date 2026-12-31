@@ -167,6 +167,17 @@ largest at the input owner. Equal blocks and columns spanning owners keep the
 original order. Every owner verifies the reordered series and graph, and the
 actual resulting enclosure must pass the same final certificate.
 
+For at least 8,192 aligned rows, information requests contain at most 24
+outputs, one middle-owner product family, and six distinct input-owner
+column products. Equal input products stay together so their protected input
+is uploaded once within the request. This grouping uses public column
+ownership and symbolic column indices, including intercept identities; it
+does not inspect rows. Every original matrix total still appears exactly
+once and is restored to its original position with its actual component
+bound. Function bounds take the maximum across requests. Smaller cohorts
+retain the existing grouping. For the balanced 20-predictor fixture, the
+schedule reduces repeated input-product uploads from 99 to 74.
+
 The initial information-budget proposal uses a fourfold allowance for
 ordinary three-owner fits and eightfold for both precise IPW fits. Acceptance for both owner counts explicitly checks the reported
 covariance enclosure against `1e-8` as well. A larger propensity proposal
