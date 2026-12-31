@@ -44,7 +44,7 @@
   traffic<-attr(m,"traffic");profiles<-list(attr(m,"profiles"));tolerance<-if(three)1e-11 else 1e-14
   score_budget<-if(three)1e-7 else tolerance
   evaluations<-iterations<-information_passes<-0L;row_bound<-0;coefficient_goal<-1e-11;last_inverse<-NULL
-  initial_evaluation<-NULL
+  initial_evaluation<-NULL;information_target<-NULL
   predictor_error<-0
   # Lipschitz constants of each link function in t, for the local predictor
   # error; the cloglog slopes 1/2, 0.63 and 0.43 are certified by MPFR
@@ -71,6 +71,9 @@
       pass_fraction<-min(fraction,32L)
       approximation$quantization_target<-budget*m$mass/4
     }
+    if(three&&kind%in%c("information","observed")&&information_passes==0L&&!is.null(information_target)) {
+      pass_fraction<-min(fraction,32L);approximation$quantization_target<-information_target
+    }
     z<-.vert_score_pass(base,unname(coefficients),kind,data,conns,pass_fraction,approximation)
     if(kind!="constants")for(j in seq_len(k)) {
       error<-sum(vapply(bands,function(x)x$predictor_error[[j]],numeric(1)));predictor_error<<-max(predictor_error,error)
@@ -96,6 +99,13 @@
   hazard<-events/risk
   if(any(!is.finite(hazard))||any(hazard<=0|hazard>=1))stop("Every survival period needs events and survivors",call.=FALSE)
   start<-setNames(c(rep(0,p),if(cloglog)log(-log1p(-hazard)) else stats::qlogis(hazard)),labels)
+  if(three&&cloglog) {
+    # Decide when to buy information in the reported coefficient units. This
+    # is only a stopping proposal; the final coefficient and SE bounds decide.
+    unit<-.vert_survival_reported(rep(0,dimension),diag(dimension),
+      list(coef=1,covariance=0,same=0,exponent=0),p,k,parsed$intercept,m)$coef
+    coefficient_goal<-1e-8/max(1,unit)
+  }
   mass_bound<-sum(risk)+sum(risk_error)
   evaluate<-function(b) {
     evaluations<<-evaluations+1L;message("Survival score evaluation ",evaluations,".")
@@ -194,13 +204,16 @@
       message("Computing survival information at the starting coefficients.")
       initial<-.vert_inverse(assemble(run(start,"information"))$h);information_passes<-information_passes+1L
     } else initial<-last_inverse
+    final_metric<-initial
     opt<-.vert_bfgs(evaluate,start,scale,maxit=maxit,initial_inverse=initial,initial_evaluation=initial_evaluation,slope_only=TRUE,contraction_limit=Inf,
-      stop_test=function(b,z,h)isTRUE(z$accurate)&&(2*max(rowSums(abs(h)))*sqrt(sum(z$gradient^2))<=coefficient_goal||
-        sqrt(sum(z$gradient^2))<=2*sqrt(sum(z$error[-1]^2))))
+      stop_test=function(b,z,h){final_metric<<-h;isTRUE(z$accurate)&&(2*max(rowSums(abs(h)))*sqrt(sum(z$gradient^2))<=coefficient_goal||
+        sqrt(sum(z$gradient^2))<=2*sqrt(sum(z$error[-1]^2)))})
     initial_evaluation<-NULL
     if(!opt$converged)stop("The protected survival score did not converge",call.=FALSE)
     iterations<-iterations+opt$iterations;b<-opt$coefficients
     message("Computing survival information at the final coefficients.")
+    information_target<-.vert_information_budget(final_metric,1e-8)/(8*dimension)
+    if(!is.finite(information_target)||information_target<=0)information_target<-NULL
     # Cloglog: Fisher's information for the standard errors and the observed
     # information, the score's Jacobian, for the coefficient radius.
     info<-run(b,if(cloglog)"observed" else "information");information_passes<-information_passes+1L

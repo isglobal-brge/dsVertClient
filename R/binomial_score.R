@@ -60,7 +60,7 @@
   # coefficient certificate tightens this starting tolerance when it must.
   tolerance<-if(!is.null(model_options$tolerance))model_options$tolerance else if(precise)1e-14 else if(length(conns)==3L)1e-11 else 1e-12
   final_proposal<-length(conns)==3L&&!precise&&is.null(ipw)&&is.null(attr(m,"raw.error"))
-  coarse_objective<-length(conns)==3L&&tolerance<1e-9
+  coarse_objective<-length(conns)==3L&&(final_proposal||precise)&&tolerance<1e-9
   # A starting proposal only: standard errors usually scale as n^(-1/2),
   # while the matrix error bound grows with dimension. The certificate below
   # independently decides whether this proposal is sufficient.
@@ -107,7 +107,7 @@
       approximation$quantization_target<-information_budget/(4*length(design))
       # Its first accumulation can use the same adaptive budget. Any failed
       # certificate buys subsequent information at the full base precision.
-      if(information_passes==1L)
+      if(information_passes==1L&&(precise||is.null(attr(m,"raw.error"))))
         pass_fraction<-min(fraction,32L)
     }
     if(kind=="objective"&&coarse_objective) {

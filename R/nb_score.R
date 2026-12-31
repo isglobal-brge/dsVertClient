@@ -52,6 +52,7 @@
   fraction<-if(three)56L else 52L;tolerance<-1e-14
   score_budget<-if(three)1e-6 else tolerance
   row_bound<-0;evaluations<-0L;iterations<-0L;coefficient_goal<-if(three)1e-8 else 1e-11;last_inverse<-NULL
+  information_passes<-0L;information_target<-NULL
   previous_error<-Inf;stagnant<-0L
   maxit<-if(is.null(control$maxit))100L else control$maxit
   start<-setNames(rep(0,p+1L),c(design,"log(theta)"))
@@ -79,6 +80,9 @@
     if(three&&kind=="score"&&budget>tolerance) {
       pass_fraction<-min(fraction,32L)
       approximation$quantization_target<-budget*min(mass,ysum+theta*mass)/4
+    }
+    if(three&&kind=="information"&&information_passes==0L&&!is.null(information_target)) {
+      pass_fraction<-min(fraction,32L);approximation$quantization_target<-information_target
     }
     z<-.vert_score_pass(base,beta,kind,data,conns,pass_fraction,approximation)
     predictor_error<-sum(vapply(bands,function(x)if(is.null(x$predictor_error))0 else x$predictor_error,numeric(1)))
@@ -123,13 +127,16 @@
     theta_curvature<-if(three)max(1e-4,.5*mass*(m$center[response]/(theta+m$center[response]))^2) else mass
     initial[p+1,p+1]<-1/theta_curvature
     if(!is.null(last_inverse))initial<-last_inverse
+    final_metric<-initial
     opt<-.vert_bfgs(evaluate,start,scale,maxit=maxit,initial_inverse=initial,
-      stop_test=function(b,z,h)isTRUE(z$accurate)&&(2*max(rowSums(abs(h)))*sqrt(sum(z$gradient^2))<coefficient_goal||
-        sqrt(sum(z$gradient^2))<=2*sqrt(sum(z$error[-1]^2))))
+      stop_test=function(b,z,h){final_metric<<-h;isTRUE(z$accurate)&&(2*max(rowSums(abs(h)))*sqrt(sum(z$gradient^2))<coefficient_goal||
+        sqrt(sum(z$gradient^2))<=2*sqrt(sum(z$error[-1]^2)))})
     if(!opt$converged)stop("The protected negative-binomial score did not converge",call.=FALSE)
     iterations<-iterations+opt$iterations;b<-opt$coefficients;theta<-exp(b[p+1])
     message("Computing negative-binomial information at the final coefficients.")
-    z<-run(b,"information")
+    information_target<-.vert_information_budget(final_metric,1e-8)/(32*(p+1L)*max(1,theta^2,1/theta^2))
+    if(!is.finite(information_target)||information_target<=0)information_target<-NULL
+    z<-run(b,"information");information_passes<-information_passes+1L
     v<-z$value;e<-z$error;k<-2*np;hbeta<-unpack(v[seq_len(np)])
     expected<-theta*unpack(v[np+seq_len(np)])
     cross<-theta*v[k+seq_len(p)]-v[k+p+seq_len(p)]
@@ -221,7 +228,7 @@
     theta=theta,SE.theta=se_theta,twologlik=-2*score0$value,aic=2*score0$value+2*(p+1),
     rank=p,df.residual=m$n-p,df.null=m$n-as.integer(intercept),nobs=m$n,dispersion=1,
     family=MASS::negative.binomial(theta),formula=stats::as.formula(formula),terms=terms,
-    converged=TRUE,iter=iterations,score.evaluations=evaluations,traffic=traffic,profiles=profiles,
+    converged=TRUE,iter=iterations,score.evaluations=evaluations,information.passes=information_passes,traffic=traffic,profiles=profiles,
     score.error=beta_radius,se.error=se_error,theta.error=theta_error,theta.se.error=theta_se_error,
     logLik.error=score0$error[1]+g*radius,deviance.error=deviance_error,
     error.scope="Analytic link approximation, protected quantization and optimizer residual; local floating point is not fully certified")
