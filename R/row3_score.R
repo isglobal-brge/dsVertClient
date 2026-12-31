@@ -217,7 +217,8 @@
   # With larger cohorts, combining middle-owner products adds padded node
   # positions and enlarges the native buffers. Keep each product family in
   # its own bounded requests; every information total still appears once.
-  n<-base$moments$n
+  n<-base$plan$n
+  if(is.null(n))n<-base$moments$n
   if(length(n)==1L&&is.finite(n)&&n>=8192L) {
     width<-min(width,24L)
     return(unname(unlist(lapply(split(seq_along(family),family),function(ids)

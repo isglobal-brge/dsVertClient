@@ -51,6 +51,8 @@ test_that('information batches reassemble values and their component bounds', {
   expect_equal(z$value,(1:231)/10);expect_equal(z$error,(1:231)*1e-12)
   expect_equal(z$function_error,c(information=1e-10))
   expect_equal(z$traffic$inputs,2*length(large))
+  base$plan<-list(n=10000L);base$moments$n<-100L
+  expect_identical(.vert_row3_information_groups(base,sites),large)
 })
 
 test_that('multi-function information batches retain every total and bound', {
