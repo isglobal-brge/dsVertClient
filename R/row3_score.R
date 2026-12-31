@@ -43,7 +43,7 @@
     bscale<-prepared[[B]]$branch_scales[[members[1]]]
     scale<-prepared[[C]]$input_scale*bscale*prepared[[A]]$combo_scales[[g$combo]]*unlist(prepared[[g$owner]]$output_scales)[indices]
     if(any(!is.finite(scale)|scale<=0))stop("Protected-row reconstruction exceeds numerical range",call.=FALSE)
-    term<-0;count<-0L;u<-2^(-bits-1L)
+    term<-rounding<-0;count<-0L;u<-2^(-bits-1L)
     nodes<-!is.null(prepared[[A]]$combo_node_bands)&&!is.null(prepared[[B]]$branch_node_bands)
     for(j in seq_along(members)) {
       br<-branches[[members[j]]];aC<-unlist(prepared[[C]]$input_bands[unlist(br$inputs)])
@@ -52,10 +52,17 @@
       if((nodes&&length(aA)!=prepared[[A]]$positions)||length(aB)!=length(aC)*length(aA)||any(!is.finite(c(aA,aB,aC))|c(aA,aB,aC)<0|c(aA,aB,aC)>1))
         stop("Invalid protected-factor magnitude bands",call.=FALSE)
       term<-term+sum(.vert_row3_product_error(rep(aA,each=length(aC)),aB,rep(aC,length(aA)),u))
+      if(identical(kind,"moments")) {
+        # Rank-one moments use at most two single-factor design columns and
+        # one existing weight factor per owner. Charge their local products
+        # against absolute bands, including cancellation in the final total.
+        gamma<-16*.Machine$double.eps/(1-16*.Machine$double.eps)
+        rounding<-rounding+gamma*sum(rep(aA,each=length(aC))*aB*rep(aC,length(aA)))
+      }
       count<-count+length(aB)
     }
     slots<-base$plan$n*if(nodes)1 else prepared[[A]]$positions
-    list(scale=scale,error=slots*term*(1+64*.Machine$double.eps*max(1,count))*scale)
+    list(scale=scale,error=slots*(term+rounding)*(1+64*.Machine$double.eps*max(1,count))*scale)
   }
   target<-approximation$quantization_target
   if(!is.null(target)) {
@@ -168,6 +175,19 @@
 
 .vert_row3_group_totals <- function(groups)
   unlist(lapply(groups,function(g)paste(g$combo,g$owner,unlist(g$outputs),sep="/")),use.names=FALSE)
+
+.vert_row3_moments <- function(base,names,conns,data,fraction) {
+  values<-errors<-numeric();profiles<-list()
+  traffic<-list(keys=0,inputs=0,replies=0,relay_legs=0)
+  for(ids in unname(split(seq_along(names),(seq_along(names)-1L)%/%8L))) {
+    z<-.vert_row3_score_pass(base,numeric(),"moments",data,conns,fraction,
+      list(outputs=as.list(ids),series=list()))
+    if(length(z$value)!=length(ids))stop("Incomplete row moment result",call.=FALSE)
+    values[names[ids]]<-z$value;errors[names[ids]]<-z$error
+    profiles<-c(profiles,z$profiles);traffic<-Map(`+`,traffic,z$traffic)
+  }
+  list(values=values,errors=errors,profiles=profiles,traffic=traffic)
+}
 
 # Keep only a small number of complete-cohort information accumulators live.
 # Group by the middle owner's pre-column so each batch shares forwarded rows.

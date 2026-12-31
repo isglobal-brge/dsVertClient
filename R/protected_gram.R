@@ -237,6 +237,11 @@
 # admission. Keep a bounded, process-local cache; never cache native state,
 # shares, masks or session keys. Oversized entries simply run normally.
 .vert_score_cache <- new.env(parent=emptyenv())
+.vert_score_signature <- function(plan,coordinates,definitions,cohort,fraction) {
+  plan$session<-NULL
+  digest::digest(list(plan=plan,coordinates=coordinates,definitions=definitions,
+    cohort=cohort,fraction=fraction),algo="sha256")
+}
 .vert_save_score_moments <- function(moments) {
   key<-attr(moments,"score.signature")
   if(is.null(key))return(invisible(NULL))
@@ -433,9 +438,7 @@
     # This point is deliberately after all owners' current plan, disclosure
     # checks and (for private cohorts) fresh joint admission. Bind the exact
     # plan, coordinates, definitions and precision, not just column names.
-    stable_plan<-plan;stable_plan$session<-NULL
-    score_signature<-digest::digest(list(plan=stable_plan,coordinates=coordinates,
-      definitions=definitions,cohort=cohort,fraction=fraction),algo="sha256")
+    score_signature<-.vert_score_signature(plan,coordinates,definitions,cohort,fraction)
     cached<-.vert_score_cache[[score_signature]]
     if(!is.null(cached)) {
       attr(cached,"traffic")<-if(joint)admission$traffic else list(keys=0,inputs=0,replies=0,relay_legs=0)
@@ -468,15 +471,23 @@
     if(chained) {
       groups<-planned[[1]]$chain
       if(!all(vapply(planned,function(x)identical(x$chain,groups),logical(1))))stop("Owners received different product chains",call.=FALSE)
-      chain<-.vert_chain_groups(model,groups,lapply(planned,`[[`,"scales"),conns,data,plan,fraction)
       add<-function(full,value,error) {
         name<-strsplit(full,"#",fixed=TRUE)[[1]][1]
         if(!name%in%names(values)){values[name]<<-0;errors[name]<<-0}
         errors[name]<<-errors[name]+error+2*.Machine$double.eps*(abs(values[name])+abs(value))
         values[name]<<-values[name]+value
       }
-      for(group in groups)for(k in seq_along(group$outputs)) {
-        id<-as.character(group$outputs[[k]]);add(group$names[[k]],chain$values[[id]],chain$errors[[id]])
+      moment_names<-planned[[1]]$moment_names
+      if(!is.null(moment_names)) {
+        if(!all(vapply(planned,function(z)identical(z$moment_names,moment_names),logical(1))))
+          stop("Owners received different moment output plans",call.=FALSE)
+        chain<-.vert_row3_moments(list(model=model,plan=plan),unlist(moment_names),conns,data,fraction)
+        for(name in names(chain$values))add(name,chain$values[[name]],chain$errors[[name]])
+      } else {
+        chain<-.vert_chain_groups(model,groups,lapply(planned,`[[`,"scales"),conns,data,plan,fraction)
+        for(group in groups)for(k in seq_along(group$outputs)) {
+          id<-as.character(group$outputs[[k]]);add(group$names[[k]],chain$values[[id]],chain$errors[[id]])
+        }
       }
       for(z in planned)for(full in names(z$local_totals)) {
         t<-unlist(z$local_totals[[full]]);add(full,t[1],t[2])

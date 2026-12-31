@@ -12,6 +12,7 @@ original_call<-ns$.vert_model_call
 original_moments<-ns$.vert_protected_moments
 original_pass<-ns$.vert_score_pass
 original_piece<-ns$.vert_row3_information_piece
+original_signature<-ns$.vert_score_signature
 segment_check<-function()if(proc.time()[3]-start>limit)
   stop(structure(list(message='Completed bounded benchmark segment',call=NULL),class=c('benchmark_checkpoint','error','condition')))
 replay<-function(signature,path,compute) {
@@ -22,7 +23,12 @@ replay<-function(signature,path,compute) {
   }
   value<-compute();save_atomic(list(signature=signature,value=value),path);value
 }
-testthat::local_mocked_bindings(.vert_model_call=function(conns,data,model,action,request=list(),number=0L,value=NULL) {
+testthat::local_mocked_bindings(.vert_score_signature=function(plan,coordinates,definitions,cohort,fraction) {
+  # Synthetic continuation only: the exact dataset/build binding above
+  # replaces random per-login revision labels. Production keeps those labels.
+  plan$revisions<-NULL;plan$benchmark<-binding
+  original_signature(plan,coordinates,definitions,cohort,fraction)
+},.vert_model_call=function(conns,data,model,action,request=list(),number=0L,value=NULL) {
   if(!action%in%c('bands','series')||!is.null(value))return(original_call(conns,data,model,action,request,number,value))
   stopifnot(!is.null(models[[model]]))
   sig<-list(admission=models[[model]],action=action,request=request,sites=names(conns),data=data,number=number)
