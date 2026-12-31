@@ -16,7 +16,10 @@ subset<-'a > .04 & x1 > -2 & x2 < 2'
 keep<-complete.cases(d)&d$a>.04&d$x1> -2&d$x2<2;cc<-d[keep,]
 owners<-list(A=c('id','y','t','a',if('time'%in%names(d))'time'),B=c('id','x1'),C=c('id','x2'))
 f<-step1_fixture(lapply(owners,function(cols)d[sample.int(n),cols,drop=FALSE]),root)
+alignment_start<-proc.time()[3]
 invisible(ds.vert.align('D',id='id',datasources=f$conns))
+writeLines(jsonlite::toJSON(list(seconds=unname(proc.time()[3]-alignment_start),bytes=f$metrics$bytes,
+  calls=f$metrics$calls),auto_unbox=TRUE,pretty=TRUE),file.path(root,'alignment.json'))
 for(name in c('bytes','calls','request_bytes','reply_bytes'))f$metrics[[name]]<-0
 start<-proc.time()[3];checkpoint<- -Inf
 f$metrics$observe<-function(...) {

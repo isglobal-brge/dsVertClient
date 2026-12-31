@@ -14,7 +14,10 @@ owners<-list(A=c('id','y','count','bin',paste0('x',seq.int(1L,P,by=3L)),'g'),
   B=c('id',if(P>=2L)paste0('x',seq.int(2L,P,by=3L)),'o','w'),
   C=c('id',if(P>=3L)paste0('x',seq.int(3L,P,by=3L))))
 f<-step1_fixture(lapply(owners,function(v)d[sample.int(n),v]),root)
+alignment_start<-proc.time()[3]
 invisible(ds.vert.align('D',id='id',datasources=f$conns))
+writeLines(jsonlite::toJSON(list(seconds=unname(proc.time()[3]-alignment_start),bytes=f$metrics$bytes,
+  calls=f$metrics$calls),auto_unbox=TRUE,pretty=TRUE),file.path(root,'alignment.json'))
 for(name in c('bytes','calls','request_bytes','reply_bytes'))f$metrics[[name]]<-0
 tight<-glm.control(epsilon=1e-15,maxit=200);rhs<-paste0('x',seq_len(P));errors<-bounds<-c();start<-proc.time()[3]
 checkpoint<- -Inf
