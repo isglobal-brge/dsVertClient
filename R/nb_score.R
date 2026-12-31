@@ -3,14 +3,17 @@
 # p_i = mu_i/(theta+mu_i). For integer counts, differentiation gives
 # |dN/deta_i| <= (8/27) w_i (y_i+theta) and
 # |dN/dlog(theta)| <= (16/27) sum(w*y) + theta*sum(w).
-# Integrate the joint beta/log(theta) gradient over its Euclidean root ball.
-.vert_nb_theta_drift <- function(theta,mass,ysum,row_bound,radius) {
-  if(!is.finite(radius)||radius<0)return(Inf)
+# Integrate over the joint root ball and its certified component enclosures.
+# Each line segment to a root stays inside both enclosures, so either the
+# Euclidean gradient bound or the sum of component bounds can be used.
+.vert_nb_theta_drift <- function(theta,mass,ysum,row_bound,radius,beta_radius=radius,theta_radius=radius) {
+  if(any(!is.finite(c(radius,beta_radius,theta_radius)))||min(radius,beta_radius,theta_radius)<0)return(Inf)
   if(radius==0)return(0)
-  upper<-theta*exp(radius)*mass
+  beta_radius<-min(radius,beta_radius);theta_radius<-min(radius,theta_radius)
+  upper<-theta*exp(theta_radius)*mass
   beta<-(8/27)*(ysum+upper)*row_bound
   dispersion<-(16/27)*ysum+upper
-  (1+64*.Machine$double.eps)*radius*sqrt(beta^2+dispersion^2)
+  (1+64*.Machine$double.eps)*min(radius*sqrt(beta^2+dispersion^2),beta*beta_radius+dispersion*theta_radius)
 }
 
 # A log-linear working model with Gaussian covariates gives
@@ -180,9 +183,9 @@
     theta_info_error<-.vert_nb_theta_error(v[k+2*p+3],e[k+2*p+3],theta_info,theta_same_error,row_bound,theta_radius,beta_radius)
     mass_error<-if(is.null(raw_error$mass))0 else raw_error$mass
     theta_change<-.vert_nb_theta_drift(theta,mass+mass_error,
-      ysum+y_error+4*.Machine$double.eps*abs(ysum),row_bound,radius)
-    theta_info_error<-min(theta_info_error,exp(2*radius)*(theta_total_error+theta_change)/theta^2+
-      abs(theta_info)*expm1(2*radius))
+      ysum+y_error+4*.Machine$double.eps*abs(ysum),row_bound,radius,beta_radius,theta_radius)
+    theta_info_error<-min(theta_info_error,exp(2*theta_radius)*(theta_total_error+theta_change)/theta^2+
+      abs(theta_info)*expm1(2*theta_radius))
     reported<-.vert_coordinate_report(.vert_coordinate_matrix(m,design),b[seq_len(p)],covariance,beta_radius,cov_error)
     valid<-valid&&reported$coef<=1e-8&&reported$se<=1e-8
     theta_se_error<-if(theta_info>theta_info_error)theta_info_error/(sqrt(theta_info)*sqrt(theta_info-theta_info_error)*(sqrt(theta_info)+sqrt(theta_info-theta_info_error))) else Inf

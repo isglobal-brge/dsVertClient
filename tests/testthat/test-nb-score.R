@@ -13,10 +13,17 @@ test_that("NB dispersion information drift covers the joint parameter ball", {
       delta<-rnorm(3);delta<-delta*r/sqrt(sum(delta^2))
       after<-information(b+delta[1:2],theta*exp(delta[3]))
       expect_lte(abs(after-before),bound)
+      split<-.vert_nb_theta_drift(theta,sum(w),sum(w*y),radius,r,
+        sqrt(sum(delta[1:2]^2)),abs(delta[3]))
+      expect_lte(abs(after-before),split)
+      expect_lte(split,bound)
     }
   }
   expect_identical(.vert_nb_theta_drift(1,80,240,radius,0),0)
   expect_identical(.vert_nb_theta_drift(1,80,240,radius,Inf),Inf)
+  expect_identical(.vert_nb_theta_drift(1,80,240,radius,1,-1,0),Inf)
+  expect_identical(.vert_nb_theta_drift(1,80,240,radius,1,1,Inf),Inf)
+  expect_identical(.vert_nb_theta_drift(1,80,240,radius,1,0,0),0)
 })
 
 test_that("NB inference and real factor error bounds agree with MASS", {
