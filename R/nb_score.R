@@ -134,7 +134,7 @@
     if(!opt$converged)stop("The protected negative-binomial score did not converge",call.=FALSE)
     iterations<-iterations+opt$iterations;b<-opt$coefficients;theta<-exp(b[p+1])
     message("Computing negative-binomial information at the final coefficients.")
-    information_target<-.vert_information_budget(final_metric,1e-8)/(32*(p+1L)*max(1,theta^2,1/theta^2))
+    information_target<-.vert_information_budget(final_metric,1e-8)/(8*(p+1L)*max(1,theta^2,1/theta^2))
     if(!is.finite(information_target)||information_target<=0)information_target<-NULL
     z<-run(b,"information");information_passes<-information_passes+1L
     v<-z$value;e<-z$error;k<-2*np;hbeta<-unpack(v[seq_len(np)])
