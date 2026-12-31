@@ -196,18 +196,34 @@
 .vert_row3_information <- function(base,coefficients,data,conns,fraction,approximation,kind="information") {
   sites<-if(is.null(approximation$site_order))names(conns) else as.character(unlist(approximation$site_order))
   q<-length(coefficients);triangle<-q*(q+1L)/2L
-  family<-base$plan$family
+  family<-base$plan$family;mapping<-NULL
   if(is.null(family)||identical(family,"binomial")) {
     groups<-.vert_row3_information_groups(base,sites);count<-triangle
+  } else if(identical(family,"negative.binomial")) {
+    count<-2L*triangle+2L*q+3L;mapping<-seq_len(count)
+    if(isTRUE(attr(base$recipe$terms,"intercept")==1L)) {
+      # Multiplication by the intercept is the identity. Both linear blocks
+      # and their scalar intercept totals already occur in the two triangles.
+      first<-seq_len(q)*(seq_len(q)-1L)/2L+1L
+      mapping[2L*triangle+seq_len(q)]<-triangle+first
+      mapping[2L*triangle+q+seq_len(q)]<-first
+      mapping[2L*triangle+2L*q+1:2]<-c(1L,triangle+1L)
+    }
+    information<-unique(mapping[c(seq_len(triangle),2L*triangle+q+seq_len(q),count-2L)])
+    mean<-unique(mapping[c(triangle+seq_len(triangle),2L*triangle+seq_len(q),count-1:0)])
+    # Separate function families so a lighter mean series does not inherit
+    # the information series' precision or repeat its inputs in mixed batches.
+    groups<-unlist(lapply(list(information,mean),function(ids)
+      unname(split(ids,(seq_along(ids)-1L)%/%24L))),recursive=FALSE,use.names=FALSE)
   } else {
-    count<-switch(family,negative.binomial=2L*triangle+2L*q+3L,
-      ordinal=(q-1L)*q/2L+q*length(approximation$cutpoints),
+    count<-switch(family,ordinal=(q-1L)*q/2L+q*length(approximation$cutpoints),
       survival=((q-1L)*q/2L+q*length(approximation$periods))*if(kind=="observed")2L else 1L)
     # Encrypted output accumulators dominate scratch for multi-function
     # information. Bound their number independently of periods or columns.
     ids<-seq_len(count);groups<-unname(split(ids,(ids-1L)%/%16L))
   }
-  if(!identical(sort(unlist(groups,use.names=FALSE)),seq_len(count)))stop("Incomplete information plan",call.=FALSE)
+  if(is.null(mapping))mapping<-seq_len(count)
+  if(!identical(as.numeric(sort(unlist(groups,use.names=FALSE))),as.numeric(sort(unique(mapping)))))stop("Incomplete information plan",call.=FALSE)
   values<-errors<-rep(NA_real_,count);profiles<-list();metrics<-list(keys=0,inputs=0,replies=0,relay_legs=0)
   preparation<-0;fe<-fr<-NULL
   for(k in seq_along(groups)) {
@@ -222,7 +238,7 @@
     fe<-if(is.null(fe))z$function_error else pmax(fe,z$function_error)
     fr<-if(is.null(fr))z$function_rounding else pmax(fr,z$function_rounding)
   }
-  list(value=values,error=errors,function_error=fe,function_rounding=fr,profiles=profiles,
+  list(value=values[mapping],error=errors[mapping],function_error=fe,function_rounding=fr,profiles=profiles,
     traffic=metrics,preparation_seconds=preparation)
 }
 
