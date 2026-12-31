@@ -61,6 +61,21 @@ def validate(value, kind):
         raise ValueError("incomplete finite PQL sequence")
 
 
+    if kind == "outer-pql":
+        sequence_errors = value.get("sequence_reference_errors", {})
+        if set(sequence_errors) != {"coefficient", "variance", "criterion"} or any(not math.isfinite(e) or not 0 <= e < 1e-8 for e in sequence_errors.values()):
+            raise ValueError("incomplete independent PQL sequence comparison")
+        for index, step in enumerate(value["iterations"]):
+            root = step.get("root_certificate", {})
+            if not 0 <= Fraction(root["Contraction"]) < 1 or not 0 <= Fraction(root["Coefficient"]) <= Fraction(root["Radius"]):
+                raise ValueError("invalid PQL working-fit root enclosure")
+            lo, hi = Fraction(step["criterion_lower"]), Fraction(step["criterion_upper"])
+            if lo > hi or lo <= 0 <= hi or step.get("stopped") != (hi < 0) or (index < len(value["iterations"])-1 and step.get("stopped")):
+                raise ValueError("uncertified PQL stopping sequence")
+        if value["iterations"][-1].get("stopped") is not True:
+            raise ValueError("PQL iteration cap is not convergence")
+
+
 def record(root):
     resource = json.loads((root / "resources.json").read_text())
     if resource["wall_seconds"] >= 900 or resource["workers"] != 1 or resource["nice"] != 10 or len(resource["affinity"]) != 1:
@@ -69,6 +84,9 @@ def record(root):
         raise ValueError("completed command exceeds memory contract")
     result = {k: resource[k] for k in ("status", "wall_seconds", "core_seconds", "peak_rss_bytes", "workers", "nice", "affinity", "contention", "watchdog_sha256", "script_sha256")}
     result.update(id=root.name, scope="diagnostic-only", fit_price=None)
+    if (root / "cancel-note.json").exists():
+        result.update(status="cancelled-superseded", note=json.loads((root / "cancel-note.json").read_text())["reason"])
+        return result
     if resource["status"] != "completed":
         note = root / "failure-note.json"
         if note.exists():
@@ -136,7 +154,7 @@ def main(args):
     heading = "## Phase 5 L: outer nonlinear fits"
     lines = [heading, "", *common, "", "`p5-l-fits.json` records completed and failed trials, exact coverage, reference errors and certificates.",
              "`tests/p5/test-fitted-gee.R` checks fitted correlation and scale against geeglm, plus robust coefficient SEs.",
-             "`tests/p5/test-outer-modes.R` checks protected conditional convergence only; it cannot complete GLMM or PQL.",
+             "`tests/p5/test-outer-fit.R` separates conditional-only checks, Laplace fits and the complete PQL sequence.",
              "`tests/test-p5-l-fits.py` rejects incomplete, mislabelled or out-of-tolerance evidence."]
     scenarios.write_text(scenarios.read_text().split(heading)[0].rstrip() + "\n\n" + "\n".join(lines) + "\n")
     print(f"Recorded {len(records)} trials; {sum(r['scope']=='native-numerical-fit' for r in records)} qualified fits.")

@@ -45,6 +45,33 @@ class EvidenceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 fits.validate(v, "fitted-gee")
 
+    def pql_fixture(self):
+        value = self.fixture()
+        value.update(released_group_values=False, sequence_certificate=True,
+                     reference_errors=dict(coefficient=0, variance=0, se=0),
+                     sequence_reference_errors=dict(coefficient=0, variance=0, criterion=0),
+                     iterations=[dict(working_fit_certificate=True, stopping_decision_certified=True,
+                                      root_certificate=value["root_certificate"], stopped=True,
+                                      criterion_lower="-1/4", criterion_upper="-1/8")])
+        return value
+
+    def test_complete_pql_sequence(self):
+        fits.validate(self.pql_fixture(), "outer-pql")
+
+    def test_pql_missing_reference_sequence(self):
+        value = self.pql_fixture()
+        del value["sequence_reference_errors"]
+        with self.assertRaises(ValueError):
+            fits.validate(value, "outer-pql")
+
+    def test_pql_unresolved_or_missing_stop(self):
+        for fields in (dict(criterion_lower="-1/8", criterion_upper="1/8"),
+                       dict(criterion_lower="1/8", criterion_upper="1/4", stopped=False)):
+            value = self.pql_fixture()
+            value["iterations"][0].update(fields)
+            with self.assertRaises(ValueError):
+                fits.validate(value, "outer-pql")
+
     def test_coverage_requires_every_combination(self):
         v = self.fixture()
         v.update(family="binomial", correlation="exchangeable")
