@@ -221,23 +221,25 @@
   if(is.null(n))n<-base$moments$n
   if(length(n)==1L&&is.finite(n)&&n>=8192L) {
     width<-min(width,24L)
-    # Equal input-owner column products share one protected input within a
-    # request. Put them together instead of repeating them across triangular
-    # output slices, and bound distinct input blocks independently of outputs.
-    input<-unlist(lapply(seq_along(cols),function(i)vapply(seq_len(i),function(j) {
-      at<-c(i,j);at<-sort(at[real[at]&owner[at]==sites[3L]])
-      paste(at,collapse=",")
+    # The producer shares a forwarded row between totals with the same
+    # first-owner pre-product and recipient. Group those totals together and
+    # bound the retained combinations independently of the output count.
+    route<-unlist(lapply(seq_along(cols),function(i)vapply(seq_len(i),function(j) {
+      at<-c(i,j);at<-at[real[at]]
+      recipient<-if(any(owner[at]==sites[3L]))sites[3L] else
+        if(any(owner[at]==sites[2L]))sites[2L] else sites[1L]
+      pre<-if(recipient!=sites[1L])sort(at[owner[at]==sites[1L]]) else integer()
+      paste(paste(pre,collapse=","),recipient,sep="/")
     },character(1))),use.names=FALSE)
-    degree<-ifelse(nzchar(input),1L+grepl(",",input,fixed=TRUE),0L)
     groups<-list()
     for(ids in split(seq_along(family),family)) {
-      ids<-ids[order(degree[ids],input[ids],ids)]
+      ids<-ids[order(route[ids],ids)]
       group<-integer();keys<-character()
       for(id in ids) {
-        if(length(group)>=width||(!(input[id]%in%keys)&&length(keys)>=6L)) {
+        if(length(group)>=width||(!(route[id]%in%keys)&&length(keys)>=6L)) {
           groups[[length(groups)+1L]]<-group;group<-integer();keys<-character()
         }
-        group<-c(group,id);keys<-unique(c(keys,input[id]))
+        group<-c(group,id);keys<-unique(c(keys,route[id]))
       }
       if(length(group))groups[[length(groups)+1L]]<-group
     }
