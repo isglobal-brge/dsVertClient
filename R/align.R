@@ -8,17 +8,21 @@
   if(is.list(expr))return(lapply(expr,.vert_call_text))
   if(!is.call(expr))return(expr)
   parts<-as.list(expr);args<-parts[-1L]
-  if(!all(vapply(args,function(x)is.atomic(x)&&length(x)<=1L,logical(1))))return(expr)
+  plain<-function(x)is.atomic(x)&&typeof(x)%in%c("logical","integer","double","character")&&
+    all(names(attributes(x))=="names")
+  if(!all(vapply(args,plain,logical(1))))return(expr)
   literal<-function(x) {
-    if(is.character(x)&&length(x)==1L&&!is.na(x)) {
-      # Authenticated relay frames use only this ASCII alphabet. Checking it
-      # avoids encodeString's per-character escaping cost on large frames.
-      # Absolute anchors also exclude a trailing newline; arbitrary strings
-      # still use R's own literal encoder.
-      if(grepl("\\A[A-Za-z0-9_-]*\\z",x,perl=TRUE,useBytes=TRUE))return(paste0('"',x,'"'))
-      return(encodeString(x,quote='"'))
+    if(length(x)==1L&&is.null(names(x))) {
+      if(!is.character(x)||is.na(x))return(paste(deparse(x,width.cutoff=500L),collapse=""))
+      # Authenticated relay frames use only ASCII that Opal's parser lexes in
+      # a quoted string; one check avoids per-character escaping on large
+      # frames. Absolute anchors also exclude a trailing newline.
+      if(.dsvert_opal_safe_string(x))return(paste0('"',x,'"'))
     }
-    paste(deparse(x,width.cutoff=500L),collapse="")
+    # Opal's parser refuses an empty string, most punctuation, non-ASCII and
+    # the calls a zero-length or longer vector deparses to: these travel as
+    # one encoded public literal, decoded on the server.
+    paste0('dsvertLiteralDS(payload="',.dsvert_literal_payload(x),'")')
   }
   values<-vapply(args,literal,character(1));labels<-names(args)
   if(!is.null(labels))for(i in which(nzchar(labels)))

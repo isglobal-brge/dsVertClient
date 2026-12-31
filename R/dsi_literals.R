@@ -1,6 +1,13 @@
 # DataSHIELD expressions must contain quoted/scalar literals. In particular,
 # strict DSLite does not admit an arbitrary c() or list() call inside an
 # aggregate expression. Encode public vector/list arguments explicitly.
+#
+# Opal's parser (datashield4j 3.0.0) lexes a quoted string only if it is one
+# or more of the characters below; DSLite also takes "" and "/". Any other
+# string, the empty one included, travels as an encoded literal.
+.dsvert_opal_safe_string <- function(value) {
+  grepl("\\A[A-Za-z0-9_.+;:,$-]+\\z", value, perl = TRUE, useBytes = TRUE)
+}
 
 .dsvert_literal_record <- function(value) {
   type <- typeof(value)
@@ -33,7 +40,9 @@
     return(value)
   }
   if (is.list(value) || (is.atomic(value) &&
-      (length(value) != 1L || !is.null(names(value))))) {
+      (length(value) != 1L || !is.null(names(value)))) ||
+      (is.character(value) && length(value) == 1L && !is.na(value) &&
+       !.dsvert_opal_safe_string(value))) {
     return(call(name = if (assignment) "dsvertLiteralAssignDS" else "dsvertLiteralDS",
       payload = .dsvert_literal_payload(value)))
   }

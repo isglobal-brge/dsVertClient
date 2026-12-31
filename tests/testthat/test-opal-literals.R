@@ -58,10 +58,11 @@ test_that("pieced alignment requests end with a named run", {
   expect_identical(.vert_untoken(calls[[4L]]$value), list(Action = "prepare", Ticket = ""))
 })
 
-test_that("aggregate vector literals lex for Opal and reach the server unchanged", {
+test_that("aggregate literals lex for Opal and reach the server unchanged", {
   values <- list(
     edges = c(-Inf, 27, Inf),
     awkward = c(1/3, 5e-324, 1e300, -0.1, NaN, NA, 2^53 + 2),
+    empty = "", spaced = "a b/c", accented = "edad \u00e1",
     zero = character(0), none = numeric(0), named = c(a = 1L, b = NA),
     nested = list(x = "", y = c(-Inf, 1)))
   expr <- as.call(c(list(as.name("dsvertHistogramDS"), data_name = "DA2",
