@@ -54,13 +54,13 @@ def check_result(result):
 
 def read_record(root):
     resource = json.loads((root / "resources.json").read_text())
-    if resource["wall_seconds"] >= 900 or resource["workers"] != 1 or resource["nice"] != 10:
+    if resource["wall_seconds"] >= 900 or resource["workers"] != 1 or resource["nice"] != 10 or len(resource["affinity"]) != 1:
         raise ValueError("design check exceeds command or CPU contract")
     if resource["peak_rss_bytes"] > 2_000_000_000:
         raise ValueError("design check exceeds memory contract")
     record = {key: resource[key] for key in (
         "status", "wall_seconds", "core_seconds", "peak_rss_bytes", "workers", "nice",
-        "watchdog_sha256", "script_sha256")}
+        "watchdog_sha256", "script_sha256", "affinity", "available_cpus", "contention")}
     record.update(id=root.name, scope="diagnostic-only", price=None)
     note = root / "cancel-note.json"
     if note.exists():

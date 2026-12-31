@@ -584,3 +584,35 @@ The compiler now sizes that reservation from the public circuit; the process-tre
 | native-i-cox-E100-events-eda-2 | cancelled-superseded | diagnostic-only | — | unknown | 476.25 | 355.84 | 1374.7 |
 | native-i-cox-segment-smoke | completed | native-numerical-fit | dealer/arithmetic/softspoken-k2-libote | 1.036 | 59.19 | 46.33 | 407.2 |
 | native-i-cox-stream-smoke | completed | native-numerical-fit | dealer/arithmetic/softspoken-k2-libote | 1.036 | 65.03 | 53.83 | 398.5 |
+
+## Step J general-design state
+
+Step J remains partial. No endpoint is registered and no production accepted case changes.
+Entry keeps the test dealer; piece A remains deferred. All 320 workload decisions remain undecided.
+These small numerical checks do not price or extrapolate an n=100,000 fit.
+
+| Family | Two and three owners |
+| --- | --- |
+| GLMM | partial: general Gaussian fixed designs, correlated slopes, unbalanced and incomplete crossings; nonlinear generalisation pending |
+| PQL | restricted step-I paired signed design only; arbitrary designs pending |
+| Multinomial | private intercept fixture and separate covariate fixtures; combined private guard/covariates for three/four classes pending |
+| Cox | restricted two-column certified fixtures; arbitrary covariates and integrated guard pending |
+| Nonlinear GEE | independence fixture only; exchangeable, public-structure AR1 and unstructured fits pending |
+
+Gaussian references independently refine lmer's own REML deviance. Raw discrepancies remain in the ledger.
+Certificates enclose interior stationary fits; variance boundaries, small-cell protected fitting and the integrated guard remain pending.
+
+| Trial | Status | Native MB | Rounds | Wall s | CPU s | Peak MB |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| j-crossed-2 | completed | 128.630 | 274 | 116.63 | 113.82 | 265.8 |
+| j-crossed-3 | completed | 678.895 | 365 | 362.15 | 120.72 | 302.7 |
+| j-refuse-2 | completed | — | — | 4.06 | 1.21 | 230.7 |
+| j-refuse-3 | completed | — | — | 3.95 | 1.19 | 241.4 |
+| j-slope-2 | cancelled-superseded | — | — | 43.29 | 42.14 | 263.3 |
+| j-slope-2-final | completed | 148.366 | 316 | 294.26 | 157.54 | 270.0 |
+| j-slope-2-v2 | cancelled-superseded | — | — | 78.89 | 76.88 | 263.4 |
+| j-slope-2-v3 | cancelled-superseded | — | — | 209.48 | 203.82 | 274.2 |
+| j-slope-2-v4 | completed | 148.366 | 316 | 166.07 | 161.79 | 278.0 |
+| j-slope-3 | completed | 783.125 | 421 | 213.31 | 167.00 | 306.7 |
+| j-unbalanced-2 | completed | 128.631 | 274 | 356.85 | 115.32 | 264.7 |
+| j-unbalanced-3 | completed | 678.895 | 365 | 258.20 | 122.53 | 472.2 |
