@@ -71,6 +71,21 @@ test_that("the lasso subgradient bound and quadratic step are exact on small cas
   expect_error(ds.vert.lasso(y~x,"D",lambda=.1,family=stats::Gamma()),"gaussian, binomial")
 })
 
+test_that("lasso deviance includes the penalty's first-order displacement", {
+  # f(b) = (b - 2)^2 / 2 has penalized minimizer 2 - lambda.
+  # Its unpenalized derivative there is -lambda, not zero.
+  for(lambda in c(.2,.8))for(displacement in c(-1e-4,1e-4)) {
+    optimum<-2-lambda;candidate<-optimum+displacement
+    residual<-abs(candidate-2+lambda);radius<-abs(displacement)
+    change<-abs((candidate-2)^2/2-(optimum-2)^2/2)
+    expect_gt(change,residual*radius)
+    bound<-.vert_lasso_deviance_shift(residual,lambda-.01,.01,radius)
+    expect_lte(change,bound)
+  }
+  # The null fit fixes infinite-penalty slopes at exactly zero.
+  expect_equal(.vert_lasso_deviance_shift(c(.001,0),c(0,Inf),c(0,0),.001),1e-6)
+})
+
 test_that("the default lambda path follows glmnet's sequence and stopping", {
   skip_if_not_installed("glmnet")
   set.seed(809);n<-400L

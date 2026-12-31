@@ -26,6 +26,15 @@
       pmax(0,abs(gradient)+error-(penalty-penalty_error))))
 }
 
+# Convexity bounds the change in f + penalty by ||subgradient|| * radius.
+# Removing the penalty adds its Lipschitz bound: the unpenalized likelihood
+# need not be stationary at a lasso solution. Infinite penalties fix those
+# coordinates at zero in both solutions, so they contribute no displacement.
+.vert_lasso_deviance_shift <- function(residual,penalty,penalty_error,radius) {
+  free<-is.finite(penalty)
+  radius*(sqrt(sum(residual[free]^2))+sqrt(sum((penalty[free]+penalty_error[free])^2)))
+}
+
 .vert_lasso <- function(formula,data,family,lambda,standardize,weights,subset,offset,control,datasources,na.action,
                         nlambda=100L,lambda.min.ratio=NULL,at=NULL) {
   conns<-.dsvert_datasources(datasources);kind<-family$family
@@ -184,7 +193,8 @@
       # Strong monotonicity on the ball (curvature at most halves when radius*R<=log 2).
       radius<-if(lower>0)2*sqrt(sum(residual^2))/lower else Inf
       deviance<-2*(current$value+if(binomial)0 else constant)
-      deviance_error<-2*(current$value_error+constant_error+sqrt(sum(residual^2))*radius)
+      deviance_error<-2*(current$value_error+constant_error+
+        .vert_lasso_deviance_shift(residual,penalty,penalty_error,radius))
       if(is.finite(radius)&&radius<=1e-8&&radius*row_bound<=log(2)&&deviance_error<=1e-8*max(1,abs(deviance)))
         return(list(coefficients=beta,deviance=deviance,deviance.error=deviance_error,lambda=lam,
           objective=(current$value+charge(beta))/mass,coefficient.error=radius,kkt=sqrt(sum(residual^2))))
