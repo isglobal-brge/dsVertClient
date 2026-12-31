@@ -26,7 +26,7 @@ test_that('information batches reassemble values and their component bounds', {
   base<-list(columns=cols,recipe=list(terms=terms(reformulate(paste0('x',seq_len(p)),'y'))))
   groups<-.vert_row3_information_groups(base,sites)
   expect_identical(sort(unlist(groups,use.names=FALSE)),1:231)
-  expect_lte(max(lengths(groups)),32L);expect_length(groups,8L)
+  expect_lte(max(lengths(groups)),48L);expect_length(groups,5L)
   seen<-list()
   testthat::local_mocked_bindings(.vert_row3_information_piece=function(base,coefficients,data,conns,fraction,approximation,outputs) {
     seen[[length(seen)+1L]]<<-outputs

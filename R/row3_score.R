@@ -171,7 +171,7 @@
 
 # Keep only a small number of complete-cohort information accumulators live.
 # Group by the middle owner's pre-column so each batch shares forwarded rows.
-.vert_row3_information_groups <- function(base,sites,width=32L) {
+.vert_row3_information_groups <- function(base,sites,width=48L) {
   cols<-base$columns[-1L]
   if(attr(base$recipe$terms,"intercept"))cols<-c(list(list(site=sites[1L],factors=list())),cols)
   owner<-vapply(cols,`[[`,character(1),"site")
