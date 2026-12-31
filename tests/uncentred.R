@@ -14,8 +14,9 @@ d$event<-rbinom(n,1,plogis(eta));d$count<-rpois(n,exp(eta));d$nb<-rnbinom(n,mu=e
 d$ord<-ordered(findInterval(eta+rlogis(n),c(-1.3,.4,1.5))+1L)
 d$bmi<-27+4*rnorm(n);d$glucose<-100+20*rnorm(n)
 d$time<-pmin(rexp(n,exp(eta)/5),10)
+d$binary<-as.integer(d$count>1)
 if(kind=='gaussian-missing')d$crp[1:4]<-NA_real_
-left<-c('id','y','event','count','nb','ord','time','g','age','bmi')
+left<-c('id','y','event','count','nb','ord','time','g','age','bmi',if(startsWith(kind,'ipw-'))'binary')
 parts<-if(owners==3L)list(A=d[left],B=d[c('id','chol','glucose')],C=d[c('id','crp')]) else
  list(A=d[c(left,'crp')],B=d[c('id','chol','glucose')])
 f<-if(reference_only)list(conns=NULL,metrics=new.env(),cleanup=function()NULL) else step1_fixture(parts,root)
@@ -35,7 +36,8 @@ formula<-switch(kind,gaussian=y~age+chol+crp,'gaussian-missing'=y~age+chol+crp,
  binomial=event~age+chol,'binomial-full'=event~age+chol+crp,'binomial-bmi'=event~bmi+glucose,poisson=count~age+chol+crp,
  nb=nb~age+chol+crp,ordinal=ord~age+chol+crp,
  'gaussian-lasso'=y~age+chol+crp,'binomial-lasso'=event~age+chol,'poisson-lasso'=count~age+chol+crp,
- ipw=y~event+age+chol,gee=y~age+chol+crp,lmer=y~age+chol+crp+(1|g),
+ ipw=y~event+age+chol,'ipw-full'=y~event+age+chol+crp,
+ 'ipw-binomial'=binary~event+age+chol+crp,'ipw-poisson'=count~event+age+chol+crp,gee=y~age+chol+crp,lmer=y~age+chol+crp+(1|g),
  'survival-logit'=survival::Surv(time,event)~age+chol,
  'survival-cloglog'=survival::Surv(time,event)~age+chol)
 errors<-numeric();fit<-ref<-NULL
@@ -51,10 +53,12 @@ if(kind%in%c('gaussian','gaussian-missing','binomial','binomial-full','binomial-
  errors<-c(coef=max(abs(coef(fit)-coef(ref))),se=max(abs(fit$se-sqrt(diag(V)))),
   covariance=max(abs(vcov(fit)-V)),deviance=abs(fit$deviance-deviance(ref))/max(1,deviance(ref)))
 }
-if(kind=='ipw') {
- fit<-cached(ds.vert.ipw(formula,event~age+chol,'D',datasources=f$conns))
- ps<-glm(event~age+chol,binomial,d,control=tight);prop<-fitted(ps);d$iw<-ifelse(d$event==1,1/prop,1/(1-prop))
- ref<-glm(formula,gaussian,d,weights=iw,control=tight)
+if(kind=='ipw'||startsWith(kind,'ipw-')) {
+ treatment<-if(kind=='ipw')event~age+chol else event~age+chol+crp
+ family<-switch(kind,'ipw-binomial'='binomial','ipw-poisson'='poisson','gaussian')
+ fit<-cached(ds.vert.ipw(formula,treatment,'D',family=family,datasources=f$conns))
+ ps<-glm(treatment,binomial,d,control=tight);prop<-fitted(ps);d$iw<-ifelse(d$event==1,1/prop,1/(1-prop))
+ ref<-suppressWarnings(glm(formula,family,d,weights=iw,control=tight))
  errors<-c(propensity=max(abs(coef(fit$propensity)-coef(ps))),coef=max(abs(coef(fit)-coef(ref))),
   se=max(abs(fit$outcome$se-sqrt(diag(vcov(ref))))),deviance=abs(fit$outcome$deviance-deviance(ref))/max(1,deviance(ref)))
 }

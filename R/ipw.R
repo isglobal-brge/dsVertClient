@@ -360,8 +360,8 @@ print.dsvert_ipw <- function(x,...) {
   residual<-if(kind=="gaussian identity") {
     fitted<-setNames(lapply(sites,function(s).vert_ipw_predictor_text(out,b,s,s==ysite)),sites)
     parts<-list(list(sign=1,parts=setNames(lapply(sites,function(s)if(s==ysite)paste0("((",out$response$text,")-",fitted[[s]],")") else character()),sites)))
-    o<-setdiff(sites,ysite)
-    if(fitted[[o]]!="0")parts<-c(parts,list(list(sign=-1,parts=setNames(lapply(sites,function(s)if(s==ysite)character() else fitted[[s]]),sites))))
+    for(o in setdiff(sites,ysite))if(fitted[[o]]!="0")
+      parts<-c(parts,list(list(sign=-1,parts=setNames(lapply(sites,function(s)if(s==o)fitted[[s]] else character()),sites))))
     parts
   } else {
     linear<-setNames(lapply(sites,function(s).vert_ipw_predictor_text(out,b,s,s==ysite)),sites)

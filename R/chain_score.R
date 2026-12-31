@@ -36,7 +36,14 @@
   }
   groups<-prepared[[1]]$groups
   if(!all(vapply(prepared,function(x)identical(x$groups,groups),logical(1))))stop("Owners received different chain layouts",call.=FALSE)
-  run<-.vert_chain_groups(model,groups,lapply(prepared,`[[`,"scales"),conns,data,base$plan,fraction)
+  plan<-base$plan
+  if(!is.null(prepared[[1]]$rows)) {
+    rows<-vapply(prepared,`[[`,numeric(1),"rows")
+    if(length(unique(rows))!=1L||!is.finite(rows[1])||rows[1]<plan$n)
+      stop("Owners received different chain row layouts",call.=FALSE)
+    plan$n<-rows[1]
+  }
+  run<-.vert_chain_groups(model,groups,lapply(prepared,`[[`,"scales"),conns,data,plan,fraction)
   values<-run$values;errors<-run$errors;profiles<-run$profiles;metrics<-run$traffic
   for(owner in prepared)for(id in names(owner$local_totals)) {
     if(id%in%names(values))stop("Duplicate local model total",call.=FALSE)
