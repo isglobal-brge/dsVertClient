@@ -8,7 +8,7 @@
 # exceed six minutes under contention, so it needs room inside an 840-second
 # external deadline. A completed pass is still checked and saved in full.
 # Already verified information batches keep their exact request binding. New
-# batches use complete requests of at most 24 outputs in one middle-owner
+# batches use complete requests of at most 12 outputs in one middle-owner
 # family, checkpointing only after each native request closes. Persist the
 # subdivision and preserve any completed prefix from an earlier subdivision.
 # Information requests may start through 420 seconds, leaving seven minutes
@@ -87,7 +87,7 @@ wrapper<-c(
 "          completed[[part]]<-record$signature$outputs;part<-part+1L",
 "        }",
 "        sites<-if(is.null(approximation$site_order))names(conns) else as.character(unlist(approximation$site_order))",
-"        chunks<-row3_information_chunks(outputs,row3_information_families(base,sites)[outputs],completed)",
+"        chunks<-row3_information_chunks(outputs,row3_information_families(base,sites)[outputs],completed,width=12L)",
 "        saveRDS(list(signature=signature,chunks=chunks),paste0(plan_path,'.tmp'));stopifnot(file.rename(paste0(plan_path,'.tmp'),plan_path))",
 "      };records<-vector('list',length(chunks))",
 "      for(part in seq_along(chunks)) {",
