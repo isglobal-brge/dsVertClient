@@ -692,7 +692,7 @@ GLMM uses refined glmer deviance; PQL uses the independently refined glmmPQL/nlm
 | Family | State |
 | --- | --- |
 | GLMM | 8/8 small certified R comparisons complete; both rosters complete in the recorded numerical scope |
-| PQL | 6/8 small certified R comparisons complete; remaining combinations pending |
+| PQL | 7/8 small certified R comparisons complete; remaining combinations pending |
 | Nonlinear GEE | 12/12 small certified R comparisons complete; both rosters complete in the recorded numerical scope |
 
 | Trial | Evidence | Status | Native MB | Rounds | Wall s | CPU s | Peak MB |
@@ -741,6 +741,7 @@ GLMM uses refined glmer deviance; PQL uses the independently refined glmmPQL/nlm
 | l-pql-binomial-slope-3-v39 | diagnostic-only | failed | — | — | 870.33 | 844.23 | 446.7 |
 | l-pql-binomial-slope-3-v48 | native-numerical-fit | completed | 203.697 | 22805 | 508.12 | 491.32 | 395.1 |
 | l-pql-poisson-crossed-2-v53 | diagnostic-only | failed | — | — | 478.59 | 464.21 | 342.2 |
+| l-pql-poisson-crossed-2-v54 | native-numerical-fit | completed | 90.329 | 33297 | 544.93 | 528.20 | 361.1 |
 | l-pql-poisson-crossed-3-v53 | diagnostic-only | failed | — | — | 667.57 | 648.33 | 405.1 |
 | l-pql-poisson-slope-2-v44 | diagnostic-only | failed | — | — | 880.35 | 841.14 | 425.4 |
 | l-pql-poisson-slope-2-v50 | native-numerical-fit | completed | 106.036 | 31230 | 563.86 | 545.84 | 412.0 |
