@@ -13,20 +13,23 @@ server, binary, root = (Path(s).resolve() for s in sys.argv[1:4])
 owners = int(sys.argv[4])
 root.mkdir(parents=True, exist_ok=False)
 results = []
-for name, classes, n, p, rare, want in (
-        ("ordinary", 3, 120, 2, False, True),
-        ("rare-class-after-private-eligibility", 3, 120, 2, True, False),
-        ("binary-rare", 2, 120, 2, True, False),
-        ("five-class-rare", 5, 120, 2, True, False),
-        ("cohort-below-minimum", 3, 119, 20, False, False),
-        ("cohort-at-minimum", 3, 120, 20, False, True)):
+for name, classes, n, p, keep_class, want in (
+        ("ordinary", 3, 120, 2, 0, True),
+        ("rare-class-after-private-eligibility", 3, 120, 2, 4, False),
+        ("binary-rare", 2, 120, 2, 4, False),
+        ("five-class-rare", 5, 120, 2, 4, False),
+        ("cohort-below-minimum", 3, 119, 20, 0, False),
+        ("cohort-at-minimum", 3, 120, 20, 0, True),
+        ("class-at-minimum", 3, 120, 2, 5, True),
+        ("binary-class-at-minimum", 2, 120, 2, 5, True),
+        ("five-class-at-minimum", 5, 120, 2, 5, True)):
     folder = root / name
     folder.mkdir()
     y = [i % classes for i in range(n)]
     eligibility = [[1]*n for _ in range(owners)]
-    if rare:
+    if keep_class:
         indices = [i for i in range(n) if y[i] == classes-1]
-        for i in indices[4:]:
+        for i in indices[keep_class:]:
             eligibility[-1][i] = 0
     data = dict(Y=y, ColumnOwners=[j % owners for j in range(p)], Owners=owners,
                 Classes=classes, Family="multinomial", Eligibility=eligibility)
@@ -43,6 +46,12 @@ for name, classes, n, p, rare, want in (
         raise SystemExit(f"admission fixture disagreed: {name}")
     results.append(dict(name=name, expected=want, result=result,
                         input_sha256=hashlib.sha256(path.read_bytes()).hexdigest()))
+if "--admission-only" in sys.argv[5:]:
+    (root / "completed.json").write_text(json.dumps(dict(owners=owners, admission=results,
+        scope="named protected admission boundary fixtures",
+        binary_sha256=hashlib.sha256(binary.read_bytes()).hexdigest()), indent=2)+"\n")
+    print("PASS", len(results), "admission cases", owners, "owners")
+    raise SystemExit(0)
 path, output = root / "guard-input.json", root / "guard-output.json"
 subprocess.run(["Rscript", "tests/p5/protected-guard-fixtures.R", str(path), str(owners)],
                cwd=server, check=True, timeout=120)
