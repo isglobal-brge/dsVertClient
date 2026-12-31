@@ -1,4 +1,5 @@
 # Rscript tests/uncentred.R FAMILY OWNERS N OUTPUT_DIRECTORY
+local({
 args<-commandArgs(TRUE);kind<-args[1];owners<-as.integer(args[2]);n<-as.integer(args[3]);root<-args[4]
 dir.create(root,recursive=TRUE,showWarnings=FALSE);root<-normalizePath(root)
 source('tests/step1-fixture.R');source('tests/catalogue-reference.R')
@@ -84,3 +85,5 @@ if(startsWith(kind,'survival-')) {
 result<-data.frame(family=kind,owners=owners,n=n,seconds=proc.time()[3]-start,bytes=f$metrics$bytes,calls=f$metrics$calls,t(errors))
 print(result);write.csv(result,file.path(root,'result.csv'),row.names=FALSE);saveRDS(list(fit=fit,reference=ref),file.path(root,'fit.rds'))
 f$cleanup();stopifnot(length(errors)>0,all(errors<=1e-8));cat('PASS: uncentred',kind,owners,'owners\n')
+
+})
