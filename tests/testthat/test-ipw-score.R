@@ -98,3 +98,10 @@ test_that("the Gaussian weight bound remains useful in reported uncentred units"
   uncertain<-.vert_ipw_gaussian_bound(m,fit,"y",c("age","chol"),TRUE,e,list(deviance=1e-8,se=1e-9))
   expect_gte(uncertain$coef,z$coef)
 })
+
+
+test_that("an unresolved zero residual variance requests refinement without NaN", {
+  z<-.vert_ipw_gaussian_bound(list(n=200),list(deviance=0,se=0),"y","x",TRUE,1e-6,
+    list(deviance=1e-15,se=0))
+  expect_identical(z$coef,Inf)
+})

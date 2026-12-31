@@ -108,7 +108,8 @@
   ratio<-if(rss>er)(rss+er)/(rss-er) else if(rss==0&&er==0)0 else Inf
   # V=(RSS/df)G^-1; use the already certified reported-unit SE upper bound.
   se<-max(fit$se)+es
-  coef<-(1+64*.Machine$double.eps)*relative*se*sqrt(df*ratio)
+  coef<-if(!is.finite(ratio)||!is.finite(se))Inf else
+    (1+64*.Machine$double.eps)*relative*se*sqrt(df*ratio)
   list(coef=coef,se=(1+1e-6)*se*((1+e)/(1-e)-1),deviance=(1+1e-6)*relative*(rss+er))
 }
 
