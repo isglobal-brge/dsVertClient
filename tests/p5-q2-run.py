@@ -33,6 +33,8 @@ if (root / "completed.json").exists() or (root / "refused.json").exists():
     raise SystemExit(0)
 attempt = len(list(root.glob("attempt-*.json")))
 env = os.environ.copy()
+(root / "tmp").mkdir(exist_ok=True, mode=0o700)
+env["TMPDIR"] = str(root / "tmp")
 env.setdefault("DSVERT_SCALE_FIT_PASSES", "4")
 run = subprocess.run(["Rscript", str(script), str(binary), str(root / "fixture"), *case],
                      env=env, cwd=str(server), capture_output=True, text=True, timeout=878)
