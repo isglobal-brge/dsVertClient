@@ -823,3 +823,47 @@ vet, ordinary build and production isolation checks pass. Two complete native
 guards with opposite expected decisions overlap on one core for each roster;
 that validation uses 150.74 seconds and 201 MB peak RSS. `p5-p.md` describes the
 implementation and conservative J8/K1 allowance. Outside review remains required.
+
+
+## Step Q share-layer foundation — incomplete
+
+No fitted-workload decision changes. S1-S6 arithmetic is available only in the
+opt-in native fixture, reusing the guard's masks, flooding, exact codec and
+S3/J3 cuts. Public field budgets and exact-rational error charges accompany
+slot products, owner-local factors and condensed total exits. GEE and any-K
+multinomial **supplied-parameter total kernels** are implemented; fitted
+optimizers, complete certificates, final guard integration and full-scale fit
+prices are unfinished. Nothing is registered or released.
+
+Eighteen small pooled-equation comparisons pass for two and three owners,
+including a factor design without intercept, private omitted visits,
+exchangeable unequal clusters, supplied AR1/unstructured correlation and
+multinomial K=2,4,5. Maximum observed discrepancy is 8.53e-14. These are not
+geeglm/nnet fit comparisons and do not meet that outstanding acceptance gate.
+The native domain/refusal tests and unchanged guard regression pass. Private
+cluster/pattern routes stay in the engine. Fitted AR1 correlation also stays
+there: A3's lag-one total is not substituted for the all-lag geeglm equation.
+The current guard's H8 covers weights through the public band's rho and
+excludes exact per-person weighted leverage; Q does not invent a replacement.
+
+Measured **single-product components**, including keys/input entry and total
+opening (decimal native MB / native elapsed seconds):
+
+| Slots | Two owners: MB / s | Three owners: MB / s |
+| --- | ---: | ---: |
+| 1,000 | 8.964 / 0.331 | 32.410 / 0.529 |
+| 10,000 | 15.281 / 0.590 | 53.434 / 1.352 |
+| 100,000 | 84.681 / 3.583 | 283.349 / 9.655 |
+
+The six-price process completes in 16.143 wall / 15.701 CPU seconds with
+0.380 GB peak RSS, one core. Product/cut-only traffic at 100k is 76.735/260.763
+MB; both relay legs would double native bytes, without envelopes. There is
+no completed n=100k,p=20 fitted-model price, so Fable's 2-8 GB GEE and 10-15 GB
+multinomial forecasts remain unverified. These components cannot open a fit gate.
+
+Server `p5-q.md` and `p5-q-results.json` describe scope, source/binary/input
+fingerprints, corrected and superseded observations, resource evidence and
+remaining work. Section 1.7's five outside-review items remain pending: lone
+server behavior, flooding at scale, Newton boxes, correlation-total releases,
+and public correlation/scale iterates. No accepted case is widened; Cox awaits
+the requested later part.
