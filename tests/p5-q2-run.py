@@ -16,28 +16,38 @@ case = sys.argv[4:]
 root.mkdir(parents=True, exist_ok=True)
 script = server / "tests/p5/test-scale-fit.R"
 fingerprint = {"binary": hashlib.sha256(binary.read_bytes()).hexdigest(),
-               "harness": hashlib.sha256(script.read_bytes()).hexdigest(), "case": case}
+               "harness": hashlib.sha256(script.read_bytes()).hexdigest(), "case": case,
+               "helpers": {name: hashlib.sha256((server / "tests/p5" / name).read_bytes()).hexdigest()
+                           for name in ("scale-fit-gates.R", "protected-guard.R", "exact-guard-reference.R", "joint-guard-reference.R")},
+               "guard_binary": hashlib.sha256(Path(os.environ["DSVERT_SCALE_GUARD_BINARY"]).read_bytes()).hexdigest()
+                               if os.environ.get("DSVERT_SCALE_GUARD_BINARY") else None,
+               "iteration_cap": os.environ.get("DSVERT_SCALE_FIT_CAP", "100")}
 manifest = root / "manifest.json"
 if manifest.exists():
     if json.loads(manifest.read_text()) != fingerprint:
         raise SystemExit("continuation executable, harness or case changed")
 else:
     manifest.write_text(json.dumps(fingerprint, indent=2) + "\n")
-if (root / "completed.json").exists():
+if (root / "completed.json").exists() or (root / "refused.json").exists():
     print("already completed")
     raise SystemExit(0)
 attempt = len(list(root.glob("attempt-*.json")))
 env = os.environ.copy()
 env.setdefault("DSVERT_SCALE_FIT_PASSES", "4")
 run = subprocess.run(["Rscript", str(script), str(binary), str(root / "fixture"), *case],
-                     env=env, capture_output=True, text=True, timeout=878)
+                     env=env, cwd=str(server), capture_output=True, text=True, timeout=878)
 (root / f"attempt-{attempt}.log").write_text(run.stdout + run.stderr)
 record = {"attempt": attempt, "returncode": run.returncode, "fingerprint": fingerprint}
 if run.returncode == 0:
     output = root / "fixture/output.json"
     record["output_sha256"] = hashlib.sha256(output.read_bytes()).hexdigest()
     result = json.loads(output.read_text())
-    if result.get("status") == "continuation":
+    record["gates"] = result.get("gates", {})
+    if result.get("status") == "refused":
+        record["status"] = "refused"
+        record["refusal"] = result
+        (root / "refused.json").write_text(json.dumps(record, indent=2) + "\n")
+    elif result.get("status") == "continuation":
         record["status"] = "continuation"
         record["passes"] = result["passes"]
     else:
