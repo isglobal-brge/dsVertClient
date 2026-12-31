@@ -115,7 +115,8 @@ contraction, coefficient, SE and deviance conditions all remain required.
 
 The Gram sandwich also proposes an information approximation tolerance in
 inverse coordinates. It is only a cost proposal: returned errors must satisfy
-the full certificate. The first score proposes a `1e-6` series budget; subsequent
+the full certificate. The first score proposes a `1e-5` series budget for
+precise three-owner fits (`1e-6` otherwise); subsequent
 precision follows the measured residual. An unresolved score refines under
 the same rules; a coarse score cannot authorize termination. IPW retains precise
 local arithmetic and its tighter propensity coefficient goal. Its outcome

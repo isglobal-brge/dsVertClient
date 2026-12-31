@@ -91,7 +91,7 @@
   gram_bound<-.vert_design_gram_bound(m,base$columns,intercept)
   if(!is.null(gram_bound))information_tolerance<-min(1e-7,1e-8*sqrt(m$n/1000))
   if(precise&&length(conns)!=3L)information_tolerance<-tolerance
-  score_budget<-1e-6
+  score_budget<-if(length(conns)==3L&&precise)1e-5 else 1e-6
   profiles<-list(attr(base$moments,"profiles"));information_budget<-NULL
   series<-function(beta,kind) {
     bands<-.vert_model_call(conns,data,base$model,"bands",list(coefficients=as.list(beta)))
