@@ -6,6 +6,7 @@
 # its ordinary initial point. No pooled-R coefficient enters the optimizer.
 invocation_started<-proc.time()[3]
 cache_root<-Sys.getenv('DSVERT_BENCH_CACHE');stopifnot(nzchar(cache_root),!nzchar(Sys.getenv('DSVERT_START_NEAR')))
+if(file.exists(file.path(cache_root,'PAUSE')))stop('Benchmark paused before starting a new native segment')
 dir.create(cache_root,recursive=TRUE,showWarnings=FALSE)
 stopifnot(identical(commandArgs(TRUE)[1L],'binomial'))
 code<-readLines('tests/catalogue-three.R')
