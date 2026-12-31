@@ -530,3 +530,43 @@ Dealer and missing-guard exclusions remain explicit in the ledger. Entry retains
 | native-h-pql-3 | completed | native-numerical-fit | 10 | 0.023 | 13.36 | 12.87 | 175.0 |
 | native-h-triple-iknp-2-256 | completed | native-checked-preprocessing | 10 | 0.015 | 2.68 | 1.74 | 50.3 |
 | native-h-triple-softspoken-2-256 | completed | native-checked-preprocessing | 10 | 0.012 | 1.21 | 1.03 | 55.5 |
+
+## Step I pure-Go batching and remaining-family evidence
+
+All n=100,000 gate decisions remain undecided. No scale extrapolation is used.
+Resident continuation prices require the final R comparison and complete certificate; partial segments have no fit price.
+Active segment wall/CPU are summed, peak RSS is the maximum, and cumulative native bytes/rounds are charged once.
+Entry remains a test dealer where stated; piece A remains deferred. No endpoint is registered.
+
+Family evidence is limited to paired signed-covariate unequal-group PQL, balanced complete Gaussian crossings,
+intercept-only private-cohort multinomial, and signed binomial random slopes. It does not complete their general designs.
+The first, second and fourth use independently refined R references; raw package discrepancies are retained.
+
+| Trial | Status | Scope | Native GB | Active wall s | CPU s | Peak MB |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| native-i-crossed-144-2 | completed | native-numerical-fit | 0.032 | 12.27 | 5.47 | 277.6 |
+| native-i-crossed-144-3 | completed | native-numerical-fit | 0.166 | 12.00 | 11.29 | 340.1 |
+| native-i-crossed-2 | failed | diagnostic-only | unknown | 4.54 | 2.74 | 272.2 |
+| native-i-crossed-2-v2 | cancelled-superseded | diagnostic-only | unknown | 5.80 | 3.23 | 273.4 |
+| native-i-crossed-3 | cancelled-superseded | diagnostic-only | unknown | 15.94 | 7.40 | 340.8 |
+| native-i-dabit-direct-3-1024 | completed | native-checked-preprocessing | 2.848 | 184.78 | 171.55 | 121.8 |
+| native-i-dabit-pool-2-1024 | completed | native-checked-preprocessing | 0.319 | 78.20 | 21.67 | 63.4 |
+| native-i-dabit-pool-3-1024 | failed | diagnostic-only | unknown | 0.01 | 0.00 | 0.0 |
+| native-i-dabit-pool-3-1024-v2 | completed | native-checked-preprocessing | 1.148 | 104.23 | 97.77 | 125.7 |
+| native-i-multinom-private-2 | completed | native-numerical-fit | 0.004 | 14.08 | 6.18 | 127.4 |
+| native-i-multinom-private-3 | completed | native-numerical-fit | 0.021 | 10.18 | 9.16 | 165.6 |
+| native-i-pql-general-2 | failed | diagnostic-only | unknown | 8.86 | 8.12 | 161.2 |
+| native-i-pql-general-2-v2 | failed | diagnostic-only | unknown | 8.75 | 7.63 | 166.1 |
+| native-i-pql-general-2-v3 | failed | diagnostic-only | unknown | 9.09 | 7.64 | 171.5 |
+| native-i-pql-general-2-v4 | failed | diagnostic-only | unknown | 122.72 | 116.65 | 205.4 |
+| native-i-pql-refined-2 | completed | native-numerical-fit | 0.024 | 112.48 | 106.33 | 200.5 |
+| native-i-pql-refined-3 | completed | native-numerical-fit | 0.253 | 184.25 | 172.91 | 272.1 |
+| native-i-slope-2 | failed | diagnostic-only | unknown | 179.79 | 169.62 | 447.7 |
+| native-i-slope-2-v2 | completed | native-numerical-fit | 0.052 | 733.78 | 619.38 | 625.9 |
+| native-i-slope-box-2 | cancelled-superseded | diagnostic-only | unknown | 110.42 | 90.39 | 383.3 |
+| native-i-slope-box-2-v2 | completed | native-numerical-fit | 0.037 | 531.73 | 463.72 | 549.1 |
+| native-i-slope-box-3 | completed | native-numerical-fit | 0.122 | 612.28 | 579.67 | 644.0 |
+| native-i-cox-E100-2 | paused | diagnostic-only | unknown | 1639.68 | 1568.15 | 1431.2 |
+| native-i-cox-E100-eda-2 | paused | diagnostic-only | unknown | 1081.26 | 1042.23 | 1881.5 |
+| native-i-cox-segment-smoke | completed | native-numerical-fit | 1.036 | 59.19 | 46.33 | 407.2 |
+| native-i-cox-stream-smoke | completed | native-numerical-fit | 1.036 | 65.03 | 53.83 | 398.5 |
