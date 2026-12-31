@@ -619,6 +619,8 @@ Certificates enclose interior stationary fits; variance boundaries, small-cell p
 
 ## Step K nonlinear general-design state
 
+This is the step-K snapshot; the current outer-fit state is recorded in step L below.
+
 Step K remains partial. Everything remains unregistered and tests-only; entry retains the test dealer and piece A remains deferred.
 No production accepted case changes. All 320 workload decisions remain undecided.
 Conditional kernels have no fit price and cannot establish a full GLMM, PQL or correlated GEE fit.
@@ -690,8 +692,8 @@ GLMM uses refined glmer deviance; PQL uses the independently refined glmmPQL/nlm
 | Family | State |
 | --- | --- |
 | GLMM | 3/8 small certified R comparisons complete; remaining combinations pending |
-| PQL | 2/8 small certified R comparisons complete; remaining combinations pending |
-| Nonlinear GEE | 10/12 small certified R comparisons complete; remaining combinations pending |
+| PQL | 3/8 small certified R comparisons complete; remaining combinations pending |
+| Nonlinear GEE | 12/12 small certified R comparisons complete; both rosters complete in the recorded numerical scope |
 
 | Trial | Evidence | Status | Native MB | Rounds | Wall s | CPU s | Peak MB |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
@@ -710,6 +712,8 @@ GLMM uses refined glmer deviance; PQL uses the independently refined glmmPQL/nlm
 | l-gee-poisson-ar1-3-v48 | native-numerical-fit | completed | 815.869 | 28940 | 358.43 | 345.87 | 1367.6 |
 | l-gee-poisson-exchangeable-2-v44 | native-numerical-fit | completed | 112.255 | 28914 | 238.55 | 231.20 | 592.6 |
 | l-gee-poisson-exchangeable-3-v45 | native-numerical-fit | completed | 815.764 | 28920 | 379.21 | 365.49 | 1340.7 |
+| l-gee-poisson-unstructured-2-v50 | native-numerical-fit | completed | 115.648 | 30760 | 251.99 | 244.44 | 626.5 |
+| l-gee-poisson-unstructured-3-v50 | native-numerical-fit | completed | 825.943 | 30766 | 404.44 | 391.33 | 1355.9 |
 | l-glmm-binomial-crossed-2-v45 | native-numerical-fit | completed | 122.550 | 67323 | 583.13 | 553.82 | 847.2 |
 | l-glmm-binomial-slope-2-v23 | diagnostic-only | cancelled-superseded | — | — | 545.13 | 518.01 | 608.1 |
 | l-glmm-binomial-slope-2-v27 | diagnostic-only | cancelled-superseded | — | — | 677.17 | 575.58 | 681.5 |
@@ -730,3 +734,4 @@ GLMM uses refined glmer deviance; PQL uses the independently refined glmmPQL/nlm
 | l-pql-binomial-slope-3-v39 | diagnostic-only | failed | — | — | 870.33 | 844.23 | 446.7 |
 | l-pql-binomial-slope-3-v48 | native-numerical-fit | completed | 203.697 | 22805 | 508.12 | 491.32 | 395.1 |
 | l-pql-poisson-slope-2-v44 | diagnostic-only | failed | — | — | 880.35 | 841.14 | 425.4 |
+| l-pql-poisson-slope-2-v50 | native-numerical-fit | completed | 106.036 | 31230 | 563.86 | 545.84 | 412.0 |
