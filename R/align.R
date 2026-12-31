@@ -89,13 +89,17 @@
   out<-setNames(vector("list",length(conns)),names(conns))
   for (site in names(conns)) {
     value<-.vert_token(requests[[site]])
+    run<-call("vertAlignDS",session=session,value=value)
     if(nchar(value,type="bytes")>131072L) {
       starts<-seq.int(1,nchar(value),by=131072L)
       for(i in seq_along(starts)) .vert_request(conns[site],call("vertAlignDS",session=session,
         mode="put",number=as.integer(i),value=substr(value,starts[i],starts[i]+131071L)))
-      value<-""
+      # The run reads the blocks put above. Opal's parser refuses the empty
+      # string literal value="", and with session alone vertAlignDS reads a
+      # packed block, so the run is named instead.
+      run<-call("vertAlignDS",session=session,mode="run")
     }
-    result<-.vert_request(conns[site],call("vertAlignDS",session=session,value=value))[[site]]
+    result<-.vert_request(conns[site],run)[[site]]
     if(!is.null(result$blocks)) {
       blocks<-lapply(seq_len(result$blocks),function(i).vert_request(conns[site],
         call("vertAlignDS",session=session,mode="get",number=as.integer(i)))[[site]]$value)
