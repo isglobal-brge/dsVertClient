@@ -3,7 +3,7 @@
   formula<-stats::as.formula(formula)
   if(attr(stats::terms(formula),"intercept")!=1L)stop("A proportional-odds model requires cutpoint intercepts",call.=FALSE)
   base<-.vert_protected_moments(formula,data,conns,subset,fraction=56L,family="ordinal",
-    weights=weights,offset=offset,mode="score-gram",retain=TRUE,na.action=na.action)
+    weights=weights,offset=offset,mode="score-gram",retain=TRUE,normalize=TRUE,na.action=na.action)
   on.exit(try(.vert_model_call(conns,data,base$model,"close"),silent=TRUE),add=TRUE)
   on.exit(try(.vert_request(conns,call("vertCloseDS",session=base$plan$session)),silent=TRUE),add=TRUE)
   m<-base$moments;levels<-unlist(base$plan$levels,use.names=FALSE);k<-length(levels)-1L
@@ -17,7 +17,7 @@
   score_budget<-if(three)1e-6 else tolerance
   evaluations<-iterations<-information_passes<-0L;row_bound<-0;coefficient_goal<-if(three)2.5e-9 else 1e-11;last_inverse<-NULL
   maxit<-if(is.null(control$maxit))100L else control$maxit
-  run<-function(b,kind) {
+  run<-function(b,kind,budget=tolerance) {
     coefficients<-c(0,b[seq_len(p)]);cuts<-b[p+seq_len(k)];approximation<-NULL
     pass_kind<-if(three&&kind=="gradient")"gradient-sum" else kind
     if(kind!="constants") {
@@ -35,7 +35,7 @@
       error<-sum(vapply(bands,function(x)x$predictor_error[[j]],numeric(1)))
       for(fun in c("mean","information","softplus")) {
         label<-paste0(fun,j)
-        if(label%in%names(z$function_error))z$function_error[label]<-z$function_error[label]+if(fun=="softplus")error else error/4
+        if(!three&&label%in%names(z$function_error))z$function_error[label]<-z$function_error[label]+if(fun=="softplus")error else error/4
       }
     }
     traffic<<-Map(`+`,traffic,z$traffic);profiles[[length(profiles)+1L]]<<-z$profiles
@@ -98,7 +98,9 @@
   }
   pairs<-unlist(lapply(seq_len(p),function(i)lapply(seq_len(i),function(j)c(i,j))),recursive=FALSE);np<-length(pairs)
   scale<-c(diag(gram),rep(mass,k));previous_error<-Inf;stagnant<-0L
+  refine<-.vert_refinement("The ordinal fit",8L)
   repeat {
+    refine()
     cuts<-start[p+seq_len(k)];q<-plogis(cuts)
     initial<-matrix(0,dimension,dimension)
     if(p)initial[seq_len(p),seq_len(p)]<-2*.vert_inverse(gram)
@@ -138,6 +140,9 @@
     covariance<-.vert_inverse(h)
     gap_min<-min(diff(cuts));L<-max(sqrt(row_bound^2+1),sqrt(2)*(1+exp(-gap_min/2))/(-expm1(-gap_min/2)))
     certificate<-.vert_ordinal_certificate(h,covariance,opt$evaluation$gradient,opt$evaluation$error[-1],e,L,gap_min)
+    reported<-.vert_coordinate_report(.vert_coordinate_matrix(m,labels,ordinal=TRUE),b,covariance,
+      certificate$coef,certificate$covariance,same=certificate$same,exponent=L*certificate$coef)
+    certificate$valid<-certificate$valid&&reported$coef<=1e-8&&reported$se<=1e-8
     if(certificate$valid) {
       z<-run(b,"objective")
       objective<-unname(sum(z$value)-sum(cuts*counts[seq_len(k)])+sum(b[seq_len(p)]*linear[-1])+yoffset+gap$value)
@@ -147,16 +152,17 @@
     }
     ratio<-max(certificate$coef,certificate$se)/1e-8
     stagnant<-if(is.finite(previous_error)&&ratio>=.9*previous_error)stagnant+1L else 0L;previous_error<-ratio
-    if(stagnant>=2L)stop("The ordinal numerical certificate needs tighter local arithmetic",call.=FALSE)
+    if(stagnant>=2L)stop("The ordinal numerical certificate could not meet the numerical error bound. Check for nearly redundant columns or extreme weights and refit; if this persists, ask the administrator to update dsVert.",call.=FALSE)
     fraction<-fraction+4L;tolerance<-tolerance/16;score_budget<-tolerance;coefficient_goal<-coefficient_goal/8;start<-b;last_inverse<-covariance
     message("Refining ordinal precision to meet the inference error budget.");constants()
   }
+  b<-reported$coefficients;cuts<-b[p+seq_len(k)];covariance<-reported$covariance
   fit<-list(coefficients=setNames(b[seq_len(p)],predictors),zeta=setNames(cuts,labels[p+seq_len(k)]),
     covariance=covariance,Hessian=h,se=sqrt(diag(covariance)),deviance=2*objective,aic=2*objective+2*dimension,
     edf=dimension,df.residual=mass-dimension,n=m$n,nobs=mass,lev=levels,method="logistic",
     formula=formula,terms=base$recipe$terms,convergence=0L,converged=TRUE,niter=iterations,
     score.evaluations=evaluations,information.passes=information_passes,traffic=traffic,profiles=profiles,
-    score.error=certificate$coef,se.error=certificate$se,deviance.error=2*objective_error,
+    score.error=reported$coef,se.error=reported$se,deviance.error=2*objective_error,
     error.scope="Analytic link approximation, protected quantization and optimizer residual; local floating point is not fully certified")
   class(fit)<-c("dsvert_polr","polr");fit
 }
@@ -182,7 +188,7 @@
   same<-if(norm*error<1)norm^2*error/(1-norm*error)+norm*residual else Inf
   se<-min(se,.vert_se_ball(diag(inverse),same,L*radius))
   if(is.finite(same)&&is.finite(radius))ce<-min(ce,expm1(L*radius)*norm+exp(L*radius)*same)
-  list(valid=isTRUE(radius<=1e-8&&radius*L<=log(2)&&radius<=gap/(2*sqrt(2))&&se<=1e-8),coef=radius,se=se,score=score,covariance=ce)
+  list(valid=isTRUE(radius<=1e-8&&radius*L<=log(2)&&radius<=gap/(2*sqrt(2))&&se<=1e-8),coef=radius,se=se,score=score,covariance=ce,same=same)
 }
 
 vcov.dsvert_polr <- function(object,...)object$covariance

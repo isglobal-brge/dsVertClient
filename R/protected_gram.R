@@ -235,7 +235,7 @@
 
 .vert_protected_moments <- function(formula,data,datasources,subset=NULL,fraction=36L,weights=NULL,offset=NULL,
                                     mode="gram",family="gaussian",retain=FALSE,joint=TRUE,na.action="na.omit",
-                                    auxiliary=NULL,ipw=NULL,precise=FALSE,survival=NULL) {
+                                    auxiliary=NULL,ipw=NULL,precise=FALSE,survival=NULL,normalize=FALSE) {
   conns<-.dsvert_datasources(datasources)
   if(length(conns)<2L)stop("Use at least two owners",call.=FALSE)
   # Joint admission supplies every owner's eligibility to the chain and the
@@ -243,7 +243,7 @@
   multi<-length(conns)>2L
   if(multi) {
     chainable<-mode=="gram"||(mode%in%c("score-base","score-gram")&&family=="poisson")||(mode%in%c("totals","score-base","score-gram")&&family=="gaussian")||
-      (length(conns)==3L&&mode=="score-gram"&&family%in%c("binomial","negative.binomial","ordinal","survival"))
+      (length(conns)==3L&&mode=="score-gram"&&family%in%c("binomial","survival","negative.binomial","ordinal"))
     if(!chainable)stop("This iterative model needs the multi-owner separable-link producer",call.=FALSE)
     # Survival always admits its period counts jointly, whatever the cohort.
     joint<-if(identical(family,"survival"))TRUE else
@@ -315,7 +315,7 @@
   if(mode=="gram")fraction<-max(fraction,36L+ceiling(log2(max(1,p/5))))
   signature<-digest::digest(list(data=data,revision=lapply(prepared,`[[`,"revision"),
     alignment=prepared[[1]]$alignment,weights=weights,offset=offset,subset=subset,na.action=na.action,
-    formula_offsets=lapply(recipe$expressions[attr(recipe$terms,"offset")],`[[`,"text"),ipw=ipw,auxiliary=auxiliary,survival=survival),algo="sha256")
+    normalize=normalize,formula_offsets=lapply(recipe$expressions[attr(recipe$terms,"offset")],`[[`,"text"),ipw=ipw,auxiliary=auxiliary,survival=survival),algo="sha256")
   requested<-vapply(columns,`[[`,character(1),"name")
   definitions<-setNames(lapply(columns,function(col) {
     factors<-lapply(col$factors,function(a) {
@@ -333,7 +333,7 @@
       columns=columns,parameters=p,formula=paste(deparse(recipe$formula),collapse=""),mode=mode)
     p1$offsets<-lapply(Filter(function(e)identical(e$role,"offset"),recipe$expressions),function(e)e[c("id","site")])
     if(family=="ordinal")p1$levels<-prepared[[recipe$expressions[[1]]$site]]$expressions$e1$levels
-    p1$family<-family;p1$precise<-isTRUE(precise);p1$revisions<-lapply(prepared,`[[`,"revision")
+    p1$normalize<-normalize;p1$family<-family;p1$precise<-isTRUE(precise);p1$revisions<-lapply(prepared,`[[`,"revision")
     if(family=="survival"){p1$breaks<-as.list(survival$breaks);p1$periods<-periods;if(!is.null(survival$link))p1$link<-survival$link}
     if(joint) {
       p1$metadata<-do.call(c,unname(lapply(prepared,`[[`,"expressions")))
@@ -358,6 +358,10 @@
       if(!identical(design,names(ipw$coefficients)))stop("The propensity design changed between the two stages",call.=FALSE)
       p1$ipw<-list(columns=cols,intercept=attr(extra_recipe$terms,"intercept"),coefficients=as.list(unname(ipw$coefficients)),
         offsets=as.list(extra_ids[attr(extra_recipe$terms,"offset")]),estimand=ipw$estimand)
+      if(!is.null(ipw$coordinates)) {
+        p1$ipw$coordinates<-lapply(ipw$coordinates,as.list)
+        p1$ipw$coordinate_coefficients<-as.list(unname(ipw$coordinate.coefficients))
+      }
       if(!is.null(ipw$share))p1$ipw$share<-ipw$share
     }
     p1
@@ -395,6 +399,10 @@
   }
   estimate<-.vert_mpc_preflight(plan,length(conns),fraction)
   planned<-.vert_model_call(conns,data,model,"plan",plan)
+  coordinates<-list(center=setNames(rep(0,length(columns)),requested),scale=setNames(rep(1,length(columns)),requested))
+  for(site in planned)for(i in names(site$coordinates)) {
+    j<-as.integer(i);coordinates$center[j]<-site$coordinates[[i]]$center;coordinates$scale[j]<-site$coordinates[[i]]$scale
+  }
   # Three or more owners: weighted, offset, interaction and total products run
   # on the keyed chain, one local factor per owner and row.
   chained<-length(conns)>2L&&any(vapply(planned,function(x)!is.null(x$chain),logical(1)))
@@ -422,13 +430,14 @@
       add<-function(full,value,error) {
         name<-strsplit(full,"#",fixed=TRUE)[[1]][1]
         if(!name%in%names(values)){values[name]<<-0;errors[name]<<-0}
-        values[name]<<-values[name]+value;errors[name]<<-errors[name]+error
+        errors[name]<<-errors[name]+error+2*.Machine$double.eps*(abs(values[name])+abs(value))
+        values[name]<<-values[name]+value
       }
       for(group in groups)for(k in seq_along(group$outputs)) {
         id<-as.character(group$outputs[[k]]);add(group$names[[k]],chain$values[[id]],chain$errors[[id]])
       }
       for(z in planned)for(full in names(z$local_totals)) {
-        t<-unlist(z$local_totals[[full]]);add(full,t[1],2*plan$n*.Machine$double.eps*t[2])
+        t<-unlist(z$local_totals[[full]]);add(full,t[1],t[2])
       }
       runs<-list(list(metrics=chain$traffic,profile=chain$profiles))
     }
@@ -455,13 +464,19 @@
     for(i in seq_along(columns))for(j in seq_len(i)) {
       if(mode=="score-base"&&i!=j&&j!=1L)next
       name<-paste(i,j,sep=":");g[i,j]<-g[j,i]<-values[[name]]-mass*center[i]*center[j]
-      bound<-errors[[name]]+abs(center[i])*errors[[paste0("mean:",j)]]+
-        abs(center[j])*errors[[paste0("mean:",i)]]+abs(center[i]*center[j])*errors[["mass"]]
+      fi<-values[[paste0("mean:",i)]];fj<-values[[paste0("mean:",j)]]
+      ei<-errors[[paste0("mean:",i)]];ej<-errors[[paste0("mean:",j)]];em<-errors[["mass"]]
+      if(mass<=em)stop("The cohort mass cannot be resolved; check the weights and refit",call.=FALSE)
+      bound<-errors[[name]]+(abs(fi)*ej+abs(fj)*ei+ei*ej)/(mass-em)+abs(fi*fj)*em/(mass*(mass-em))+
+        8*.Machine$double.eps*(abs(values[[name]])+abs(mass*center[i]*center[j]))
       err[i,j]<-err[j,i]<-bound
     }
     moments<-if(mode=="score-base")structure(list(n=n,mass=mass,center=center,scatter=g),class="vert_score_moments") else
       .vert_moments(n,mass,center,g)
     attr(moments,"scatter.error")<-err
+    attr(moments,"center.error")<-(errors[paste0("mean:",seq_along(columns))]+abs(center)*errors[["mass"]])/(mass-errors[["mass"]])+
+      2*.Machine$double.eps*abs(center)
+    names(attr(moments,"center.error"))<-requested
     raw_error<-g
     for(i in seq_along(columns))for(j in seq_len(i)) {
       name<-paste(i,j,sep=":")
@@ -498,6 +513,8 @@
       attr(moments,"ipw.square")<-c(value=unname(values[["mass"]]+sum(values[square])),error=unname(errors[["mass"]]+sum(errors[square])))
     }
   }
+  if(!identical(normalize,FALSE))attr(moments,"coordinates")<-coordinates
+  if(identical(normalize,"moments"))moments<-.vert_restore_moments(moments)
   if(mode=="gram").vert_gram_cache[[signature]]<-moments
   retained<-isTRUE(retain)
   list(moments=moments,recipe=recipe,columns=columns,prepared=prepared,

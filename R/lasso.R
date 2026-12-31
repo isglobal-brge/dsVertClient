@@ -45,7 +45,7 @@
     stop("Supply nonnegative finite lambda values",call.=FALSE)
   binomial<-identical(kind,"binomial")
   prepare<-function(fraction).vert_protected_moments(formula,data,conns,subset,fraction=fraction,family=kind,weights=weights,
-    offset=offset,mode="score-gram",retain=TRUE,na.action=na.action,precise=binomial)
+    offset=offset,mode="score-gram",retain=TRUE,normalize=TRUE,na.action=na.action,precise=binomial)
   # Three owners: the certified three-owner series and four quantized factors
   # start coarser; the coefficient certificate refines both when it must.
   three<-length(conns)==3L
@@ -138,7 +138,7 @@
     if(!is.null(rownames(at))&&!identical(unname(rownames(at)),design))stop("The held-out design differs from the training design",call.=FALSE)
     deviance<-error<-radius<-numeric(ncol(at))
     for(l in seq_len(ncol(at))) {
-      z<-evaluate(setNames(at[,l],design))
+      z<-evaluate(setNames(drop(solve(.vert_coordinate_matrix(s$m,design),at[,l])),design))
       deviance[l]<-2*(z$value+if(binomial)0 else constant);error[l]<-2*(z$value_error+constant_error);radius[l]<-last_radius
     }
     return(list(deviance=deviance,deviance.error=error,radius=radius,mass=s$m$mass,mass.error=s$mass_error,nobs=s$m$n,
@@ -153,10 +153,10 @@
     repeat {
       mass<-s$m$mass
       # Penalty c_j = lambda*sqrt(mass*spread_j) (standardized) or lambda*mass.
-      penalty<-c(0,if(standardize)lam*sqrt(mass*s$spread) else rep(lam*mass,length(s$sd)))
+      penalty<-c(0,if(standardize)lam*sqrt(mass*s$spread) else lam*mass/attr(s$m,"coordinates")$scale[predictors])
       penalty_error<-if(!is.finite(lam))rep(0,p) else c(0,if(standardize)
         lam*(mass*s$spread_error+s$spread*s$mass_error+s$mass_error*s$spread_error)/sqrt(mass*s$spread) else
-        rep(lam*s$mass_error,length(s$sd)))
+        lam*s$mass_error/attr(s$m,"coordinates")$scale[predictors])
       charge<-function(b){active<-b!=0;sum(penalty[active]*abs(b[active]))}
       # Penalty change coordinate by coordinate: |z|-|b| is exact for nearby
       # values, so tiny decreases are not lost in the difference of two totals.
@@ -193,13 +193,15 @@
       # Strong monotonicity on the ball (curvature at most halves when radius*R<=log 2).
       radius<-if(lower>0)2*sqrt(sum(residual^2))/lower else Inf
       deviance<-2*(current$value+if(binomial)0 else constant)
-      deviance_error<-2*(current$value_error+constant_error+
-        .vert_lasso_deviance_shift(residual,penalty,penalty_error,radius))
-      if(is.finite(radius)&&radius<=1e-8&&radius*row_bound<=log(2)&&deviance_error<=1e-8*max(1,abs(deviance)))
-        return(list(coefficients=beta,deviance=deviance,deviance.error=deviance_error,lambda=lam,
-          objective=(current$value+charge(beta))/mass,coefficient.error=radius,kkt=sqrt(sum(residual^2))))
+      deviance_error<-2*(current$value_error+constant_error+.vert_lasso_deviance_shift(residual,penalty,penalty_error,radius))
+      T<-.vert_coordinate_matrix(s$m,design)
+      reported<-drop(T%*%beta);names(reported)<-design
+      reported_error<-max(sqrt(rowSums(T*T))*radius+2*(p+1)*.Machine$double.eps*drop(abs(T)%*%abs(beta)))
+      if(is.finite(radius)&&reported_error<=1e-8&&radius<=1e-8&&radius*row_bound<=log(2)&&deviance_error<=1e-8*max(1,abs(deviance)))
+        return(list(coefficients=reported,deviance=deviance,deviance.error=deviance_error,lambda=lam,
+          objective=(current$value+charge(beta))/mass,coefficient.error=reported_error,kkt=sqrt(sum(residual^2))))
       refined<-refined+1L
-      if(refined>6L)stop("The lasso numerical certificate needs tighter local arithmetic",call.=FALSE)
+      if(refined>6L)stop("The lasso numerical certificate could not meet the numerical error bound. Check for nearly redundant columns or extreme weights and refit; if this persists, ask the administrator to update dsVert.",call.=FALSE)
       norm<-max(rowSums(abs(inverse)))
       if(2*norm*sqrt(sum(pmax(0,residual-current$error-penalty_error)^2))>goal/4){goal<-goal/16;next}
       fraction<<-fraction+4L;tolerance<<-tolerance/16;goal<-goal/4
@@ -220,7 +222,7 @@
   if(path) {
     # glmnet's sequence: lambda_max makes every slope zero at the null fit;
     # nlambda values decrease geometrically to lambda.min.ratio * lambda_max.
-    penalty_scale<-if(standardize)sqrt(s$m$mass*s$spread) else rep(s$m$mass,length(s$sd))
+    penalty_scale<-if(standardize)sqrt(s$m$mass*s$spread) else s$m$mass/attr(s$m,"coordinates")$scale[predictors]
     lambda_max<-max(abs(current$gradient[-1])/penalty_scale)
     if(is.null(lambda.min.ratio))lambda.min.ratio<-if(s$m$n<p-1L)1e-2 else 1e-4
     lambda<-lambda_max*lambda.min.ratio^(seq.int(0L,nlambda-1L)/(nlambda-1L))

@@ -4,7 +4,7 @@
 # error); residual_mass bounds sum(w_used*|y-mu|*||x||) at the returned point.
 .vert_glm_certificate <- function(m,h,inverse,gradient,score_error,information_error,
                                   response,predictors,intercept,row_bound=NULL,information_norm=NULL,
-                                  weight_error=0,residual_mass=0,weight_score=NULL) {
+                                  weight_error=0,residual_mass=0,weight_score=NULL,coefficients=NULL) {
   eps<-.Machine$double.eps;dimension<-nrow(h)
   residual<-max(rowSums(abs(diag(1,dimension)-h%*%inverse)))+
     (dimension*eps/(1-dimension*eps))*max(rowSums(abs(h)%*%abs(inverse)))
@@ -21,10 +21,10 @@
   relative<-weight_error/(1-weight_error)
   # Exact weights move the score by at most relative*residual_mass (or a
   # supplied sharper weight_score) and scale the information by a factor in
-  # [1/(1+e), 1/(1-e)].
+  # [1-e, 1+e].
   shift<-if(is.null(weight_score))relative*residual_mass else weight_score
   if(length(shift)!=1L||!is.finite(shift)||shift<0)stop("Invalid weight score bound",call.=FALSE)
-  g<-g+shift;lower<-lower/(1+weight_error)
+  g<-g+shift;lower<-lower*(1-weight_error)
   radius<-2*g/lower
   if(is.null(row_bound)) {
     rows<-vapply(predictors,function(name)
@@ -33,6 +33,23 @@
   }
   if(length(row_bound)!=1L||!is.finite(row_bound)||row_bound<0)
     stop("Invalid design norm bound",call.=FALSE)
+  same<-norm_inverse^2*information_error/(1-norm_inverse*information_error)+norm_inverse*residual
+  if(weight_error==0&&lower>0&&residual<1&&is.finite(same)&&same>=0) {
+    # Bound H(beta)^-1 g before taking a norm. For the map with this fixed
+    # inverse, ||F'(b)|| <= kappa*expm1(B*r) throughout the radius-r ball.
+    # A displacement <= r/2 and contraction <= 1/2 certify a root in that
+    # ball. This avoids charging every score direction the smallest curvature.
+    q<-score_error+xyerror
+    absolute<-abs(inverse)%*%(abs(gradient)+q)
+    displacement<-abs(drop(inverse%*%gradient))+drop(abs(inverse)%*%q)+
+      (dimension*eps/(1-dimension*eps))*drop(absolute)+8*dimension*2^-1074
+    top<-max(displacement)
+    step_norm<-if(top==0)0 else top*sqrt(sum((displacement/top)^2))
+    candidate<-2*(step_norm+same*g)*(1+64*dimension*eps)
+    contraction<-expm1(row_bound*candidate)*(max(rowSums(abs(h)))+information_error)/lower*(1+64*dimension*eps)
+    if(is.finite(candidate)&&candidate>=0&&candidate<radius&&is.finite(contraction)&&contraction<=.5)
+      radius<-candidate
+  }
   change<-expm1(row_bound*radius)*(max(rowSums(abs(h)))+information_error)+information_error
   # In Loewner order |H(w_exact)-H(w)| <= relative*H(w), and on the ball
   # H(w) <= exp(row_bound*radius)*(h+error); the 2-norm is below the inf-norm.
@@ -44,18 +61,25 @@
   # First bound inversion at this beta, then propagate the coefficient ball
   # in Loewner order. Multiplicative information changes multiply each exact
   # variance; charging ||H|| ||H^-1||^2 for this step loses that structure.
-  same<-norm_inverse^2*information_error/(1-norm_inverse*information_error)+norm_inverse*residual
-  t<-row_bound*radius
-  se_error<-min(se_error,.vert_se_ball(variances,same,t,weight_error))
+  se_error<-min(se_error,.vert_se_ball(variances,same,row_bound*radius,weight_error))
   valid<-is.finite(residual)&&residual<1&&lower>0&&is.finite(radius)&&radius*row_bound<=log(2)&&
     radius<=1e-8&&norm_inverse*change<1&&is.finite(se_error)&&se_error<=1e-8
-  list(valid=isTRUE(valid),coef=radius,se=se_error,score=g,xy=xyerror,weights=2*shift/lower,covariance=covariance_error,same=same)
+  reported<-NULL
+  if(!is.null(attr(m,"coordinates"))&&!is.null(coefficients)) {
+    T<-.vert_coordinate_matrix(m,names(coefficients))
+    reported<-.vert_coordinate_report(T,coefficients,inverse,radius,covariance_error,
+      same=same,exponent=row_bound*radius,weight_error=weight_error)
+    valid<-valid&&is.finite(reported$coef)&&reported$coef<=1e-8&&is.finite(reported$se)&&reported$se<=1e-8
+  }
+  list(reported=reported,valid=isTRUE(valid),coef=radius,se=se_error,score=g,xy=xyerror,weights=2*shift/lower,covariance=covariance_error,
+    same=same)
 }
 
 .vert_se_ball <- function(variances,same,t,weight_error=0) {
+  relative<-weight_error/(1-weight_error)
   if(is.finite(same)&&same>=0&&all(variances>same)&&is.finite(t)&&t>=0) {
-    up<-expm1(t)*variances+exp(t)*(same+weight_error*(variances+same))
-    down<- -expm1(-t)*variances+exp(-t)*(same+weight_error*(variances-same))
+    up<-expm1(t)*variances+exp(t)*(same+relative*(variances+same))
+    down<- -expm1(-t)*variances+exp(-t)*(same+weight_error/(1+weight_error)*(variances-same))
     sharp<-max(up/(sqrt(variances+up)+sqrt(variances)),
       down/(sqrt(variances)+sqrt(pmax(0,variances-down))))*(1+64*.Machine$double.eps)
     return(sharp)
