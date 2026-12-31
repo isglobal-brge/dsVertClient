@@ -18,7 +18,7 @@ def read_record(path):
     resource = json.loads(path.read_text())
     command = resource["command"]
     r = {key: resource.get(key) for key in (
-        "status", "exit_code", "workers", "affinity", "cpu_scope", "contention",
+        "status", "exit_code", "workers", "affinity", "nice", "cpu_scope", "contention",
         "wall_seconds", "core_seconds", "peak_rss_bytes", "time_limit_seconds",
         "memory_limit_bytes", "script_sha256", "watchdog_sha256")}
     r.update(id=path.parent.name, price=None, scope="diagnostic-only",
@@ -113,13 +113,13 @@ def main(args):
     lines = [heading, "", "All n=100,000 gate decisions remain undecided; no extrapolated price is substituted.",
              "Only completed, checked trials receive a price. Native numerical fits exclude production admission/entry and DSI encoding.",
              "Dealer and missing-guard exclusions remain explicit in the ledger. Entry retains the test dealer; piece A remains deferred.", "",
-             "| Trial | Status | Scope | Native GB | Wall s | CPU s | Peak MB |",
-             "| --- | --- | --- | ---: | ---: | ---: | ---: |"]
+             "| Trial | Status | Scope | Nice | Native GB | Wall s | CPU s | Peak MB |",
+             "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |"]
     for r in records:
         price = r["price"] or {}
         size = price.get("native_serialized_bytes", price.get("raw_peer_bytes"))
         size = "unknown" if size is None else f"{size/1e9:.3f}"
-        lines.append(f'| {r["id"]} | {r["status"]} | {r["scope"]} | {size} | {r["wall_seconds"]:.2f} | {r["core_seconds"]:.2f} | {r["peak_rss_bytes"]/1e6:.1f} |')
+        lines.append(f'| {r["id"]} | {r["status"]} | {r["scope"]} | {r["nice"]} | {size} | {r["wall_seconds"]:.2f} | {r["core_seconds"]:.2f} | {r["peak_rss_bytes"]/1e6:.1f} |')
     gate_path.write_text(gate + "\n\n" + "\n".join(lines) + "\n")
     print(f"Imported {len(records)} step-H trials; {sum(r['price'] is not None for r in records)} completed native prices.")
 

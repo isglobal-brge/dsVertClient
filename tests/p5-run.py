@@ -75,6 +75,9 @@ env["GOMAXPROCS"] = str(workers)
 limit_seconds, limit_rss = float(os.environ.get("DSVERT_P5_LIMIT_SECONDS", "885")), 2_000_000_000
 if not 0 < limit_seconds <= 885:
     raise SystemExit("benchmark time limit must be in (0,885]")
+priority = int(os.environ.get("DSVERT_P5_NICE", "10"))
+if not 0 <= priority <= 19:
+    raise SystemExit("benchmark nice priority must be in [0,19]")
 # R system2(timeout=...) can create a separate process group. Adopt orphaned
 # descendants so watchdog termination and CPU accounting cover that group too.
 if sys.platform == "linux":
@@ -87,7 +90,7 @@ start = time.monotonic()
 peak = 0
 status = "completed"
 with (root / "run.log").open("w") as log:
-    process = subprocess.Popen(["nice", "-n", "10", "taskset", "-c", ",".join(map(str, affinity)), *actual_command], env=env,
+    process = subprocess.Popen(["nice", "-n", str(priority), "taskset", "-c", ",".join(map(str, affinity)), *actual_command], env=env,
                                stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
     while process.poll() is None:
         snapshots = {}
@@ -145,7 +148,7 @@ result = dict(status=status, exit_code=process.returncode, command=command, affi
               machine=platform.machine(),kernel=platform.release(),available_cpus=len(allowed),
               contention=dict(load_average_before=load_before, load_average_after=os.getloadavg(),
                   busy_fraction=busy_fraction, note="shared host; counters include this job and do not isolate competing work"),
-              nice=10,
+              nice=priority,
               script_sha256=script_sha256,
               wall_seconds=time.monotonic() - start,
               core_seconds=after.ru_utime + after.ru_stime - before.ru_utime - before.ru_stime,
