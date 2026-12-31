@@ -89,3 +89,19 @@ test_that('near-root score contraction accepts a useful slight overshoot', {
   expect_lt(max(abs(fit$coefficients)),1e-12)
   expect_lte(calls,5L)
 })
+
+test_that('certified score contraction can be used above the near-root threshold', {
+  evaluate<-function(b)list(value=NA_real_,gradient=b,error=c(0,.1))
+  limited<-.vert_bfgs(evaluate,100,1,initial_inverse=matrix(1.01),slope_only=TRUE,maxit=4L)
+  contracted<-.vert_bfgs(evaluate,100,1,initial_inverse=matrix(1.01),slope_only=TRUE,
+    contraction_limit=Inf,maxit=4L)
+  expect_false(limited$converged)
+  expect_true(contracted$converged)
+  expect_equal(contracted$coefficients,0,tolerance=1e-12)
+  expect_lte(contracted$trials,2L)
+  # A small point estimate alone cannot authorize contraction when the error
+  # intervals do not establish that the fixed scaled score has decreased.
+  unresolved<-function(b)list(value=NA_real_,gradient=b,error=c(0,100))
+  expect_error(.vert_bfgs(unresolved,100,1,initial_inverse=matrix(1.01),slope_only=TRUE,
+    contraction_limit=Inf,maxit=4L),'protected score line search did not converge')
+})

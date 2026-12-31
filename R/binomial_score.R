@@ -229,7 +229,11 @@
         (isTRUE(evaluation$accurate)&&g<=2*sqrt(sum(evaluation$error[-1]^2)))
     }
     opt<-.vert_bfgs(evaluate,start,scale,epsilon,maxit,curvature=curvature,
-      initial_inverse=initial_inverse,initial_evaluation=initial,slope_only=TRUE,stop_test=stop_test)
+      initial_inverse=initial_inverse,initial_evaluation=initial,slope_only=TRUE,stop_test=stop_test,
+      # Strict contraction of the fixed scaled score is a certified merit
+      # decrease at any magnitude. Avoid halving a useful complete-cohort step
+      # solely because its starting score exceeds an absolute threshold.
+      contraction_limit=if(final_proposal&&!length(offsets))Inf else 1e-3)
     initial<-NULL
     iterations_total<-iterations_total+opt$iterations;trials_total<-trials_total+opt$trials
     if(!opt$converged)stop("The protected logistic score did not converge",call.=FALSE)
