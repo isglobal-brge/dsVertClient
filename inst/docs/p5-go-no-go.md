@@ -616,3 +616,31 @@ Certificates enclose interior stationary fits; variance boundaries, small-cell p
 | j-slope-3 | completed | 783.125 | 421 | 213.31 | 167.00 | 306.7 |
 | j-unbalanced-2 | completed | 128.631 | 274 | 356.85 | 115.32 | 264.7 |
 | j-unbalanced-3 | completed | 678.895 | 365 | 258.20 | 122.53 | 472.2 |
+
+## Step K nonlinear general-design state
+
+Step K remains partial. Everything remains unregistered and tests-only; entry retains the test dealer and piece A remains deferred.
+No production accepted case changes. All 320 workload decisions remain undecided.
+Conditional kernels have no fit price and cannot establish a full GLMM, PQL or correlated GEE fit.
+
+| Family | State |
+| --- | --- |
+| GLMM | conditional binomial/Poisson general working systems only; outer Laplace fitting and conditional-mode certificates pending |
+| PQL | general penalized working-system kernels only; estimated covariance, finite PQL sequence and whole-fit certificate pending |
+| Multinomial | private-cohort covariate/guard compiler added; all four certified R comparisons not yet complete |
+| Cox | general-covariate numerical compiler added; integrated Cox guard pending even for a certified numerical fit |
+| Nonlinear GEE | public-structure conditional exchangeable/AR1/unstructured equations and sandwich kernels; fitted correlation and whole-fit certificate pending |
+
+| Trial | Evidence | Status | Native MB | Rounds | Wall s | CPU s | Peak MB |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| k-cox-2 | diagnostic-only | failed | — | — | 6.19 | 5.88 | 325.7 |
+| k-cox-2-v2 | native-numerical-fit | completed | 85.170 | 2316 | 428.96 | 408.42 | 340.7 |
+| k-cox-3 | native-numerical-fit | completed | 685.542 | 2322 | 69.15 | 65.60 | 776.5 |
+| k-gee-binomial-exchangeable-2 | native-conditional-kernel | completed | 25.971 | 15387 | 126.98 | 122.27 | 568.6 |
+| k-gee-poisson-ar1-3 | native-conditional-kernel | completed | 150.891 | 12506 | 139.95 | 134.71 | 794.3 |
+| k-multi-3-2 | diagnostic-only | cancelled-superseded | — | — | 39.63 | 38.75 | 854.0 |
+| k-multi-3-2-v2 | diagnostic-only | cancelled-superseded | — | — | 578.68 | 560.64 | 1485.1 |
+| k-working-binomial-slope-2 | diagnostic-only | failed | — | — | 0.31 | 0.21 | 141.7 |
+| k-working-binomial-slope-2-v2 | diagnostic-only | failed | — | — | 4.33 | 4.17 | 273.9 |
+| k-working-binomial-slope-2-v3 | diagnostic-only | failed | — | — | 381.19 | 372.06 | 982.1 |
+| k-working-poisson-slope-3 | diagnostic-only | cancelled-superseded | — | — | 107.18 | 102.90 | 669.5 |
