@@ -359,6 +359,10 @@
       if(!identical(design,names(ipw$coefficients)))stop("The propensity design changed between the two stages",call.=FALSE)
       p1$ipw<-list(columns=cols,intercept=attr(extra_recipe$terms,"intercept"),coefficients=as.list(unname(ipw$coefficients)),
         offsets=as.list(extra_ids[attr(extra_recipe$terms,"offset")]),estimand=ipw$estimand)
+      if(!is.null(ipw$coordinates)) {
+        p1$ipw$coordinates<-lapply(ipw$coordinates,as.list)
+        p1$ipw$coordinate_coefficients<-as.list(unname(ipw$coordinate.coefficients))
+      }
       if(!is.null(ipw$share))p1$ipw$share<-ipw$share
     }
     p1

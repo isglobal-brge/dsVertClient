@@ -247,6 +247,7 @@
     fit$aic<-NA_real_
     fit$aic.reason<-"R rounds non-integer binomial weights in its AIC; that rounding of protected weights is not computed"
   }
+  fit$coordinate.coefficients<-opt$coefficients;fit$coordinate.error<-certificate$coef
   fit<-.vert_coordinate_fit(fit,m,certificate$reported)
   class(fit)<-c("dsvert_glm","glm","lm");fit
 }

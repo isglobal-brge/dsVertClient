@@ -228,6 +228,10 @@ ds.vert.ipw <- function(outcome,treatment,data=NULL,family=stats::gaussian(),est
     message("Fitting the propensity model.")
     ps<-.vert_binomial(treatment,data,weights,subset,NULL,list(certificate_goal=goal),conns,na.action,model_options=options)
     ipw<-list(formula=treatment,coefficients=ps$coefficients,estimand=estimand,radius=ps$score.error)
+    if(!robust&&!stacked&&!is.null(ps$coordinates)) {
+      ipw$coordinates<-ps$coordinates;ipw$coordinate.coefficients<-ps$coordinate.coefficients
+      ipw$radius<-ps$coordinate.error
+    }
     if(stabilize) {
       s<-ps$response.share
       if(!(s$share>0&&s$share<1))stop("Stabilized weights need both treated and control rows",call.=FALSE)
