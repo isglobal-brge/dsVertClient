@@ -35,7 +35,7 @@
   # repeatedly deparsing large authenticated transfer frames for progress text.
   expr<-.vert_call_text(expr)
   failures <- list()
-  result <- tryCatch(DSI::datashield.aggregate(conns, expr, async=FALSE, errors.print=FALSE,
+  result <- tryCatch(.dsvert_dsi_direct_aggregate(conns, expr, async=FALSE, errors.print=FALSE,
     error=function(site, message) { failures[[site]] <<- message }),
     error=function(e) { if (!length(failures)) stop(e); NULL })
   if (length(failures)) stop(paste(vapply(names(failures), function(site)

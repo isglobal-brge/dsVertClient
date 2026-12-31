@@ -56,6 +56,7 @@ test_that("immutable transport fan-out maps real DSLite results by site", {
     result, `[[`, numeric(1L), "payload_chars")), rep(16 * 1024, 2L))
   expect_identical(unname(vapply(
     result, `[[`, integer(1L), "ordinal")), 1:2)
+  expect_identical(.vert_request(conns, expressions), result)
 
   failures <- character()
   partial_expr <- expressions
@@ -68,6 +69,7 @@ test_that("immutable transport fan-out maps real DSLite results by site", {
   expect_identical(partial$site1$ordinal, 1L)
   expect_null(partial$site2)
   expect_identical(failures, "site2")
+  expect_error(.vert_request(conns, partial_expr), "site2:")
 
   reused <- .dsvert_transport_aggregate(
     DSI::datashield.aggregate, conns, expressions,

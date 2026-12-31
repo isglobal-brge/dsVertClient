@@ -415,7 +415,9 @@
       anyNA(names(expressions)) || any(!nzchar(names(expressions))) ||
       anyDuplicated(names(expressions)) ||
       !setequal(names(expressions), targets) ||
-      any(!vapply(expressions, is.call, logical(1L)))) {
+      any(!vapply(expressions, function(x) is.call(x) ||
+        (is.character(x) && length(x) == 1L && !is.na(x) && nzchar(x)),
+        logical(1L)))) {
     stop("DSI direct fan-out expressions must map exactly to connections",
          call. = FALSE)
   }
