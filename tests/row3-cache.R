@@ -5,7 +5,7 @@ files<-c(system.file('R/dsVert.rdb',package='dsVert'),system.file('R/dsVertClien
 implementation<-digest::digest(vapply(files,function(path)digest::digest(file=path,algo='sha256'),character(1)))
 binding<-list(dataset=dataset,implementation=implementation)
 limit<-as.numeric(Sys.getenv('DSVERT_SEGMENT_SECONDS','400'));stopifnot(is.finite(limit),limit>0,limit<=600)
-new_passes<-0L;pass_number<-0L;moment_number<-0L;records<-list();models<-list()
+new_passes<-0L;pass_number<-0L;moment_number<-0L;records<-list();piece_records<-list();models<-list()
 save_atomic<-function(value,path){saveRDS(value,paste0(path,'.tmp'));stopifnot(file.rename(paste0(path,'.tmp'),path))}
 original_call<-ns$.vert_model_call
 original_moments<-ns$.vert_protected_moments
@@ -56,10 +56,15 @@ testthat::local_mocked_bindings(.vert_model_call=function(conns,data,model,actio
   records[[length(records)+1L]]<<-data.frame(number=pass_number,kind=kind,cached=cached,seconds=value$seconds,bytes=value$bytes,calls=value$calls)
   write.csv(do.call(rbind,records),file.path(root,'completed-passes.csv'),row.names=FALSE);value$pass
 },.vert_row3_information_piece=function(base,coefficients,data,conns,fraction,approximation,outputs,kind="information") {
+  t0<-proc.time()[3];bytes<-f$metrics$bytes;calls<-f$metrics$calls
   sig<-list(pass=pass_number,coefficients=coefficients,fraction=fraction,approximation=approximation,outputs=outputs,kind=kind,
     moments=base$moments[c('n','mass','center','scatter')],columns=base$columns)
   path<-file.path(cache_root,paste0('piece-',digest::digest(c(binding,sig)),'.rds'))
-  replay(sig,path,function(){segment_check();original_piece(base,coefficients,data,conns,fraction,approximation,outputs,kind)})
+  cached<-file.exists(path)
+  z<-replay(sig,path,function(){segment_check();original_piece(base,coefficients,data,conns,fraction,approximation,outputs,kind)})
+  piece_records[[length(piece_records)+1L]]<<-data.frame(pass=pass_number,kind=kind,outputs=length(outputs),cached=cached,
+    seconds=proc.time()[3]-t0,bytes=f$metrics$bytes-bytes,calls=f$metrics$calls-calls)
+  write.csv(do.call(rbind,piece_records),file.path(root,'information-pieces.csv'),row.names=FALSE);z
 },.package='dsVertClient',.env=globalenv())
 
 stopifnot(identical(environment(ns$.vert_score_pass),globalenv()),grepl("Checkpoint request or build changed",paste(deparse(body(replay)),collapse=" "),fixed=TRUE))

@@ -108,7 +108,10 @@ tryCatch({
   bounds<-c(bounds,coef=fit$score.error,se=fit$se.error,deviance=fit$deviance.error/max(1,abs(ref$deviance)))
  }
  names(bounds)<-sub('\\..*$','',names(bounds))
+ count<-function(x,name)if(is.null(x[[name]]))NA_integer_ else x[[name]]
  result<-data.frame(family=family,owners=nsites,n=n,p=p,variant=variant,seconds=proc.time()[3]-start,bytes=f$metrics$bytes,calls=f$metrics$calls,
+  score_evaluations=count(fit,'score.evaluations'),information_passes=count(fit,'information.passes'),
+  propensity_scores=count(propensity,'score.evaluations'),propensity_information=count(propensity,'information.passes'),
   t(errors),setNames(as.list(bounds),paste0('bound_',names(bounds))))
  print(result);write.csv(result,file.path(root,'result.csv'),row.names=FALSE)
  saveRDS(list(fit=fit,reference=ref,propensity=propensity,errors=errors,bounds=bounds),file.path(root,'fit.rds'))
