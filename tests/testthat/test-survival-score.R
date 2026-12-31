@@ -177,12 +177,16 @@ test_that("Fisher alone encloses the cloglog root and reported standard errors",
     expect_lte(sqrt(sum((b-b0)^2)),z$coef)
     expect_lte(max(abs(sqrt(diag(V))-sqrt(diag(V0)))),z$se)
     expect_lte(max(abs(V-V0)),z$covariance)
+    # Once the larger ball establishes the root, integrated curvature makes
+    # the distance close to g/lambda rather than the existence radius 2g/lambda.
+    expect_lt(z$coef,1.01*z$score/z$lower)
     reported<-.vert_coordinate_report(T,b,V,z$coef,z$covariance,z$same,z$exponent)
     expect_lte(max(abs(sqrt(diag(T%*%V%*%t(T)))-sqrt(diag(T%*%V0%*%t(T))))),reported$se)
     expect_false(certify(z$coef/2)$valid)
     if(delta==0)expect_true(z$valid)
   }
   expect_false(.vert_cloglog_fisher_certificate(h,V,g,rep(0,length(g)),0*h,L,mass,Inf,0,k)$valid)
+  expect_false(.vert_cloglog_fisher_certificate(h,V,rep(1e3,length(g)),rep(0,length(g)),0*h,L,mass,5,0,k)$valid)
 })
 
 test_that("the cloglog Fisher inequalities hold at extended precision", {

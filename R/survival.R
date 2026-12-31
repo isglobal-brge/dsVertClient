@@ -338,6 +338,14 @@
   score<-sqrt(sum((abs(gradient)+gradient_error+shift)^2))*guard
   radius<-if(lower>0)2*score/lower*guard else Inf
   t<-L*radius*guard;exponent<-t*max(1,upper*exp(t)*(1+8*eps))*guard
+  if(is.finite(exponent)&&exponent<=log(2)) {
+    # The original ball already contains the root. Throughout that ball,
+    # O >= lower*exp(-exponent) I, so integration along the segment to the
+    # root sharpens its distance to score*exp(exponent)/lower. Recompute
+    # Fisher drift on this smaller, now established root ball.
+    radius<-min(radius,score*exp(exponent)/lower*guard)
+    t<-L*radius*guard;exponent<-t*max(1,upper*exp(t)*(1+8*eps))*guard
+  }
   same<-if(is.finite(norm)&&norm*error<1)norm^2*error/(1-norm*error)+norm*residual else Inf
   covariance<-(same+expm1(exponent)*(norm+same))*guard
   se<-.vert_coordinate_report(diag(n),rep(0,n),inverse,radius,covariance,same=same,exponent=exponent)$se
