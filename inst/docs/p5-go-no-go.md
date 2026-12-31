@@ -474,10 +474,14 @@ Only the GEE scale fit includes the protected influence guard. No new production
 | native-g-gee-binomial-200-2-v4 | cancelled-superseded | native-only / unpriced | 1 | unknown | 515.66 | 259.78 | 283.1 |
 | native-g-gee-binomial-200-2-v5 | completed | native-numerical-fit / MASCOT | 1 | 8.479 | 650.69 | 506.46 | 488.0 |
 | native-g-glmm-binomial-2 | cancelled-superseded | native-only / unpriced | 1 | unknown | 217.68 | 69.29 | 310.4 |
+| native-g-glmm-binomial-2-final | completed | conditional-laplace-kernel / dealer | 1 | 0.014 | 37.37 | 34.72 | 408.8 |
 | native-g-glmm-binomial-2-v2 | completed | conditional-laplace-kernel / dealer | 1 | 0.014 | 84.01 | 38.09 | 412.8 |
 | native-g-glmm-binomial-3 | completed | conditional-laplace-kernel / dealer | 1 | 0.070 | 112.60 | 54.92 | 528.0 |
+| native-g-glmm-binomial-3-final | completed | conditional-laplace-kernel / dealer | 1 | 0.070 | 52.93 | 49.44 | 535.4 |
 | native-g-glmm-poisson-2 | completed | conditional-laplace-kernel / dealer | 1 | 0.013 | 62.70 | 29.85 | 383.8 |
+| native-g-glmm-poisson-2-final | completed | conditional-laplace-kernel / dealer | 1 | 0.013 | 31.78 | 29.39 | 390.2 |
 | native-g-glmm-poisson-3 | completed | conditional-laplace-kernel / dealer | 1 | 0.067 | 62.40 | 43.37 | 506.5 |
+| native-g-glmm-poisson-3-final | completed | conditional-laplace-kernel / dealer | 1 | 0.067 | 45.92 | 42.72 | 512.6 |
 | native-g-multinom3-2 | cancelled-superseded | native-only / unpriced | 1 | unknown | 419.72 | 112.03 | 806.0 |
 | native-g-multinom3-2-direct | completed | native-numerical-fit / chain-only | 1 | 0.455 | 65.03 | 45.49 | 186.2 |
 | native-g-multinom3-2-score | completed | native-numerical-fit / chain-only | 1 | 2.861 | 421.81 | 267.25 | 688.9 |
