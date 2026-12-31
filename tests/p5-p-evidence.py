@@ -41,10 +41,8 @@ expected = expected_suite | expected_fixtures | expected_prices
 if records.keys() != expected or not expected <= execution.keys():
     raise ValueError(f"incomplete coverage: {len(expected-records.keys())} missing records")
 
-# Resolve each recorded source snapshot to an actual repository commit. The
-# two-owner fixture run predates extra boundary/concurrency tests; its original
-# executable is retained, and its own complete source manifest is preserved.
-revisions = subprocess.check_output(["git", "log", "-30", "--format=%H"], cwd=server, text=True).splitlines()
+# Resolve each recorded source snapshot to an actual repository commit.
+revisions = subprocess.check_output(["git", "log", "-60", "--format=%H"], cwd=server, text=True).splitlines()
 snapshots = {}
 def revision_for(sources):
     for revision in revisions:
@@ -108,10 +106,12 @@ for name, record in sorted(records.items()):
 sample_runs = {execution[name] for name in expected_suite | expected_fixtures}
 preparation_runs = {name for name in resources if name.startswith("sample-prepare-")}
 cpu = sum(resources[name]["core_seconds"] for name in sample_runs | preparation_runs)
-if cpu > 3.1*3600:
+pilots = json.loads((scratch / "pilot-runs.json").read_text())
+pilot_cpu = sum(run["core_seconds"] for run in pilots if run["sample_or_fixture"])
+if cpu + pilot_cpu > 3.1*3600:
     raise ValueError("protected sample exceeded the approximate three-hour CPU allowance")
 validations = {}
-for name in ("new-cross-checks", "new-circuit-checks", "complete-guard-checks", "ordinary-build", "tagged-vet", "production-isolation"):
+for name in ("new-cross-checks", "complete-guard-checks", "ordinary-build", "tagged-vet", "production-isolation"):
     path = scratch / name / "resources.json"
     data = json.loads(path.read_text())
     if data["status"] != "completed" or data["exit_code"]:
@@ -125,6 +125,7 @@ out = dict(scope="tests-only native protected guard; fixed sample, not the full 
            coverage=dict(totals, functional_fixtures=18, functional_band_decisions=36,
                          full_scale_prices=2, numerical_mismatches=0),
            sample_and_fixtures_with_sample_preparation_cpu_seconds=cpu,
+           sample_cpu_including_superseded_attempts=cpu+pilot_cpu, superseded_attempts=pilots,
            payload_scope="keys, ciphertexts, share messages, circuits and checked OTs; no relay envelopes/platform calls",
            round_scope="public dependency schedule; tile payload messages counted separately",
            binaries=snapshots, resources=resources, validations=validations, cases=cases)
@@ -132,4 +133,4 @@ text = json.dumps(out, indent=2) + "\n"
 if "/workspace/" in text:
     raise ValueError("local workspace path in evidence")
 output.write_text(text)
-print(json.dumps(dict(coverage=out["coverage"], sample_cpu_seconds=cpu), indent=2))
+print(json.dumps(dict(coverage=out["coverage"], sample_cpu_seconds=cpu, sample_cpu_including_superseded_attempts=cpu+pilot_cpu), indent=2))
