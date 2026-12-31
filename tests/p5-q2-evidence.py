@@ -18,6 +18,7 @@ for folder in sorted((root / "qualified").glob("*")):
     attempts = sorted((root / "measure" / folder.name).glob("*/resources.json"))
     resources = [json.loads(path.read_text()) for path in attempts]
     record["resources"] = dict(commands=len(resources),
+        wall_scope="sum of measured command elapsed time; pauses between continuations excluded",
         wall_seconds=sum(x["wall_seconds"] for x in resources),
         core_seconds=sum(x["core_seconds"] for x in resources),
         peak_rss_bytes=max((x["peak_rss_bytes"] for x in resources), default=0),
@@ -59,6 +60,9 @@ for folder in sorted((root / "qualified").glob("*")):
             record["partial"] = dict(passes=value["Pass"], refinement=value["Refinement"],
                 native_model_seconds=value["Seconds"], cost=value["Cost"],
                 final_stage=value["Final"] is not None, complete_fit_price=False)
+    if (folder / "superseded.json").exists():
+        record["status"] = "superseded incomplete observation"
+        record["superseded"] = json.loads((folder / "superseded.json").read_text())
     records.append(record)
 result = dict(scope="tests-only whole share-layer fit evidence; incomplete work is not a price", production_release=False,
               payload_scope="native serialized payload; two relay legs double native bytes before envelopes",
