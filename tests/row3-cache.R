@@ -30,7 +30,10 @@ testthat::local_mocked_bindings(.vert_model_call=function(conns,data,model,actio
 },.vert_protected_moments=function(...) {
   a<-list(...);nm<-names(a);if(is.null(nm))nm<-rep('',length(a))
   positional<-which(!nzchar(nm));nm[positional]<-setdiff(names(formals(original_moments)),nm[nzchar(nm)])[seq_along(positional)];names(a)<-nm
-  a$datasources<-names(a$datasources);a$formula<-paste(deparse(a$formula),collapse=' ')
+  a$datasources<-names(a$datasources)
+  # Formula environments are invocation state, not part of a public request.
+  # This includes the auxiliary outcome formula admitted by an IPW fit.
+  for(j in seq_along(a))if(inherits(a[[j]],'formula'))a[[j]]<-paste(deparse(a[[j]]),collapse=' ')
   value<-original_moments(...);moment_number<<-moment_number+1L
   sig<-list(number=moment_number,columns=value$columns,recipe=value$recipe$formula,request=a)
   # Explicitly compare data/build and the public design. Session names and
@@ -52,11 +55,11 @@ testthat::local_mocked_bindings(.vert_model_call=function(conns,data,model,actio
   })
   records[[length(records)+1L]]<<-data.frame(number=pass_number,kind=kind,cached=cached,seconds=value$seconds,bytes=value$bytes,calls=value$calls)
   write.csv(do.call(rbind,records),file.path(root,'completed-passes.csv'),row.names=FALSE);value$pass
-},.vert_row3_information_piece=function(base,coefficients,data,conns,fraction,approximation,outputs) {
-  sig<-list(pass=pass_number,coefficients=coefficients,fraction=fraction,approximation=approximation,outputs=outputs,
+},.vert_row3_information_piece=function(base,coefficients,data,conns,fraction,approximation,outputs,kind="information") {
+  sig<-list(pass=pass_number,coefficients=coefficients,fraction=fraction,approximation=approximation,outputs=outputs,kind=kind,
     moments=base$moments[c('n','mass','center','scatter')],columns=base$columns)
   path<-file.path(cache_root,paste0('piece-',digest::digest(c(binding,sig)),'.rds'))
-  replay(sig,path,function(){segment_check();original_piece(base,coefficients,data,conns,fraction,approximation,outputs)})
+  replay(sig,path,function(){segment_check();original_piece(base,coefficients,data,conns,fraction,approximation,outputs,kind)})
 },.package='dsVertClient',.env=globalenv())
 
 stopifnot(identical(environment(ns$.vert_score_pass),globalenv()),grepl("Checkpoint request or build changed",paste(deparse(body(replay)),collapse=" "),fixed=TRUE))
