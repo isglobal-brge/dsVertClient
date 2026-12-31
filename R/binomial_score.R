@@ -60,14 +60,14 @@
   # coefficient certificate tightens this starting tolerance when it must.
   tolerance<-if(!is.null(model_options$tolerance))model_options$tolerance else if(precise)1e-14 else if(length(conns)==3L)1e-11 else 1e-12
   final_proposal<-length(conns)==3L&&!precise&&is.null(ipw)&&is.null(attr(m,"raw.error"))
-  coarse_objective<-final_proposal&&tolerance<1e-9
+  coarse_objective<-length(conns)==3L&&tolerance<1e-9
   # A starting proposal only: standard errors usually scale as n^(-1/2),
   # while the matrix error bound grows with dimension. The certificate below
   # independently decides whether this proposal is sufficient.
   information_tolerance<-min(1e-8,1e-9*sqrt(m$n/1000)*20/length(design))
   gram_bound<-.vert_design_gram_bound(m,base$columns,intercept)
   if(!is.null(gram_bound))information_tolerance<-min(1e-7,1e-8*sqrt(m$n/1000))
-  if(precise)information_tolerance<-tolerance
+  if(precise&&length(conns)!=3L)information_tolerance<-tolerance
   score_budget<-1e-6
   profiles<-list(attr(base$moments,"profiles"));information_budget<-NULL
   series<-function(beta,kind) {
@@ -107,7 +107,7 @@
       approximation$quantization_target<-information_budget/(4*length(design))
       # Its first accumulation can use the same adaptive budget. Any failed
       # certificate buys subsequent information at the full base precision.
-      if(!precise&&is.null(attr(m,"raw.error"))&&information_passes==1L)
+      if(information_passes==1L)
         pass_fraction<-min(fraction,32L)
     }
     if(kind=="objective"&&coarse_objective) {
@@ -249,8 +249,12 @@
     if(!opt$converged)stop("The protected logistic score did not converge",call.=FALSE)
     # The complete-cohort proposal can spend up to half the SE goal on
     # same-point information; the actual certificate still decides the fit.
+    # A precise propensity needs a tighter coefficient radius, while its SE
+    # requirement remains 1e-8. Budget information for that reported SE; the
+    # full certificate independently checks both radii and requests refinement
+    # if this provisional metric was optimistic.
     information_budget<-if(length(conns)==3L).vert_information_budget(final_metric,
-      certificate_goal*if(final_proposal)4 else 1) else NULL
+      1e-8*if(final_proposal)4 else 1) else NULL
     if(!is.null(information_budget)&&information_budget>0) {
       information_scale<-if(is.null(gram_bound))length(design)*max(scale) else gram_bound
       information_tolerance<-min(information_tolerance,information_budget/(4*information_scale))
