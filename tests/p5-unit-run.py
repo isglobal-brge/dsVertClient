@@ -54,6 +54,8 @@ def process_sample():
         item = processes.get(native["pid"])
         if item and item[2] == native["start"]:
             keep.add(native["pid"])
+        else:
+            native = None
     while True:
         added = {pid for pid, value in processes.items() if value[0] in keep}
         if added <= keep:
@@ -74,7 +76,10 @@ with (root / f"command-{attempt}.log").open("w") as log:
         peak = max(peak, rss)
         if rss > 2_000_000_000 or time.monotonic()-started > 875:
             failure = "memory budget" if rss > 2_000_000_000 else "command deadline"
-            os.killpg(process.pid, signal.SIGKILL)
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
             if native:
                 try:
                     os.killpg(native["pid"], signal.SIGKILL)

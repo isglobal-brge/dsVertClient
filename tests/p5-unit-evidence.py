@@ -1,0 +1,121 @@
+"""Collect completed, guarded live-fit observations without extrapolation.
+
+Usage: python3 tests/p5-unit-evidence.py SCRATCH SERVER OUTPUT [PREFIX]
+The output contains hashes and relative case names, never workspace paths.
+"""
+from fractions import Fraction
+import hashlib
+import json
+from pathlib import Path
+import sys
+
+sys.set_int_max_str_digits(0)
+root, server, output = map(Path, sys.argv[1:4])
+prefix = sys.argv[4] if len(sys.argv) > 4 else "v5-"
+
+
+def read(path):
+    return json.loads(path.read_text())
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def gate_cost(gate, field):
+    if "measurement" in gate:
+        value = gate["measurement"]
+        return value["arithmetic"][field] + sum(c[field] for c in value["circuits"])
+    if "share_layer" in gate:
+        return gate["share_layer"]["cost"][field] + gate["circuit"][field]
+    return gate.get(field, 0)
+
+
+q2 = read(server / "inst/docs/p5-q2-results.json")["complete_fit_prices"]
+cox = read(server / "inst/docs/p5-cox-results.json")["price_grid"]
+completed, unfinished = [], []
+for case in sorted(root.glob(prefix + "*")):
+    if not case.is_dir():
+        continue
+    name = case.name[len(prefix):].split("-")
+    if len(name) < 4:
+        continue
+    family, owners, n, p = name[:4]
+    owners, n, p = int(owners), int(n), int(p)
+    row = {"case": case.name, "family": family, "owners": owners, "n": n, "p": p}
+    commands = [read(path) for path in sorted(case.glob("command-*.json"))]
+    session_file = case / ".live/session.json"
+    session = read(session_file) if session_file.exists() else {}
+    resources = {"commands": len(commands),
+                 "wall_seconds": sum(c["wall_seconds"] for c in commands),
+                 "core_seconds": sum(c.get("R_and_controller_cpu_seconds", 0) for c in commands)
+                                 + session.get("cpu_seconds", 0),
+                 "peak_sampled_rss_bytes": max([c.get("sampled_process_tree_rss_bytes", 0) for c in commands] or [0]),
+                 "complete_records": all("R_and_controller_cpu_seconds" in c for c in commands),
+                 "one_core_per_command": all(len(c.get("affinity", [])) == 1 for c in commands),
+                 "all_command_exit_codes_zero": all(c["returncode"] == 0 for c in commands),
+                 "max_command_wall_seconds": max([c["wall_seconds"] for c in commands] or [0])}
+    row["resources"] = resources
+    row["process_end"] = session.get("process_end", "not ended")
+    row["hashes"] = {**session.get("identity", {})}
+    comparison = case / "comparison.json"
+    if comparison.exists():
+        row["hashes"]["comparison"] = digest(comparison)
+    if (case / "inputs.json").exists():
+        row["input_archives"] = read(case / "inputs.json")
+    if not comparison.exists() or not resources["all_command_exit_codes_zero"]:
+        row["status"] = "unfinished; no fit price"
+        checkpoint = case / ".live/checkpoint.json"
+        if checkpoint.exists():
+            progress = read(checkpoint)
+            row["completed_checkpoint"] = {"phase": progress["phase"], "sequence": progress["sequence"],
+                                           "model_cost": progress["cost"]}
+        unfinished.append(row)
+        continue
+    observed = read(comparison)
+    actual = observed["actual"]
+    cert, layer = actual["certificate"], actual["share_layer"]
+    assert cert["Complete"] and cert["Pass"] and actual["whole_fit_certificate"], case.name
+    assert actual["admitted"] and actual["guard_integrated"], case.name
+    assert actual["information_evaluations"] == 1 and not actual["production_release"], case.name
+    assert layer["slot_openings"] == 0 and actual["live_session"], case.name
+    assert session["status"] == "completed" and row["process_end"] == "waited for native exit", case.name
+    assert resources["complete_records"] and resources["one_core_per_command"], case.name
+    assert resources["max_command_wall_seconds"] < 900, case.name
+    errors = observed["errors"]
+    assert errors["coefficient"] < 1e-8 and errors["se"] < 1e-8, case.name
+    if family == "multinomial":
+        assert errors["loglik"] < 1e-8 * max(1, abs(observed["reference"]["loglik"])), case.name
+    else:
+        assert all(error < 1e-8 for error in errors.values()), case.name
+    row.update(status="completed guarded whole fit", errors=errors,
+               certificate={k: float(Fraction(cert[k])) for k in ("Coefficient", "StandardError", "Objective")},
+               whole_fit_certificate=True, certificate_pass=True,
+               information_evaluations=actual["information_evaluations"],
+               score_passes=len(actual["iterations"]),
+               precision_refinements=actual.get("fraction_refinements", actual.get("precision_refinements", 0)),
+               live_checkpoints=actual["live_checkpoints"], share_layer=layer)
+    price = dict(layer["cost"])
+    for field in ("native_payload_bytes", "scheduled_rounds"):
+        price[field] += sum(gate_cost(g, field) for g in actual["gates"].values())
+    price = {k: price[k] for k in ("native_payload_bytes", "scheduled_rounds")}
+    price["two_relay_legs_bytes"] = 2 * price["native_payload_bytes"]
+    price["scope"] = "model, admission and exact joint guards; excludes federation, alignment and relay envelopes"
+    row["price"] = price
+    candidates = [b for b in (cox if family == "cox" else q2)
+                  if b.get("family", "cox") == family and b["n"] == n and b["p"] == p and b["owners"] == owners
+                  and (family != "cox" or b["case"].startswith("breslow-"))]
+    if candidates:
+        baseline = candidates[0]
+        row["baseline"] = baseline
+        previous = baseline.get("native_GB", baseline.get("complete_native_GB"))
+        if previous is not None:
+            row["baseline_to_current_byte_ratio"] = previous * 1e9 / price["native_payload_bytes"]
+    completed.append(row)
+
+result = {"production_release": False, "scope": "tests-only synthetic functional checks and prices",
+          "outside_review": "rounding, folded return, upload noise premise and packing composition remain pending",
+          "builds": read(root / "builds.json"), "unit": read(root / "unit-price.json"),
+          "completed": completed, "unfinished": unfinished}
+output.write_text(json.dumps(result, indent=2) + "\n")
+print(json.dumps({"completed": len(completed), "unfinished": len(unfinished)}))
