@@ -17,6 +17,9 @@ import time
 server, native, guard, results = map(lambda x: Path(x).resolve(), sys.argv[1:5])
 owners, n, p, variant = sys.argv[5:9]
 results.mkdir(parents=True, exist_ok=True)
+temporary = results / "tmp"
+temporary.mkdir(mode=0o700, exist_ok=True)
+os.environ["TMPDIR"] = str(temporary)
 case = results / f"{variant}-{owners}-{n}-{p}"
 lock = (results / f".{case.name}.lock").open("a")
 try:
