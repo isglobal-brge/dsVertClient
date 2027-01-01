@@ -45,7 +45,8 @@ for case in sorted(root.iterdir()):
     family, owners, n, p = name[:4]
     owners, n, p = int(owners), int(n), int(p)
     row = {"case": case.name, "family": family, "owners": owners, "n": n, "p": p}
-    commands = [read(path) for path in sorted(case.glob("command-*.json"))]
+    commands = [read(path) for path in sorted(case.glob("command-*.json"),
+                                            key=lambda path: int(path.stem.split("-")[1]))]
     session_file = case / ".live/session.json"
     session = read(session_file) if session_file.exists() else {}
     # Before the first checkpoint the controller still owns and waits for
