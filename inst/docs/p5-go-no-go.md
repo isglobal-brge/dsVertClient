@@ -907,7 +907,7 @@ and numerical checks supply no security assessment and widen no accepted case.
 
 <!-- Q2 measured prices -->
 
-39 whole fits are complete with their numerical certificates and direct
+40 whole fits are complete with their numerical certificates and direct
 R comparisons. The largest observed coefficient/SE/moment difference is
 2.67e-09.
 All completed fits evaluate information once and have zero slot openings.
@@ -915,7 +915,7 @@ The small GEE grid covers all three families and all four correlations for
 both rosters. An additional n=300 unstructured Gaussian fixture retains the
 unchanged conservative spectral-enclosure refusal.
 
-The completed p=20 price grid has 7/12 entries. GEE prices use Gaussian
+The completed p=20 price grid has 8/12 entries. GEE prices use Gaussian
 exchangeable clusters of size five; multinomial uses four categories without
 an intercept. These are representative price workloads, not prices for every
 GEE family/correlation. Decimal native GB exclude transport envelopes; complete
@@ -934,6 +934,7 @@ low priority and a 2 GB watchdog on a shared host.
 | Multinomial | 1,000 | 2 | 14.040 | 14.850 | 894 / 861 | 0.772 | 5,781 |
 | Multinomial | 1,000 | 3 | 39.256 | 41.599 | 2411 / 1857 | 0.365 | 12,897 |
 | Multinomial | 10,000 | 2 | 23.203 | 24.201 | 2096 / 1713 | 0.846 | 4,724 |
+| Multinomial | 10,000 | 3 | 64.121 | 66.865 | 6820 / 5073 | 0.652 | 11,012 |
 
 Frozen source and executable revisions are retained for each observation.
 The n=1,000 Gaussian runs precede the faster public optimizer; the earlier
