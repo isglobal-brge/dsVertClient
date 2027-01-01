@@ -40,7 +40,7 @@ def checked_result(path):
 
 def archive_inputs(case):
     # The R harness regenerates its deterministic inputs on every invocation.
-    # Keep completed or failed command inputs compactly, with their exact hashes.
+    # Keep every ended command input compactly, with its exact hash.
     manifest = case / "archived-inputs.json"
     records = json.loads(manifest.read_text()) if manifest.exists() else {}
     for name in ("input.json", "initial-input.json", "final-input.json"):
@@ -186,5 +186,5 @@ if completed.returncode:
     raise SystemExit(completed.returncode)
 if (case / "comparison.json").exists():
     checked_result(case / "comparison.json")
-    archive_inputs(case)
+archive_inputs(case)
 print(json.dumps({"case": case.name, "comparison_present": (case / "comparison.json").exists()}))
