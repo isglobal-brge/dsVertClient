@@ -18,6 +18,10 @@ def resource_record(path):
     # Commands contain machine-local scratch names, which are not evidence IDs.
     value.pop("command", None)
     value["record_sha256"] = sha(path)
+    migration = path.parent / "cpu-migration.json"
+    if migration.exists():
+        value["affinity_transition"] = json.loads(migration.read_text())
+        value["affinity_transition_sha256"] = sha(migration)
     return value
 
 records = []
@@ -27,16 +31,18 @@ for folder in sorted((root / "qualified").glob("*")):
     record = dict(name=folder.name, family=family, owners=int(owners), n=int(n), p=int(p), classes=int(classes),
                   correlation=correlation, fingerprint=manifest, status="incomplete")
     attempts = sorted((root / "measure" / folder.name).glob("*/resources.json"))
-    resources = [json.loads(path.read_text()) for path in attempts]
+    resources = [resource_record(path) for path in attempts]
     record["resources"] = dict(commands=len(resources),
         wall_scope="sum of measured command elapsed time; pauses between continuations excluded",
         wall_seconds=sum(x["wall_seconds"] for x in resources),
         core_seconds=sum(x["core_seconds"] for x in resources),
         peak_rss_bytes=max((x["peak_rss_bytes"] for x in resources), default=0),
         statuses=[x["status"] for x in resources],
-        allocations=sorted(set(tuple(x["affinity"]) for x in resources)),
+        allocations=sorted({tuple(x["affinity"]) for x in resources} | {
+            tuple(x["affinity_transition"]["continued_affinity"]) for x in resources
+            if "affinity_transition" in x}),
         maximum_command_wall_seconds=max((x["wall_seconds"] for x in resources), default=0),
-        records=[resource_record(path) for path in attempts],
+        records=resources,
         includes_reference_R_and_continuation_setup=True)
     complete, refuse = folder / "completed.json", folder / "refused.json"
     if complete.exists():
