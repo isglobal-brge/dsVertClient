@@ -16,6 +16,11 @@ if owners not in (2, 3):
 for variant in ('split', 'strata-owner', 'efron-status', 'exact-status'):
     case = root/f'{variant}-{owners}-120-3'
     if (case/'comparison.json').exists():
+        comparison = json.loads((case/'comparison.json').read_text())
+        actual = comparison.get('actual', {})
+        if not (actual.get('completed') and actual.get('guard_integrated')
+                and actual.get('certificate', {}).get('Pass')):
+            raise SystemExit(f'{case.name}: whole-fit comparison is not complete')
         continue
     records = [json.loads(p.read_text()) for p in root.glob(f'run-{case.name}-*/resources.json')]
     if any(record['status'] != 'completed' for record in records):
