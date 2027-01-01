@@ -109,12 +109,17 @@ for n in (1000, 10000, 100000):
             unfinished = next((x for x in partial if x["case"] == case), None)
             if unfinished:
                 row["attempt_statuses"] = unfinished["resources"]["statuses"]
+                if "completed_share_payload_bytes" in unfinished:
+                    row["checkpointed_share_GB"] = unfinished["completed_share_payload_bytes"] / 1e9
+                    row["checkpoint_note"] = "completed share work only; excludes guards and unsaved work; not a full-fit price"
             if n == 100000:
                 row["fable_two_owner_forecast_GB"] = forecast[variant]
                 interval = forecast[variant] if isinstance(forecast[variant], list) else [forecast[variant]] * 2
                 row["fable_forecast_GB"] = interval if owners == 2 else [interval[0] * 3, interval[1] * 4]
                 if owners == 3:
                     row["fable_three_owner_multiplier"] = [3, 4]
+                if row.get("checkpointed_share_GB", 0) > row["fable_forecast_GB"][1]:
+                    row["checkpointed_work_already_exceeds_forecast"] = True
             if found:
                 row["resource_record_complete"] = found["resources"]["all_completed"]
                 row["native_GB"] = found["price"]["native_payload_bytes"] / 1e9
