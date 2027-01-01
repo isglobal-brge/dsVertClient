@@ -53,6 +53,8 @@ for folder in sorted((root / "qualified").glob("*")):
         admission = value["gates"]["admission"]
         guard = value["gates"]["initial"]["measurement"]
         record.update(status="completed", input_sha256=data["input_sha256"], comparison_errors=errors,
+                      reference_method=data["comparison"]["reference"].get("method",
+                          "nnet::multinom" if family == "multinomial" else "geepack::geeglm"),
                       certificate=value["certificate"], share_layer=value["share_layer"], gates=value["gates"],
                       optimization_score_passes=len(value["iterations"]), certificate_score_probes=value.get("certificate_score_probes",0),
                       information_evaluations=value["information_evaluations"],
@@ -75,6 +77,12 @@ for folder in sorted((root / "qualified").glob("*")):
                 native_model_seconds=value["Seconds"], cost=value["Cost"],
                 final_stage=value["Final"] is not None, complete_fit_price=False,
                 payload_scope="completed checkpoints only; failed-attempt payload may be unavailable")
+        comparison = folder / "fixture/comparison.json"
+        if comparison.exists():
+            data = json.loads(comparison.read_text())
+            record["failed_comparison"] = dict(errors=data["errors"],
+                reference_method=data["reference"].get("method", "nnet::multinom" if family=="multinomial" else "geepack::geeglm"),
+                whole_certificate_pass=data["actual"]["certificate"]["Pass"], record_sha256=sha(comparison))
     if (folder / "superseded.json").exists():
         record["status"] = "superseded incomplete observation"
         record["superseded"] = json.loads((folder / "superseded.json").read_text())
