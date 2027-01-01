@@ -771,7 +771,7 @@ OT. They exclude transport envelopes and platform calls; local preparation is
 separately measured. The maximum is this materialized circuit's allocation
 preflight, not a physical or protocol maximum. The n=100,000 count model is
 5.968 GB native / 11.936 GB relayed, not an executed price. It does not confirm
-Fable's 2-3 GB estimate. G8's uncondensed masked row-product returns remain a cost
+the design's 2-3 GB estimate. G8's uncondensed masked row-product returns remain a cost
 limitation. Current implementation details and conservative readings are in
 server `p5-o.md`; complete workload decisions remain pending.
 
@@ -858,7 +858,7 @@ opening (decimal native MB / native elapsed seconds):
 The six-price process completes in 16.143 wall / 15.701 CPU seconds with
 0.380 GB peak RSS, one core. Product/cut-only traffic at 100k is 76.735/260.763
 MB; both relay legs would double native bytes, without envelopes. There is
-no completed n=100k,p=20 fitted-model price, so Fable's 2-8 GB GEE and 10-15 GB
+no completed n=100k,p=20 fitted-model price, so the design's 2-8 GB GEE and 10-15 GB
 multinomial forecasts remain unverified. These components cannot open a fit gate.
 
 Server `p5-q.md` and `p5-q-results.json` describe scope, source/binary/input
@@ -947,7 +947,7 @@ payloads identified. They are never substituted for complete prices.
 
 The remaining complete price points are running.
 
-`batch-gaussian-2-100000-20-4-exchangeable` uses 128.998 model GB, 16.12 times Fable's forecast upper bound; 28 score passes versus the forecast's 6, with 40 final matrix chunks. Repeated session setup and recomputation are included.
+`batch-gaussian-2-100000-20-4-exchangeable` uses 128.998 model GB, 16.12 times the design's forecast upper bound; 28 score passes versus the forecast's 6, with 40 final matrix chunks. Repeated session setup and recomputation are included.
 
 Cox share route remains tests-only and incomplete; see [server p5-cox.md](../../../dsVert/inst/docs/p5-cox.md) for scenarios, prices, and pending S3 review.
 

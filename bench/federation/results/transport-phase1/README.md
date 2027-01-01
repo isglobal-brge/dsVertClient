@@ -22,7 +22,7 @@ retain the original timing results.
 
 Only aggregate metrics and public configuration are copied here. Raw events,
 private custodian fixtures, test/check logs and the full implementation report
-remain in `/workspace/dsvert-perf/astra/results-3` and `astra-report-3.md`.
+are kept with the local benchmark records.
 
 `resident-gaussian-oracles.csv` and `resident-{small,large,three}-*.csv`
 record the final limited Gram/OT migration. All three corrected fits converge
