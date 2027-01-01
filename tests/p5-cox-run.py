@@ -1,6 +1,7 @@
 """One bounded Cox continuation; rerun until comparison.json is present.
 
 Usage: python3 tests/p5-cox-run.py SERVER NATIVE GUARD RESULTS OWNERS N P VARIANT
+Set DSVERT_COX_HARNESS to tests/p5/cox-gaps.R for the step-B fixtures.
 Each process creates fresh cryptographic state. Only public iterates and
 aggregate enclosures survive a continuation. Nothing is registered.
 """
@@ -70,6 +71,42 @@ try:
 except BlockingIOError:
     print(json.dumps({"case": case.name, "status": "continuation already running"}))
     raise SystemExit(75)
+# A previous launcher may have lost its lock while R continued in its own
+# process group. Inspect real R/native argv, never process-list text matches.
+def active_cases():
+    found = set()
+    for path in Path("/proc").glob("[0-9]*/cmdline"):
+        try:
+            argv = path.read_bytes().decode().split("\0")
+        except (OSError, UnicodeError):
+            continue
+        if not argv or Path(argv[0]).name not in {"R", "Rscript"}:
+            continue
+        for arg in argv[1:]:
+            candidate = Path(arg)
+            if candidate.parent.parent == results.parent and candidate.name.count("-") >= 3:
+                found.add(str(candidate))
+    return found
+
+active = active_cases()
+if str(case) in active:
+    print(json.dumps({"case": case.name, "status": "inherited harness still running"}))
+    raise SystemExit(75)
+# All Cox result directories share two command slots. A scan also accounts
+# for inherited harnesses whose old launchers did not hold these slots.
+price_lock = None
+for slot in range(min(2, len(active)), 2):
+    handle = (results.parent / f".cox-price-{slot}.lock").open("a")
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        handle.close()
+        continue
+    price_lock = handle
+    break
+if price_lock is None:
+    print(json.dumps({"case": case.name, "status": "two Cox commands already active"}))
+    raise SystemExit(75)
 superseded = results / "superseded.json"
 if superseded.exists():
     print(json.dumps({"case": case.name, "status": "superseded benchmark; checkpoint retained",
@@ -115,10 +152,10 @@ if (case / "comparison.json").exists():
     print(json.dumps({"case": case.name, "status": result["status"], "errors": result.get("errors")}))
     raise SystemExit(0)
 run = len(list(results.glob(f"run-{case.name}-*")))
-watchdog = Path(__file__).with_name("p5-run.py").resolve()
+watchdog = Path(__file__).with_name("p5-cox-watch.py").resolve()
 run_directory = results / f"run-{case.name}-{run:04d}"
 command = [sys.executable, str(watchdog), str(run_directory), "--",
-           "Rscript", "tests/p5/cox-scale.R", str(native), str(guard), str(case), owners, n, p, variant]
+           "Rscript", os.environ.get("DSVERT_COX_HARNESS", "tests/p5/cox-scale.R"), str(native), str(guard), str(case), owners, n, p, variant]
 completed = subprocess.run(command, cwd=server, env=os.environ.copy(), timeout=899, stdout=subprocess.DEVNULL)
 if (run_directory / "resources.json").exists():
     resource_record = json.loads((run_directory / "resources.json").read_text())
