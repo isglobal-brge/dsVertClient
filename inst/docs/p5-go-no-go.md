@@ -823,3 +823,155 @@ vet, ordinary build and production isolation checks pass. Two complete native
 guards with opposite expected decisions overlap on one core for each roster;
 that validation uses 150.74 seconds and 201 MB peak RSS. `p5-p.md` describes the
 implementation and conservative J8/K1 allowance. Outside review remains required.
+
+
+## Step Q share-layer foundation — incomplete
+
+No fitted-workload decision changes. S1-S6 arithmetic is available only in the
+opt-in native fixture, reusing the guard's masks, flooding, exact codec and
+S3/J3 cuts. Public field budgets and exact-rational error charges accompany
+slot products, owner-local factors and condensed total exits. GEE and any-K
+multinomial **supplied-parameter total kernels** are implemented; fitted
+optimizers, complete certificates, final guard integration and full-scale fit
+prices are unfinished. Nothing is registered or released.
+
+Eighteen small pooled-equation comparisons pass for two and three owners,
+including a factor design without intercept, private omitted visits,
+exchangeable unequal clusters, supplied AR1/unstructured correlation and
+multinomial K=2,4,5. Maximum observed discrepancy is 8.53e-14. These are not
+geeglm/nnet fit comparisons and do not meet that outstanding acceptance gate.
+The native domain/refusal tests and unchanged guard regression pass. Private
+cluster/pattern routes stay in the engine. Fitted AR1 correlation also stays
+there: A3's lag-one total is not substituted for the all-lag geeglm equation.
+The current guard's H8 covers weights through the public band's rho and
+excludes exact per-person weighted leverage; Q does not invent a replacement.
+
+Measured **single-product components**, including keys/input entry and total
+opening (decimal native MB / native elapsed seconds):
+
+| Slots | Two owners: MB / s | Three owners: MB / s |
+| --- | ---: | ---: |
+| 1,000 | 8.964 / 0.331 | 32.410 / 0.529 |
+| 10,000 | 15.281 / 0.590 | 53.434 / 1.352 |
+| 100,000 | 84.681 / 3.583 | 283.349 / 9.655 |
+
+The six-price process completes in 16.143 wall / 15.701 CPU seconds with
+0.380 GB peak RSS, one core. Product/cut-only traffic at 100k is 76.735/260.763
+MB; both relay legs would double native bytes, without envelopes. There is
+no completed n=100k,p=20 fitted-model price, so Fable's 2-8 GB GEE and 10-15 GB
+multinomial forecasts remain unverified. These components cannot open a fit gate.
+
+Server `p5-q.md` and `p5-q-results.json` describe scope, source/binary/input
+fingerprints, corrected and superseded observations, resource evidence and
+remaining work. Section 1.7's five outside-review items remain pending: lone
+server behavior, flooding at scale, Newton boxes, correlation-total releases,
+and public correlation/scale iterates. No accepted case is widened; Cox awaits
+the requested later part.
+
+
+## Step Q2 whole share-layer fits — tests only
+
+No production route or fitted-workload decision changes. The opt-in fixture
+now fits multinomial and Gaussian, binomial and Poisson GEE using score-only
+optimization, final information once, whole-model precision planning and
+whole-fit numerical certificates. Immutable ciphertext uploads are reused
+within a session; bounded continuations create fresh cryptographic sessions
+and count their restart work. Public solver state and exact R source snapshots
+are bound to the case and executable fingerprints.
+
+Fitted AR1 uses one total per lag, summed over all clusters, and solves
+geeglm's all-lag equation. The six small AR1 fits (three families, both rosters)
+pass geeglm coefficient, robust-SE, scale and correlation comparisons at 1e-8.
+This supersedes Q's lag-one restriction for this tests-only route. Private
+cluster and visit-pattern requests retain their engine route.
+
+Protected class/cohort admission opens one conjunction bit and no counts.
+Both rosters pass nine named admission fixtures, including class counts four
+and five and eligibility removed by another owner, plus all nine existing H8
+designs. Numerical fixtures cover iteration caps, continuation mismatch,
+predictor bands, singular information and failed root contraction. Two
+concurrent numerical fits per roster reach their distinct analytic roots.
+
+The exact H8 guard runs on the same complete public frame before fit totals.
+G6 reuses its bit only after every iterate and the final coefficient enclosure
+are checked against the declared band and rho coverage. No replacement for
+exact per-person weighted leverage is implemented. G15's fixed-effects-design
+scope remains explicit; the guarded whole-fit fixture does not admit private
+eligibility through a guard prepared on a different cohort.
+
+Server `p5-q2.md` and `p5-q2-results.json` distinguish completed whole fits and
+complete prices from failed, partial and superseded observations. New
+multinomial comparisons use VGAM; earlier successful snapshots retain nnet.
+All five Part 1 section 1.7 outside-review items remain pending. These functional
+and numerical checks supply no security assessment and widen no accepted case.
+
+<!-- Q2 measured prices -->
+
+42 whole fits are complete with their numerical certificates and direct
+R comparisons. The largest observed coefficient/SE/moment difference is
+2.67e-09.
+All completed fits evaluate information once and have zero slot openings.
+The small GEE grid covers all three families and all four correlations for
+both rosters. An additional n=300 unstructured Gaussian fixture retains the
+unchanged conservative spectral-enclosure refusal.
+
+The completed p=20 price grid has 9/12 entries. GEE prices use Gaussian
+exchangeable clusters of size five; multinomial uses four categories without
+an intercept. These are representative price workloads, not prices for every
+GEE family/correlation. Decimal native GB exclude transport envelopes; complete
+GB and rounds include protected admission and H8. Both relay legs double GB.
+Wall time sums bounded commands, including reference R and restart work;
+pauses between continuations are excluded. CPU time is actual process-tree
+CPU, and RSS is the sampled process-tree peak. Each command uses one CPU,
+low priority and a 2 GB watchdog on a shared host.
+
+| Model | n | Owners | Model GB | Complete GB | Wall / CPU s | Peak GB | Rounds |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| GEE | 1,000 | 2 | 16.567 | 17.369 | 835 / 793 | 0.662 | 5,043 |
+| GEE | 1,000 | 3 | 45.493 | 47.815 | 1567 / 1504 | 0.327 | 11,289 |
+| GEE | 10,000 | 2 | 17.609 | 18.591 | 998 / 958 | 0.835 | 4,608 |
+| GEE | 10,000 | 3 | 47.904 | 50.604 | 2389 / 2183 | 0.772 | 10,529 |
+| GEE | 100,000 | 2 | 128.998 | 131.883 | 11927 / 11157 | 1.666 | 7,799 |
+| Multinomial | 1,000 | 2 | 14.040 | 14.850 | 894 / 861 | 0.772 | 5,781 |
+| Multinomial | 1,000 | 3 | 39.256 | 41.599 | 2411 / 1857 | 0.365 | 12,897 |
+| Multinomial | 10,000 | 2 | 23.203 | 24.201 | 2096 / 1713 | 0.846 | 4,724 |
+| Multinomial | 10,000 | 3 | 64.121 | 66.865 | 6820 / 5073 | 0.652 | 11,012 |
+
+Frozen source and executable revisions are retained for each observation.
+The n=1,000 Gaussian runs precede the faster public optimizer; the earlier
+two-owner multinomial price precedes terminating-score reuse. Large later
+fits use exact integer codec/Taylor arithmetic and bounded Gaussian matrix
+or multinomial coefficient blocks. Interrupted
+and superseded observations are retained separately, with unavailable failed
+payloads identified. They are never substituted for complete prices.
+
+The remaining complete price points are running.
+
+`batch-gaussian-2-100000-20-4-exchangeable` uses 128.998 model GB, 16.12 times Fable's forecast upper bound; 28 score passes versus the forecast's 6, with 40 final matrix chunks. Repeated session setup and recomputation are included.
+
+Cox share route remains tests-only and incomplete; see [server p5-cox.md](../../../dsVert/inst/docs/p5-cox.md) for scenarios, prices, and pending S3 review.
+
+## Unit A live continuation
+
+The tests-only runner in `tests/p5-unit-run.py` advances one bounded R
+command while `tests/p5-unit-native.py` retains the native fit in memory.
+Resume validates input, executable, controller and process identity. Lost
+sessions refuse without replaying completed work. Lifecycle checks are in
+`tests/test-p5-unit-native.py`; completed-fit evidence is collected by
+`tests/p5-unit-evidence.py`. No endpoint is registered by this work.
+For large Cox fixtures the runner gives Go a 900 MiB heap budget and runs
+native checkpoints between R preparation and final comparison phases. R
+exits before native work begins; the same native process resumes from its
+checkpoint using the verified input archive. Both the 2 GB process-tree
+limit and 1.8 GB native limit remain. The controller records the heap budget.
+
+All eight Unit A p=20 prices are now complete, superseding the earlier
+partial-price status for those requested points. Each passes the 1e-8
+whole-fit certificate and R comparison, with one information evaluation and
+observed native exit. Large two-owner GEE uses 10.043 native GB versus
+131.883 GB in Q2. Large Cox Breslow uses 58.225 GB, 26,495 rounds and
+8,457 CPU seconds; its old step-B checkpoint is not a complete baseline.
+The full table and measurement scope are in
+[server p5-unit-a.md](../../../dsVert/inst/docs/p5-unit-a.md). The small
+54-case validation grid is still in progress; this remains tests-only,
+unregistered, and subject to the recorded outside review.
