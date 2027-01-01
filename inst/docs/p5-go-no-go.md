@@ -907,7 +907,7 @@ and numerical checks supply no security assessment and widen no accepted case.
 
 <!-- Q2 measured prices -->
 
-41 whole fits are complete with their numerical certificates and direct
+42 whole fits are complete with their numerical certificates and direct
 R comparisons. The largest observed coefficient/SE/moment difference is
 2.67e-09.
 All completed fits evaluate information once and have zero slot openings.
