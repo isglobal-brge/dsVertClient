@@ -47,7 +47,8 @@ env["TMPDIR"] = str(root / "tmp")
 command_phase = "R"
 if family == "cox":
     variant = sys.argv[9] if len(sys.argv)>9 else "breslow"
-    command = ["Rscript", "tests/p5/cox-scale.R", str(wrapper), str(guard), str(root), owners, n, p, variant]
+    harness = "tests/p5/cox-gaps.R" if variant in ("strata-owner", "efron-status", "exact-status") else "tests/p5/cox-scale.R"
+    command = ["Rscript", harness, str(wrapper), str(guard), str(root), owners, n, p, variant]
     output = root / "native.json"
     finished = output.exists() and json.loads(output.read_text()).get("completed", False)
     if int(n) >= 32768 and (root / ".native-ready").exists() and not finished:
