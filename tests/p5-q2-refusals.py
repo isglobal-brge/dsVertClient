@@ -64,7 +64,7 @@ if run.returncode:
 guards = json.loads(output.read_text())
 for value in guards:
     should_pass = value["name"] in ("ordinary", "no_intercept", "k_five", "duplicate_0.05")
-    if any(value["pass"]) != should_pass:
+    if len(value["pass"]) != 2 or any(bit != should_pass for bit in value["pass"]):
         raise SystemExit("named H8 decision differs from the declared fixture")
 (root / "completed.json").write_text(json.dumps(dict(owners=owners, admission=results, guard=guards,
     scope="named functional admission and H8 refusal fixtures",
