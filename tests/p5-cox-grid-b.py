@@ -70,9 +70,32 @@ for path in sorted(root.glob(f'run-{name}-*/resources.json')):
 if len(observations) >= 2 or observed_passes >= 3:
     passes = max(1, min(32, int(420/max(observations[-3:]))))
 env['DSVERT_COX_PASSES'] = str(passes)
-env['DSVERT_COX_FINAL_ROWS'] = str(
+final_rows = (
     1 if new_case else 20 if n == 1000
     else (10 if owners == 2 else 5) if n == 10000 else 1)
+# Exact final columns are independent score probes. Start with one measured
+# column (including setup and likelihood), then conservatively charge each
+# additional column as another measured score pass, including its setup.
+# No such rule is applied to analytic rows, whose costs grow with their index.
+if new_case and variant == 'exact' and observations:
+    single_columns = []
+    for path in sorted(root.glob(f'run-{name}-*/cox-budget.json')):
+        budget = json.loads(path.read_text())
+        start, end = budget.get('starting_state'), budget.get('ending_state')
+        resource_path = path.parent/'resources.json'
+        if (budget['stage'] != 'tests/p5/cox-native-stage.R'
+                or budget.get('final_row_budget') != '1' or not start or not end
+                or not start['Final'] or end['Refinement'] != start['Refinement']
+                or not resource_path.exists()):
+            continue
+        record = json.loads(resource_path.read_text())
+        if (record['status'] == 'completed' and
+                (end['FinalRow'] == start['FinalRow']+1 or budget.get('native_completed'))):
+            single_columns.append(record['wall_seconds'])
+    if single_columns:
+        extra = max(0, 420-max(single_columns))
+        final_rows = min(4, 1+int(extra/max(observations[-3:])))
+env['DSVERT_COX_FINAL_ROWS'] = str(final_rows)
 command = [sys.executable, str(Path(__file__).with_name('p5-cox-run.py')),
            str(server), str(new_native if new_case else old_native), str(guard),
            str(root), str(owners), str(n), '20', variant]
