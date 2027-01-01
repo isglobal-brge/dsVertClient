@@ -6,6 +6,7 @@ aggregate enclosures survive a continuation. Nothing is registered.
 """
 import json
 import fcntl
+import gzip
 import hashlib
 import math
 import os
@@ -35,6 +36,26 @@ def checked_result(path):
         if not 0 <= Fraction(actual["certificate"]["Objective"]) < Fraction(1, 100000000):
             raise SystemExit("Cox absolute likelihood enclosure failed")
     return result
+
+def archive_inputs(case):
+    # Completed fixtures never resume their arithmetic. Preserve their exact
+    # synthetic inputs compactly, keeping the large grid inside scratch bounds.
+    manifest = case / "archived-inputs.json"
+    records = json.loads(manifest.read_text()) if manifest.exists() else {}
+    for name in ("input.json", "initial-input.json", "final-input.json"):
+        source = case / name
+        if not source.exists():
+            continue
+        digest = hashlib.sha256(source.read_bytes()).hexdigest()
+        target = case / (name + ".gz")
+        temporary = case / (name + ".gz.tmp")
+        with source.open("rb") as incoming, temporary.open("wb") as raw:
+            with gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as compressed:
+                shutil.copyfileobj(incoming, compressed)
+        temporary.replace(target)
+        records[name] = {"sha256": digest, "gzip_sha256": hashlib.sha256(target.read_bytes()).hexdigest()}
+        manifest.write_text(json.dumps(records, indent=2) + "\n")
+        source.unlink()
 
 server, native, guard, results = map(lambda x: Path(x).resolve(), sys.argv[1:5])
 owners, n, p, variant = sys.argv[5:9]
@@ -90,6 +111,7 @@ for candidate in candidates:
 os.sched_setaffinity(0, {cpu})
 if (case / "comparison.json").exists():
     result = checked_result(case / "comparison.json")
+    archive_inputs(case)
     print(json.dumps({"case": case.name, "status": result["status"], "errors": result.get("errors")}))
     raise SystemExit(0)
 run = len(list(results.glob(f"run-{case.name}-*")))
@@ -104,4 +126,5 @@ if completed.returncode:
     raise SystemExit(completed.returncode)
 if (case / "comparison.json").exists():
     checked_result(case / "comparison.json")
+    archive_inputs(case)
 print(json.dumps({"case": case.name, "comparison_present": (case / "comparison.json").exists()}))
