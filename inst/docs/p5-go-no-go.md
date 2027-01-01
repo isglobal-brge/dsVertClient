@@ -937,7 +937,9 @@ low priority and a 2 GB watchdog on a shared host.
 
 Frozen source and executable revisions are retained for each observation.
 The n=1,000 Gaussian runs precede the faster public optimizer; the earlier
-two-owner multinomial price precedes terminating-score reuse. Interrupted
+two-owner multinomial price precedes terminating-score reuse. Large later
+fits use exact integer codec/Taylor arithmetic and bounded Gaussian matrix
+or multinomial coefficient blocks. Interrupted
 and superseded observations are retained separately, with unavailable failed
 payloads identified. They are never substituted for complete prices.
 
