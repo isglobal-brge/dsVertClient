@@ -116,12 +116,17 @@ if (case / "comparison.json").exists():
     raise SystemExit(0)
 run = len(list(results.glob(f"run-{case.name}-*")))
 watchdog = Path(__file__).with_name("p5-run.py").resolve()
-command = [sys.executable, str(watchdog), str(results / f"run-{case.name}-{run:04d}"), "--",
+run_directory = results / f"run-{case.name}-{run:04d}"
+command = [sys.executable, str(watchdog), str(run_directory), "--",
            "Rscript", "tests/p5/cox-scale.R", str(native), str(guard), str(case), owners, n, p, variant]
-completed = subprocess.run(command, cwd=server, env=os.environ.copy(), timeout=899)
+completed = subprocess.run(command, cwd=server, env=os.environ.copy(), timeout=899, stdout=subprocess.DEVNULL)
+if (run_directory / "resources.json").exists():
+    resource_record = json.loads((run_directory / "resources.json").read_text())
+    print(json.dumps({"case": case.name, **{k: resource_record[k] for k in
+                     ("status", "wall_seconds", "core_seconds", "peak_rss_bytes")}}), flush=True)
 for name in ("native.log", "native.err"):
     if (case / name).exists():
-        shutil.copyfile(case / name, results / f"run-{case.name}-{run:04d}" / name)
+        shutil.copyfile(case / name, run_directory / name)
 if completed.returncode:
     raise SystemExit(completed.returncode)
 if (case / "comparison.json").exists():
