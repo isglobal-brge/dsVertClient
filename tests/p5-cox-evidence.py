@@ -23,7 +23,7 @@ def resources_for(case):
     return {
         "commands": len(commands),
         "complete_records": len(resources),
-        "all_completed": len(resources) == len(commands) and all(x["status"] == "completed" for x in resources),
+        "all_completed": bool(commands) and len(resources) == len(commands) and all(x["status"] == "completed" for x in resources),
         "statuses": [x["status"] for x in resources],
         "wall_seconds": sum(x["wall_seconds"] for x in resources),
         "core_seconds": sum(x["core_seconds"] for x in resources),
@@ -56,8 +56,8 @@ for path in sorted(root.glob("*/comparison.json")):
                       field_bits=actual["share_layer"]["field_bits"],
                       routing_ots=actual["routing_ots"], routes=actual["routes"])
         record["absolute_likelihood_check"] = (
-            result["errors"]["loglik"] < 1e-8 and
-            Fraction(actual["certificate"]["Objective"]) < Fraction(1, 100000000))
+            0 <= result["errors"]["loglik"] < 1e-8 and
+            0 <= Fraction(actual["certificate"]["Objective"]) < Fraction(1, 100000000))
     else:
         record["route"] = result.get("route")
     completed.append(record)
