@@ -131,6 +131,8 @@ active.unlink()
         self.assertEqual((self.root / "r-invocations").read_text().splitlines(), ["R"] * 3)
         self.assertTrue((self.root / "comparison.json").exists())
         self.assertEqual(len(list(self.root.glob("command-*.json"))), 5)
+        self.assertEqual([json.loads((self.root / f"command-{i}.json").read_text())["phase"]
+                          for i in range(5)], ["R", "R", "native", "native", "R"])
 
 
 if __name__ == "__main__":

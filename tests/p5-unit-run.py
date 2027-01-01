@@ -1,4 +1,4 @@
-"""Advance a live whole-fit observation through one bounded R command.
+"""Advance a live whole-fit observation through one bounded command.
 
 Usage: python3 tests/p5-unit-run.py SERVER NATIVE GUARD ROOT FAMILY OWNERS N P
 FAMILY is gaussian, multinomial, or cox. Multinomial uses K=4; GEE uses
@@ -41,6 +41,7 @@ if family == "cox" and int(n) >= 32768:
     env["DSVERT_UNIT_PREPARE_ONLY"] = "1"
 (root / "tmp").mkdir(mode=0o700, exist_ok=True)
 env["TMPDIR"] = str(root / "tmp")
+command_phase = "R"
 if family == "cox":
     variant = sys.argv[9] if len(sys.argv)>9 else "breslow"
     command = ["Rscript", "tests/p5/cox-scale.R", str(wrapper), str(guard), str(root), owners, n, p, variant]
@@ -58,6 +59,7 @@ if family == "cox":
         env.update({"DSVERT_COX_INPUT": str(source), "DSVERT_COX_OUTPUT": str(output),
                     "DSVERT_COX_STATE": str(root / "state.json"), "DSVERT_COX_PASSES": "2"})
         command = [sys.executable, str(wrapper), "-test.run=^TestCoxScaleFile$", "-test.v"]
+        command_phase = "native"
 else:
     command = ["Rscript", "tests/p5/test-scale-fit.R", str(wrapper), str(root), family, owners, n, p, classes, correlation]
 def process_sample():
@@ -116,6 +118,7 @@ with (root / f"command-{attempt}.log").open("w") as log:
 usage = resource.getrusage(resource.RUSAGE_CHILDREN)
 status = "failed" if code else "completed" if (root / "comparison.json").exists() else "continuation"
 record = {"status": status, "returncode": code, "wall_seconds": time.monotonic()-started,
+          "phase": command_phase,
           "R_and_controller_cpu_seconds": usage.ru_utime+usage.ru_stime-cpu_before,
           "sampled_process_tree_rss_bytes": peak, "failure": failure, "affinity": sorted(os.sched_getaffinity(0)),
           "cpu_scope": "R, guards and controller descendants; add resident native CPU once"}

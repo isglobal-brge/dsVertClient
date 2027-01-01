@@ -52,7 +52,8 @@ for case in sorted(root.iterdir()):
     # the native child, so R's descendant usage already includes its CPU.
     resident_cpu = session.get("cpu_seconds", 0) if session.get("sequence", 0) else 0
     resources = {"commands": len(commands),
-                 "scope": "sum bounded R-command intervals; excludes evidence archiving and idle between commands",
+                 "scope": "sum bounded command intervals; excludes evidence archiving and idle between commands",
+                 "phases": [c.get("phase", "R") for c in commands],
                  "wall_seconds": sum(c["wall_seconds"] for c in commands),
                  "core_seconds": sum(c.get("R_and_controller_cpu_seconds", 0) for c in commands)
                                  + resident_cpu,
