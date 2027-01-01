@@ -48,11 +48,14 @@ for case in sorted(root.iterdir()):
     commands = [read(path) for path in sorted(case.glob("command-*.json"))]
     session_file = case / ".live/session.json"
     session = read(session_file) if session_file.exists() else {}
+    # Before the first checkpoint the controller still owns and waits for
+    # the native child, so R's descendant usage already includes its CPU.
+    resident_cpu = session.get("cpu_seconds", 0) if session.get("sequence", 0) else 0
     resources = {"commands": len(commands),
                  "scope": "sum bounded R-command intervals; excludes evidence archiving and idle between commands",
                  "wall_seconds": sum(c["wall_seconds"] for c in commands),
                  "core_seconds": sum(c.get("R_and_controller_cpu_seconds", 0) for c in commands)
-                                 + session.get("cpu_seconds", 0),
+                                 + resident_cpu,
                  "peak_sampled_rss_bytes": max([c.get("sampled_process_tree_rss_bytes", 0) for c in commands] or [0]),
                  "complete_records": all("R_and_controller_cpu_seconds" in c for c in commands),
                  "one_core_per_command": all(len(c.get("affinity", [])) == 1 for c in commands),
