@@ -959,6 +959,8 @@ Resume validates input, executable, controller and process identity. Lost
 sessions refuse without replaying completed work. Lifecycle checks are in
 `tests/test-p5-unit-native.py`; completed-fit evidence is collected by
 `tests/p5-unit-evidence.py`. No endpoint is registered by this work.
-For large Cox fixtures the runner gives Go a 900 MiB heap budget, leaving
-room for R's retained continuous design within the unchanged 2 GB
-process-tree limit. The controller records the selected budget.
+For large Cox fixtures the runner gives Go a 900 MiB heap budget and runs
+native checkpoints between R preparation and final comparison phases. R
+exits before native work begins; the same native process resumes from its
+checkpoint using the verified input archive. Both the 2 GB process-tree
+limit and 1.8 GB native limit remain. The controller records the heap budget.
