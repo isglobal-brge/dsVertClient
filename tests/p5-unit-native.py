@@ -78,6 +78,8 @@ def main():
         env = os.environ.copy()
         env["DSVERT_UNIT_CONTROL"] = str(control)
         env["GOMAXPROCS"] = "1"
+        if "DSVERT_UNIT_MEMORY_LIMIT" in env:
+            env["GOMEMLIMIT"] = env["DSVERT_UNIT_MEMORY_LIMIT"]
         arguments = [x for x in sys.argv[1:] if not x.startswith("-test.timeout=")]
         with (root / "native.log").open("ab") as log:
             child = subprocess.Popen([str(binary), *arguments, "-test.timeout=0"], env=env,
@@ -87,6 +89,7 @@ def main():
         record = {"identity": identity, "pid": child.pid, "start": current["start"],
                   "sequence": 0, "status": "running", "active_seconds": 0,
                   "peak_rss_bytes": 0, "cpu_seconds": 0}
+        record["go_memory_limit"] = env.get("GOMEMLIMIT", "runtime default")
     record["status"] = "running"
     write(record_path, record)
     started = time.monotonic()

@@ -34,6 +34,9 @@ env = os.environ.copy()
 env["DSVERT_UNIT_NATIVE"] = str(binary)
 env["DSVERT_SCALE_GUARD_BINARY"] = str(guard)
 env["GOMAXPROCS"] = "1"
+if family == "cox" and int(n) >= 32768:
+    # R retains the continuous synthetic design while waiting for native work.
+    env["DSVERT_UNIT_MEMORY_LIMIT"] = "900MiB"
 (root / "tmp").mkdir(mode=0o700, exist_ok=True)
 env["TMPDIR"] = str(root / "tmp")
 if family == "cox":

@@ -62,6 +62,8 @@ for case in sorted(root.iterdir()):
                  "all_command_exit_codes_zero": all(c["returncode"] == 0 for c in commands),
                  "max_command_wall_seconds": max([c["wall_seconds"] for c in commands] or [0])}
     row["resources"] = resources
+    if "go_memory_limit" in session:
+        resources["native_go_memory_limit"] = session["go_memory_limit"]
     row["process_end"] = session.get("process_end", "not ended")
     row["hashes"] = {**session.get("identity", {})}
     comparison = case / "comparison.json"
