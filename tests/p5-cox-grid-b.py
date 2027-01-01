@@ -49,12 +49,30 @@ env = os.environ.copy()
 env['DSVERT_COX_HARNESS'] = 'tests/p5/cox-price.R' if new_case else 'tests/p5/cox-scale.R'
 # Bound per-command work while reusing live setup over several small passes.
 # Each checkpoint has only public iterates and aggregate enclosures.
-env['DSVERT_COX_PASSES'] = str((6 if owners == 2 else 3) if n == 1000 and not new_case else 1)
+passes = (6 if owners == 2 else 3) if n == 1000 and not new_case else 1
+# A completed command gives a conservative per-pass observation that includes
+# its fresh setup. Use the slowest of the last three observations and aim at
+# seven minutes, leaving room for contention under the unchanged watchdog.
+# No extrapolation enters the price evidence; this only schedules actual work.
+observations = []
+for path in sorted(root.glob(f'run-{name}-*/resources.json')):
+    record = json.loads(path.read_text())
+    log = path.parent/'native.log'
+    if record['status'] != 'completed' or not log.exists():
+        continue
+    count = sum('Cox pass=' in line for line in log.read_text().splitlines())
+    if count:
+        observations.append(record['wall_seconds']/count)
+if observations:
+    passes = max(1, min(32, int(420/max(observations[-3:]))))
+env['DSVERT_COX_PASSES'] = str(passes)
 env['DSVERT_COX_FINAL_ROWS'] = str(
     1 if new_case else 20 if n == 1000
     else (10 if owners == 2 else 5) if n == 10000 else 1)
 command = [sys.executable, str(Path(__file__).with_name('p5-cox-run.py')),
            str(server), str(new_native if new_case else old_native), str(guard),
            str(root), str(owners), str(n), '20', variant]
-print(json.dumps({'case': name, 'status': 'one bounded continuation'}), flush=True)
+print(json.dumps({'case': name, 'status': 'one bounded continuation',
+                  'score_pass_budget': passes,
+                  'final_row_budget': int(env['DSVERT_COX_FINAL_ROWS'])}), flush=True)
 raise SystemExit(subprocess.run(command, env=env, timeout=899).returncode)
