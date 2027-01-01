@@ -28,7 +28,20 @@ except BlockingIOError:
 allowed = sorted(os.sched_getaffinity(0))
 pool = allowed[1:max(2, len(allowed)//2)] if len(allowed) >= 4 else allowed[:1]
 slot = int.from_bytes(hashlib.sha256(case.name.encode()).digest()[:2], "big") % len(pool)
-os.sched_setaffinity(0, {pool[slot]})
+cpu = pool[slot]
+# Independent continuation queues share a small CPU pool. Prefer an unused
+# member; if all are occupied, retain one-core execution on the preferred CPU.
+cpu_lock = None
+for candidate in pool[slot:] + pool[:slot]:
+    handle = (results / f".cpu-{candidate}.lock").open("a")
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        handle.close()
+        continue
+    cpu, cpu_lock = candidate, handle
+    break
+os.sched_setaffinity(0, {cpu})
 if (case / "comparison.json").exists():
     result = json.loads((case / "comparison.json").read_text())
     print(json.dumps({"case": case.name, "status": result["status"], "errors": result.get("errors")}))
