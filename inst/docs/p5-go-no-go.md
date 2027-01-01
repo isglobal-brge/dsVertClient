@@ -904,3 +904,5 @@ complete prices from failed, partial and superseded observations. New
 multinomial comparisons use VGAM; earlier successful snapshots retain nnet.
 All five Part 1 section 1.7 outside-review items remain pending. These functional
 and numerical checks supply no security assessment and widen no accepted case.
+
+Cox share route remains tests-only and incomplete; see [server p5-cox.md](../../../dsVert/inst/docs/p5-cox.md) for scenarios, prices, and pending S3 review.
