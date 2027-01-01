@@ -21,6 +21,23 @@ for path in sorted(root.glob("*/comparison.json")):
     actual = result.get("actual", {})
     record = {"case": path.parent.name, "status": result["status"],
               "artifact_sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+    commands = list(root.glob(f"run-{path.parent.name}-*"))
+    resources = [json.loads((x / "resources.json").read_text()) for x in commands
+                 if (x / "resources.json").exists()]
+    record["resources"] = {
+        "commands": len(commands),
+        "complete_records": len(resources),
+        "all_completed": len(resources) == len(commands) and all(x["status"] == "completed" for x in resources),
+        "wall_seconds": sum(x["wall_seconds"] for x in resources),
+        "core_seconds": sum(x["core_seconds"] for x in resources),
+        "peak_rss_bytes": max((x["peak_rss_bytes"] for x in resources), default=0),
+        "workers": sorted(set(x["workers"] for x in resources)),
+    }
+    state_path = path.parent / "state.json"
+    if state_path.exists():
+        state = json.loads(state_path.read_text())
+        record["native_sha256"] = state["Binary"]
+        record["canonical_input_sha256"] = state["Input"]
     if actual.get("completed") and actual.get("guard_integrated"):
         record.update({k: actual[k] for k in ("n", "p", "owners", "events", "ties", "price")})
         record.update(errors=result["errors"], whole_fit_certificate=actual["whole_fit_certificate"],
@@ -42,7 +59,7 @@ for n in (1000, 10000, 100000):
         for variant in forecast:
             case = f"{variant}-{owners}-{n}-20"
             found = next((x for x in completed if x["case"] == case and "price" in x
-                          and x.get("absolute_likelihood_check")), None)
+                          and x.get("absolute_likelihood_check") and x["resources"]["all_completed"]), None)
             row = {"case": case, "n": n, "p": 20, "owners": owners, "events": n//10,
                    "status": "completed" if found else "not measured as a complete guarded fit"}
             if n == 100000:
