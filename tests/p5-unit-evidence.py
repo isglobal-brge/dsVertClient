@@ -5,6 +5,8 @@ PREFIXES is a comma-separated list (default: v5-).
 The output contains hashes and relative case names, never workspace paths.
 Optional scratch validation-grid.json and price-grid.json define required
 observations. Append --require-complete to reject missing fits or live workers.
+Optional superseded.json maps older case names to the reason they need a new
+observation. They remain in historical evidence and do not satisfy coverage.
 """
 from fractions import Fraction
 import hashlib
@@ -36,7 +38,9 @@ def gate_cost(gate, field):
 
 q2 = read(server / "inst/docs/p5-q2-results.json")["complete_fit_prices"]
 cox = read(server / "inst/docs/p5-cox-results.json")["price_grid"]
-completed, unfinished = [], []
+superseded_file = root / "superseded.json"
+superseded = read(superseded_file) if superseded_file.exists() else {}
+completed, unfinished, historical = [], [], []
 for case in sorted(root.iterdir()):
     prefix = next((p for p in prefixes if case.name.startswith(p)), None)
     if prefix is None or not case.is_dir():
@@ -137,12 +141,16 @@ for case in sorted(root.iterdir()):
         previous = baseline.get("native_GB", baseline.get("complete_native_GB"))
         if previous is not None:
             row["baseline_to_current_byte_ratio"] = previous * 1e9 / price["native_payload_bytes"]
-    completed.append(row)
+    if case.name in superseded:
+        row["superseded_reason"] = superseded[case.name]
+        historical.append(row)
+    else:
+        completed.append(row)
 
 result = {"production_release": False, "scope": "tests-only synthetic functional checks and prices",
           "outside_review": "rounding, folded return, upload noise premise and packing composition remain pending",
           "builds": read(root / "builds.json"), "unit": read(root / "unit-price.json"),
-          "completed": completed, "unfinished": unfinished}
+          "completed": completed, "unfinished": unfinished, "historical": historical}
 def observation_key(family, owners, n, p, detail):
     return family, int(owners), int(n), int(p), detail
 
@@ -174,4 +182,5 @@ if "--require-complete" in sys.argv[5:]:
     audit = result.get("process_audit", {})
     assert audit.get("all_native_workers_ended") and audit.get("all_task_processes_ended"), "final process audit is missing or incomplete"
 output.write_text(json.dumps(result, indent=2) + "\n")
-print(json.dumps({"completed": len(completed), "unfinished": len(unfinished)}))
+print(json.dumps({"completed": len(completed), "unfinished": len(unfinished),
+                  "historical": len(historical)}))
