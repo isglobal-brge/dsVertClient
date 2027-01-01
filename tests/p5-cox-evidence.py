@@ -60,6 +60,11 @@ for path in sorted(p for source in roots for p in source.glob("*/comparison.json
                       fractional_bits=actual["share_layer"]["fraction"],
                       field_bits=actual["share_layer"]["field_bits"],
                       routing_ots=actual["routing_ots"], routes=actual["routes"])
+        # Older pinned binaries did not instrument these counters. Preserve
+        # that distinction instead of silently reporting zero for them.
+        for key in ("sort_comparison_bits", "aggregate_decision_bits"):
+            if key in actual:
+                record[key] = actual[key]
         record["complete_numerical_check"] = (
             actual["whole_fit_certificate"] and actual["certificate"]["Pass"]
             and actual["certificate"]["Complete"]
