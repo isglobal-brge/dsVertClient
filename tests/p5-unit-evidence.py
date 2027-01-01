@@ -68,6 +68,12 @@ for case in sorted(root.iterdir()):
         resources["native_go_memory_limit"] = session["go_memory_limit"]
     row["process_end"] = session.get("process_end", "not ended")
     row["hashes"] = {**session.get("identity", {})}
+    fixture = case / "fixture-identity.json"
+    gates = case / "gates-state.json"
+    if fixture.exists():
+        row["fixture_identity"] = read(fixture)
+    elif gates.exists():
+        row["fixture_identity"] = read(gates)["identity"]
     comparison = case / "comparison.json"
     if comparison.exists():
         row["hashes"]["comparison"] = digest(comparison)
