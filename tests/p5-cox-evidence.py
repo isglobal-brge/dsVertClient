@@ -1,0 +1,52 @@
+"""Collect completed Cox fits and explicitly missing grid points, without extrapolation.
+
+Usage: python3 tests/p5-cox-evidence.py RESULTS OUTPUT_JSON
+"""
+import hashlib
+import json
+from pathlib import Path
+import sys
+
+root, output = map(Path, sys.argv[1:3])
+forecast = {"breslow": 20, "efron": 25, "strata": 22, "start-stop": 35,
+            "status": 35, "split": 60, "exact": [60, 80]}
+completed = []
+for path in sorted(root.glob("*/comparison.json")):
+    result = json.loads(path.read_text())
+    actual = result.get("actual", {})
+    record = {"case": path.parent.name, "status": result["status"],
+              "artifact_sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+    if actual.get("completed") and actual.get("guard_integrated"):
+        record.update({k: actual[k] for k in ("n", "p", "owners", "events", "ties", "price")})
+        record.update(errors=result["errors"], whole_fit_certificate=actual["whole_fit_certificate"],
+                      certificate_pass=actual["certificate"]["Pass"],
+                      information_evaluations=actual["information_evaluations"],
+                      score_passes=len(actual["iterations"]),
+                      fractional_bits=actual["share_layer"]["fraction"],
+                      field_bits=actual["share_layer"]["field_bits"],
+                      routing_ots=actual["routing_ots"], routes=actual["routes"])
+    else:
+        record["route"] = result.get("route")
+    completed.append(record)
+grid = []
+for n in (1000, 10000, 100000):
+    for owners in (2, 3):
+        for variant in forecast:
+            case = f"{variant}-{owners}-{n}-20"
+            found = next((x for x in completed if x["case"] == case and "price" in x), None)
+            row = {"case": case, "n": n, "p": 20, "owners": owners, "events": n//10,
+                   "status": "completed" if found else "not measured as a complete guarded fit"}
+            if n == 100000:
+                row["fable_two_owner_forecast_GB"] = forecast[variant]
+                if owners == 3:
+                    row["fable_three_owner_multiplier"] = [3, 4]
+            if found:
+                row["native_GB"] = found["price"]["native_payload_bytes"] / 1e9
+                row["scheduled_rounds"] = found["price"]["scheduled_rounds"]
+                if n == 100000 and owners == 2 and isinstance(forecast[variant], int):
+                    row["ratio_to_forecast"] = row["native_GB"] / forecast[variant]
+            grid.append(row)
+result = {"production_release": False, "outside_review": "S3 remains open",
+          "completed_and_retained_engine_cases": completed, "price_grid": grid,
+          "measurement_scope": "native payloads and scheduled rounds, both exact joint guards; no fit extrapolations"}
+output.write_text(json.dumps(result, indent=2) + "\n")
