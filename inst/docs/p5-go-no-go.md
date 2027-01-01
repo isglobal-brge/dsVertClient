@@ -907,7 +907,7 @@ and numerical checks supply no security assessment and widen no accepted case.
 
 <!-- Q2 measured prices -->
 
-40 whole fits are complete with their numerical certificates and direct
+41 whole fits are complete with their numerical certificates and direct
 R comparisons. The largest observed coefficient/SE/moment difference is
 2.67e-09.
 All completed fits evaluate information once and have zero slot openings.
@@ -915,7 +915,7 @@ The small GEE grid covers all three families and all four correlations for
 both rosters. An additional n=300 unstructured Gaussian fixture retains the
 unchanged conservative spectral-enclosure refusal.
 
-The completed p=20 price grid has 8/12 entries. GEE prices use Gaussian
+The completed p=20 price grid has 9/12 entries. GEE prices use Gaussian
 exchangeable clusters of size five; multinomial uses four categories without
 an intercept. These are representative price workloads, not prices for every
 GEE family/correlation. Decimal native GB exclude transport envelopes; complete
@@ -931,6 +931,7 @@ low priority and a 2 GB watchdog on a shared host.
 | GEE | 1,000 | 3 | 45.493 | 47.815 | 1567 / 1504 | 0.327 | 11,289 |
 | GEE | 10,000 | 2 | 17.609 | 18.591 | 998 / 958 | 0.835 | 4,608 |
 | GEE | 10,000 | 3 | 47.904 | 50.604 | 2389 / 2183 | 0.772 | 10,529 |
+| GEE | 100,000 | 2 | 128.998 | 131.883 | 11927 / 11157 | 1.666 | 7,799 |
 | Multinomial | 1,000 | 2 | 14.040 | 14.850 | 894 / 861 | 0.772 | 5,781 |
 | Multinomial | 1,000 | 3 | 39.256 | 41.599 | 2411 / 1857 | 0.365 | 12,897 |
 | Multinomial | 10,000 | 2 | 23.203 | 24.201 | 2096 / 1713 | 0.846 | 4,724 |
@@ -944,4 +945,6 @@ or multinomial coefficient blocks. Interrupted
 and superseded observations are retained separately, with unavailable failed
 payloads identified. They are never substituted for complete prices.
 
-The remaining price points are running; the n=100,000 forecast comparison is pending.
+The remaining complete price points are running.
+
+`batch-gaussian-2-100000-20-4-exchangeable` uses 128.998 model GB, 16.12 times Fable's forecast upper bound; 28 score passes versus the forecast's 6, with 40 final matrix chunks. Repeated session setup and recomputation are included.
