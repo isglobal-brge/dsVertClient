@@ -38,15 +38,19 @@ for path in sorted(root.glob("*/comparison.json")):
               "artifact_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
               "resources": resources_for(path.parent.name)}
     state_path = path.parent / "state.json"
+    refinements = 0
     if state_path.exists():
         state = json.loads(state_path.read_text())
         record["native_sha256"] = state["Binary"]
         record["canonical_input_sha256"] = state["Input"]
+        refinements = state.get("Refinement", 0)
     if actual.get("completed") and actual.get("guard_integrated"):
         record.update({k: actual[k] for k in ("n", "p", "owners", "events", "ties", "price")})
         record.update(errors=result["errors"], whole_fit_certificate=actual["whole_fit_certificate"],
                       certificate_pass=actual["certificate"]["Pass"],
-                      information_evaluations=actual["information_evaluations"],
+                      information_evaluations=max(actual["information_evaluations"], refinements+1),
+                      precision_refinements=actual.get("precision_refinements", refinements),
+                      final_chunks=actual["final_chunks"],
                       score_passes=len(actual["iterations"]),
                       fractional_bits=actual["share_layer"]["fraction"],
                       field_bits=actual["share_layer"]["field_bits"],

@@ -9,6 +9,7 @@ import fcntl
 import hashlib
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import time
@@ -66,6 +67,9 @@ watchdog = Path(__file__).with_name("p5-run.py").resolve()
 command = [sys.executable, str(watchdog), str(results / f"run-{case.name}-{run:04d}"), "--",
            "Rscript", "tests/p5/cox-scale.R", str(native), str(guard), str(case), owners, n, p, variant]
 completed = subprocess.run(command, cwd=server, env=os.environ.copy(), timeout=899)
+for name in ("native.log", "native.err"):
+    if (case / name).exists():
+        shutil.copyfile(case / name, results / f"run-{case.name}-{run:04d}" / name)
 if completed.returncode:
     raise SystemExit(completed.returncode)
 print(json.dumps({"case": case.name, "comparison_present": (case / "comparison.json").exists()}))
