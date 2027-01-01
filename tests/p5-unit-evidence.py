@@ -131,5 +131,9 @@ result = {"production_release": False, "scope": "tests-only synthetic functional
           "outside_review": "rounding, folded return, upload noise premise and packing composition remain pending",
           "builds": read(root / "builds.json"), "unit": read(root / "unit-price.json"),
           "completed": completed, "unfinished": unfinished}
+for name in ("environment", "verification", "process-audit"):
+    path = root / (name + ".json")
+    if path.exists():
+        result[name.replace("-", "_")] = read(path)
 output.write_text(json.dumps(result, indent=2) + "\n")
 print(json.dumps({"completed": len(completed), "unfinished": len(unfinished)}))
