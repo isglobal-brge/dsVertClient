@@ -964,3 +964,14 @@ native checkpoints between R preparation and final comparison phases. R
 exits before native work begins; the same native process resumes from its
 checkpoint using the verified input archive. Both the 2 GB process-tree
 limit and 1.8 GB native limit remain. The controller records the heap budget.
+
+All eight Unit A p=20 prices are now complete, superseding the earlier
+partial-price status for those requested points. Each passes the 1e-8
+whole-fit certificate and R comparison, with one information evaluation and
+observed native exit. Large two-owner GEE uses 10.043 native GB versus
+131.883 GB in Q2. Large Cox Breslow uses 58.225 GB, 26,495 rounds and
+8,457 CPU seconds; its old step-B checkpoint is not a complete baseline.
+The full table and measurement scope are in
+[server p5-unit-a.md](../../../dsVert/inst/docs/p5-unit-a.md). The small
+54-case validation grid is still in progress; this remains tests-only,
+unregistered, and subject to the recorded outside review.
