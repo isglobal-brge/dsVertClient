@@ -34,6 +34,9 @@ env = os.environ.copy()
 env["DSVERT_UNIT_NATIVE"] = str(binary)
 env["DSVERT_SCALE_GUARD_BINARY"] = str(guard)
 env["GOMAXPROCS"] = "1"
+if family in ("binomial", "poisson"):
+    # Wider existing precision profiles need earlier garbage collection.
+    env["DSVERT_UNIT_MEMORY_LIMIT"] = "900MiB"
 if family == "cox" and int(n) >= 32768:
     # Separate R preparation/comparison from resident native work, so neither
     # process retains the other's large continuous design in its working set.
