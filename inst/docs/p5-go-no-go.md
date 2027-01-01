@@ -948,3 +948,5 @@ payloads identified. They are never substituted for complete prices.
 The remaining complete price points are running.
 
 `batch-gaussian-2-100000-20-4-exchangeable` uses 128.998 model GB, 16.12 times Fable's forecast upper bound; 28 score passes versus the forecast's 6, with 40 final matrix chunks. Repeated session setup and recomputation are included.
+
+Cox share route remains tests-only and incomplete; see [server p5-cox.md](../../../dsVert/inst/docs/p5-cox.md) for scenarios, prices, and pending S3 review.
