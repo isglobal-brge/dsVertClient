@@ -4,8 +4,13 @@ Usage: python3 tests/p5-cox-evidence.py RESULTS OUTPUT_JSON
 """
 import hashlib
 import json
+from fractions import Fraction
 from pathlib import Path
 import sys
+
+# Exact public certificates can exceed Python's default decimal-string limit.
+if hasattr(sys, "set_int_max_str_digits"):
+    sys.set_int_max_str_digits(1000000)
 
 root, output = map(Path, sys.argv[1:3])
 forecast = {"breslow": 20, "efron": 25, "strata": 22, "start-stop": 35,
@@ -25,6 +30,9 @@ for path in sorted(root.glob("*/comparison.json")):
                       fractional_bits=actual["share_layer"]["fraction"],
                       field_bits=actual["share_layer"]["field_bits"],
                       routing_ots=actual["routing_ots"], routes=actual["routes"])
+        record["absolute_likelihood_check"] = (
+            result["errors"]["loglik"] < 1e-8 and
+            Fraction(actual["certificate"]["Objective"]) < Fraction(1, 100000000))
     else:
         record["route"] = result.get("route")
     completed.append(record)
@@ -33,7 +41,8 @@ for n in (1000, 10000, 100000):
     for owners in (2, 3):
         for variant in forecast:
             case = f"{variant}-{owners}-{n}-20"
-            found = next((x for x in completed if x["case"] == case and "price" in x), None)
+            found = next((x for x in completed if x["case"] == case and "price" in x
+                          and x.get("absolute_likelihood_check")), None)
             row = {"case": case, "n": n, "p": 20, "owners": owners, "events": n//10,
                    "status": "completed" if found else "not measured as a complete guarded fit"}
             if n == 100000:
