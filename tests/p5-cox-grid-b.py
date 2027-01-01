@@ -1,0 +1,58 @@
+"""Advance one bounded step-B price continuation for one owner roster.
+
+Usage: p5-cox-grid-b.py SERVER OLD_NATIVE NEW_NATIVE GUARD OLD_RESULTS NEW_RESULTS OWNERS [--list]
+Old identities remain pinned. New split and cap-four exact prices use the new
+binary and fixture. A censored point is retained and never retried silently.
+"""
+import fcntl
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+server, old_native, new_native, guard, old_root, new_root = map(
+    lambda x: Path(x).resolve(), sys.argv[1:7])
+owners = int(sys.argv[7])
+listing = sys.argv[8:] == ['--list']
+if owners not in (2, 3) or (sys.argv[8:] and not listing):
+    raise SystemExit('expected two or three owners, optionally --list')
+pending = []
+for n in (1000, 10000, 100000):
+    for variant in ('breslow', 'efron', 'strata', 'start-stop', 'status', 'exact', 'split'):
+        root = new_root if variant in ('exact', 'split') else old_root
+        root.mkdir(parents=True, exist_ok=True)
+        name = f'{variant}-{owners}-{n}-20'
+        case = root/name
+        if (case/'comparison.json').exists():
+            continue
+        records = [json.loads(p.read_text()) for p in root.glob(f'run-{name}-*/resources.json')]
+        if any(record['status'] != 'completed' for record in records):
+            continue
+        handle = (root/f'.{name}.lock').open('a')
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            handle.close()
+            continue
+        handle.close()
+        pending.append((n, variant, root, name))
+if listing:
+    print(json.dumps({'pending': [row[3] for row in pending]}, indent=2))
+    raise SystemExit(0)
+if not pending:
+    print(json.dumps({'owners': owners, 'status': 'no runnable points; inspect completed and censored records'}))
+    raise SystemExit(0)
+n, variant, root, name = pending[0]
+new_case = root == new_root
+env = os.environ.copy()
+env['DSVERT_COX_HARNESS'] = 'tests/p5/cox-price.R' if new_case else 'tests/p5/cox-scale.R'
+# Bound per-command work while reusing live setup over several small passes.
+# Each checkpoint has only public iterates and aggregate enclosures.
+env['DSVERT_COX_PASSES'] = str((6 if owners == 2 else 3) if n == 1000 else 1)
+env['DSVERT_COX_FINAL_ROWS'] = str((5 if owners == 2 else 3) if n == 1000 else 2 if n == 10000 else 1)
+command = [sys.executable, str(Path(__file__).with_name('p5-cox-run.py')),
+           str(server), str(new_native if new_case else old_native), str(guard),
+           str(root), str(owners), str(n), '20', variant]
+print(json.dumps({'case': name, 'status': 'one bounded continuation'}), flush=True)
+raise SystemExit(subprocess.run(command, env=env, timeout=899).returncode)
