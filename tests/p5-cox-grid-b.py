@@ -56,6 +56,7 @@ passes = (6 if owners == 2 else 3) if n == 1000 and not new_case else 1
 # seven minutes, leaving room for contention under the unchanged watchdog.
 # No extrapolation enters the price evidence; this only schedules actual work.
 observations = []
+later_passes = []
 observed_passes = 0
 for path in sorted(root.glob(f'run-{name}-*/resources.json')):
     record = json.loads(path.read_text())
@@ -70,11 +71,21 @@ for path in sorted(root.glob(f'run-{name}-*/resources.json')):
         steps = [stamps[0], *(b-a for a, b in zip(stamps, stamps[1:]))]
         overhead = max(0, record['wall_seconds']-stamps[-1])
         observations.append(max(record['wall_seconds']/count, max(steps)+overhead))
+        later_passes.append(max(steps[1:]) if len(steps) > 1 else None)
         observed_passes += count
 # A zero-coefficient first pass can be cheaper than subsequent evaluations.
 # Observe another command, or an initial multi-pass batch, before scaling up.
 if len(observations) >= 2 or observed_passes >= 3:
     passes = max(1, min(32, int(420/max(observations[-3:]))))
+    state_path = root/name/'state.json'
+    current = json.loads(state_path.read_text()) if state_path.exists() else {}
+    tails = [value for value in later_passes[-3:] if value is not None]
+    if tails and current.get('Refinement', 0) == 0:
+        # Live passes reuse setup. Charge the slowest observed first/individual
+        # pass once, then the slowest later pass plus 25% for each additional
+        # pass. Refined stages retain the simpler conservative rule above.
+        spare = max(0, 420-max(observations[-3:]))
+        passes = max(1, min(32, 1+int(spare/(1.25*max(tails)))))
 env['DSVERT_COX_PASSES'] = str(passes)
 final_rows = (
     1 if new_case else 20 if n == 1000
