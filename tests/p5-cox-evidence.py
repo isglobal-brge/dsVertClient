@@ -119,12 +119,12 @@ for n in (1000, 10000, 100000):
                     row["checkpointed_share_GB"] = unfinished["completed_share_payload_bytes"] / 1e9
                     row["checkpoint_note"] = "completed share work only; excludes guards and unsaved work; not a full-fit price"
             if n == 100000:
-                row["fable_two_owner_forecast_GB"] = forecast[variant]
+                row["design_two_owner_forecast_GB"] = forecast[variant]
                 interval = forecast[variant] if isinstance(forecast[variant], list) else [forecast[variant]] * 2
-                row["fable_forecast_GB"] = interval if owners == 2 else [interval[0] * 3, interval[1] * 4]
+                row["design_forecast_GB"] = interval if owners == 2 else [interval[0] * 3, interval[1] * 4]
                 if owners == 3:
-                    row["fable_three_owner_multiplier"] = [3, 4]
-                if row.get("checkpointed_share_GB", 0) > row["fable_forecast_GB"][1]:
+                    row["design_three_owner_multiplier"] = [3, 4]
+                if row.get("checkpointed_share_GB", 0) > row["design_forecast_GB"][1]:
                     row["checkpointed_work_already_exceeds_forecast"] = True
             if found:
                 row["resource_record_complete"] = found["resources"]["all_completed"]
@@ -133,7 +133,7 @@ for n in (1000, 10000, 100000):
                 if n == 100000 and owners == 2 and isinstance(forecast[variant], int):
                     row["ratio_to_forecast"] = row["native_GB"] / forecast[variant]
                 elif n == 100000:
-                    low, high = row["fable_forecast_GB"]
+                    low, high = row["design_forecast_GB"]
                     row["ratio_to_forecast_range"] = [row["native_GB"] / high, row["native_GB"] / low]
             grid.append(row)
 result = {"production_release": False, "outside_review": "S3 remains open",
