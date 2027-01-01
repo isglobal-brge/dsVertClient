@@ -1,6 +1,7 @@
 """Collect completed, guarded live-fit observations without extrapolation.
 
-Usage: python3 tests/p5-unit-evidence.py SCRATCH SERVER OUTPUT [PREFIX]
+Usage: python3 tests/p5-unit-evidence.py SCRATCH SERVER OUTPUT [PREFIXES]
+PREFIXES is a comma-separated list (default: v5-).
 The output contains hashes and relative case names, never workspace paths.
 """
 from fractions import Fraction
@@ -11,7 +12,7 @@ import sys
 
 sys.set_int_max_str_digits(0)
 root, server, output = map(Path, sys.argv[1:4])
-prefix = sys.argv[4] if len(sys.argv) > 4 else "v5-"
+prefixes = (sys.argv[4] if len(sys.argv) > 4 else "v5-").split(",")
 
 
 def read(path):
@@ -34,8 +35,9 @@ def gate_cost(gate, field):
 q2 = read(server / "inst/docs/p5-q2-results.json")["complete_fit_prices"]
 cox = read(server / "inst/docs/p5-cox-results.json")["price_grid"]
 completed, unfinished = [], []
-for case in sorted(root.glob(prefix + "*")):
-    if not case.is_dir():
+for case in sorted(root.iterdir()):
+    prefix = next((p for p in prefixes if case.name.startswith(p)), None)
+    if prefix is None or not case.is_dir():
         continue
     name = case.name[len(prefix):].split("-")
     if len(name) < 4:
@@ -47,6 +49,7 @@ for case in sorted(root.glob(prefix + "*")):
     session_file = case / ".live/session.json"
     session = read(session_file) if session_file.exists() else {}
     resources = {"commands": len(commands),
+                 "scope": "sum bounded R-command intervals; excludes evidence archiving and idle between commands",
                  "wall_seconds": sum(c["wall_seconds"] for c in commands),
                  "core_seconds": sum(c.get("R_and_controller_cpu_seconds", 0) for c in commands)
                                  + session.get("cpu_seconds", 0),
