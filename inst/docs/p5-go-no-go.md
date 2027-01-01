@@ -904,3 +904,40 @@ complete prices from failed, partial and superseded observations. New
 multinomial comparisons use VGAM; earlier successful snapshots retain nnet.
 All five Part 1 section 1.7 outside-review items remain pending. These functional
 and numerical checks supply no security assessment and widen no accepted case.
+
+<!-- Q2 measured prices -->
+
+38 whole fits are complete with their numerical certificates and direct
+R comparisons. The largest observed coefficient/SE/moment difference is
+2.67e-09.
+All completed fits evaluate information once and have zero slot openings.
+The small GEE grid covers all three families and all four correlations for
+both rosters. An additional n=300 unstructured Gaussian fixture retains the
+unchanged conservative spectral-enclosure refusal.
+
+The completed p=20 price grid has 6/12 entries. GEE prices use Gaussian
+exchangeable clusters of size five; multinomial uses four categories without
+an intercept. These are representative price workloads, not prices for every
+GEE family/correlation. Decimal native GB exclude transport envelopes; complete
+GB and rounds include protected admission and H8. Both relay legs double GB.
+Wall time sums bounded commands, including reference R and restart work;
+pauses between continuations are excluded. CPU time is actual process-tree
+CPU, and RSS is the sampled process-tree peak. Each command uses one CPU,
+low priority and a 2 GB watchdog on a shared host.
+
+| Model | n | Owners | Model GB | Complete GB | Wall / CPU s | Peak GB | Rounds |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| GEE | 1,000 | 2 | 16.567 | 17.369 | 835 / 793 | 0.662 | 5,043 |
+| GEE | 1,000 | 3 | 45.493 | 47.815 | 1567 / 1504 | 0.327 | 11,289 |
+| GEE | 10,000 | 2 | 17.609 | 18.591 | 998 / 958 | 0.835 | 4,608 |
+| GEE | 10,000 | 3 | 47.904 | 50.604 | 2389 / 2183 | 0.772 | 10,529 |
+| Multinomial | 1,000 | 2 | 14.040 | 14.850 | 894 / 861 | 0.772 | 5,781 |
+| Multinomial | 1,000 | 3 | 39.256 | 41.599 | 2411 / 1857 | 0.365 | 12,897 |
+
+Frozen source and executable revisions are retained for each observation.
+The n=1,000 Gaussian runs precede the faster public optimizer; the earlier
+two-owner multinomial price precedes terminating-score reuse. Interrupted
+and superseded observations are retained separately, with unavailable failed
+payloads identified. They are never substituted for complete prices.
+
+The remaining price points are running; the n=100,000 forecast comparison is pending.
