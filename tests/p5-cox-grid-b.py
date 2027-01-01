@@ -51,8 +51,8 @@ env['DSVERT_COX_HARNESS'] = 'tests/p5/cox-price.R' if new_case else 'tests/p5/co
 # Each checkpoint has only public iterates and aggregate enclosures.
 env['DSVERT_COX_PASSES'] = str((6 if owners == 2 else 3) if n == 1000 and not new_case else 1)
 env['DSVERT_COX_FINAL_ROWS'] = str(
-    1 if new_case else (5 if owners == 2 else 3) if n == 1000
-    else 2 if n == 10000 and owners == 2 else 1)
+    1 if new_case else 20 if n == 1000
+    else (10 if owners == 2 else 5) if n == 10000 else 1)
 command = [sys.executable, str(Path(__file__).with_name('p5-cox-run.py')),
            str(server), str(new_native if new_case else old_native), str(guard),
            str(root), str(owners), str(n), '20', variant]
