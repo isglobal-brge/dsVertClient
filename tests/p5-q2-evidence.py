@@ -62,9 +62,15 @@ for folder in sorted((root / "qualified").glob("*")):
                       native_model_seconds=value["seconds"], model_native_payload_bytes=model)
         admission_bytes = admission["share_layer"]["cost"]["native_payload_bytes"] + admission["circuit"]["native_payload_bytes"]
         guard_bytes = guard["arithmetic"]["native_payload_bytes"] + sum(x["native_payload_bytes"] for x in guard["circuits"])
+        complete_rounds = (value["share_layer"]["cost"]["scheduled_rounds"]
+            + admission["share_layer"]["cost"]["scheduled_rounds"]
+            + admission["circuit"]["scheduled_rounds"]
+            + guard["arithmetic"]["scheduled_rounds"]
+            + sum(x["scheduled_rounds"] for x in guard["circuits"]))
         record.update(admission_native_payload_bytes=admission_bytes, guard_native_payload_bytes=guard_bytes,
                       complete_native_payload_bytes=model+admission_bytes+guard_bytes,
                       two_relay_legs_bytes=2*(model+admission_bytes+guard_bytes),
+                      complete_scheduled_rounds=complete_rounds,
                       final_guard_reuses_initial=value["gates"]["final"].get("reused_initial_guard", False))
         record["completed_record_sha256"] = hashlib.sha256(complete.read_bytes()).hexdigest()
     elif refuse.exists():
@@ -113,6 +119,7 @@ result["complete_fit_prices"] = [dict(name=x["name"], family=x["family"], owners
     wall_seconds=x["resources"]["wall_seconds"], core_seconds=x["resources"]["core_seconds"],
     peak_rss_bytes=x["resources"]["peak_rss_bytes"], score_passes=x["optimization_score_passes"],
     certificate_score_probes=x["certificate_score_probes"], information_chunks=x["information_chunks"],
+    scheduled_complete_rounds=x["complete_scheduled_rounds"],
     scheduled_model_rounds=x["share_layer"]["cost"]["scheduled_rounds"])
     for x in prices]
 result["forecast"] = dict(scope="two-owner n=100000,p=20 model traffic; admission and H8 are additional",
