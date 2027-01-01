@@ -1,9 +1,10 @@
 """Collect completed Cox fits and explicitly missing grid points, without extrapolation.
 
-Usage: python3 tests/p5-cox-evidence.py RESULTS OUTPUT_JSON
+Usage: python3 tests/p5-cox-evidence.py RESULTS OUTPUT_JSON [ADDITIONAL_RESULTS ...]
 """
 import hashlib
 import json
+import math
 from fractions import Fraction
 from pathlib import Path
 import sys
@@ -13,17 +14,21 @@ if hasattr(sys, "set_int_max_str_digits"):
     sys.set_int_max_str_digits(1000000)
 
 root, output = map(Path, sys.argv[1:3])
+roots = [root, *map(Path, sys.argv[3:])]
 forecast = {"breslow": 20, "efron": 25, "strata": 22, "start-stop": 35,
             "status": 35, "split": 60, "exact": [60, 80]}
 completed = []
-def resources_for(case):
-    commands = list(root.glob(f"run-{case}-*"))
+def resources_for(case, source):
+    commands = list(source.glob(f"run-{case}-*"))
     resources = [json.loads((x / "resources.json").read_text()) for x in commands
                  if (x / "resources.json").exists()]
     return {
         "commands": len(commands),
         "complete_records": len(resources),
         "all_completed": bool(commands) and len(resources) == len(commands) and all(x["status"] == "completed" for x in resources),
+        "no_recorded_failed_work": bool(resources) and all(x["status"] == "completed" for x in resources),
+        "resource_gap": len(resources) != len(commands),
+        "resource_note": "Observed resource totals only; missing watchdog records are never reconstructed" if len(resources) != len(commands) else "complete watchdog records",
         "statuses": [x["status"] for x in resources],
         "wall_seconds": sum(x["wall_seconds"] for x in resources),
         "core_seconds": sum(x["core_seconds"] for x in resources),
@@ -31,12 +36,12 @@ def resources_for(case):
         "workers": sorted(set(x["workers"] for x in resources)),
     }
 
-for path in sorted(root.glob("*/comparison.json")):
+for path in sorted(p for source in roots for p in source.glob("*/comparison.json")):
     result = json.loads(path.read_text())
     actual = result.get("actual", {})
     record = {"case": path.parent.name, "status": result["status"],
               "artifact_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
-              "resources": resources_for(path.parent.name)}
+              "resources": resources_for(path.parent.name, path.parent.parent)}
     state_path = path.parent / "state.json"
     refinements = 0
     if state_path.exists():
@@ -55,6 +60,15 @@ for path in sorted(root.glob("*/comparison.json")):
                       fractional_bits=actual["share_layer"]["fraction"],
                       field_bits=actual["share_layer"]["field_bits"],
                       routing_ots=actual["routing_ots"], routes=actual["routes"])
+        record["complete_numerical_check"] = (
+            actual["whole_fit_certificate"] and actual["certificate"]["Pass"]
+            and actual["certificate"]["Complete"]
+            and not actual["production_release"] and actual["share_layer"]["slot_openings"] == 0
+            and all(actual["gates"][g]["pass"] for g in ("initial", "final"))
+            and all(math.isfinite(result["errors"][k]) and 0 <= result["errors"][k] < 1e-8
+                    for k in ("coefficient", "se", "loglik"))
+            and all(0 <= Fraction(actual["certificate"][k]) < Fraction(1, 100000000)
+                    for k in ("Coefficient", "StandardError", "Objective")))
         record["absolute_likelihood_check"] = (
             0 <= result["errors"]["loglik"] < 1e-8 and
             0 <= Fraction(actual["certificate"]["Objective"]) < Fraction(1, 100000000))
@@ -62,12 +76,12 @@ for path in sorted(root.glob("*/comparison.json")):
         record["route"] = result.get("route")
     completed.append(record)
 partial = []
-inputs = {p.parent: p for pattern in ("*/input.json.gz", "*/input.json") for p in root.glob(pattern)}
+inputs = {p.parent: p for source in roots for pattern in ("*/input.json.gz", "*/input.json") for p in source.glob(pattern)}
 for path in sorted(inputs.values()):
     if (path.parent / "comparison.json").exists():
         continue
     record = {"case": path.parent.name, "status": "unfinished; not a fit price",
-              "resources": resources_for(path.parent.name)}
+              "resources": resources_for(path.parent.name, path.parent.parent)}
     state_path = path.parent / "state.json"
     if state_path.exists():
         state = json.loads(state_path.read_text())
@@ -83,9 +97,10 @@ for n in (1000, 10000, 100000):
         for variant in forecast:
             case = f"{variant}-{owners}-{n}-20"
             found = next((x for x in completed if x["case"] == case and "price" in x
-                          and x.get("absolute_likelihood_check") and x["resources"]["all_completed"]), None)
+                          and x.get("absolute_likelihood_check") and x.get("complete_numerical_check")
+                          and x["resources"]["no_recorded_failed_work"]), None)
             row = {"case": case, "n": n, "p": 20, "owners": owners, "events": n//10,
-                   "status": "completed" if found else "not measured as a complete guarded fit"}
+                   "status": ("completed native price; resource record gap" if found["resources"]["resource_gap"] else "completed") if found else "not measured as a complete guarded fit"}
             unfinished = next((x for x in partial if x["case"] == case), None)
             if unfinished:
                 row["attempt_statuses"] = unfinished["resources"]["statuses"]
@@ -94,6 +109,7 @@ for n in (1000, 10000, 100000):
                 if owners == 3:
                     row["fable_three_owner_multiplier"] = [3, 4]
             if found:
+                row["resource_record_complete"] = found["resources"]["all_completed"]
                 row["native_GB"] = found["price"]["native_payload_bytes"] / 1e9
                 row["scheduled_rounds"] = found["price"]["scheduled_rounds"]
                 if n == 100000 and owners == 2 and isinstance(forecast[variant], int):
