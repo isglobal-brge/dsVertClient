@@ -93,6 +93,9 @@ for folder in sorted((root / "qualified").glob("*")):
     if (folder / "superseded.json").exists():
         record["status"] = "superseded incomplete observation"
         record["superseded"] = json.loads((folder / "superseded.json").read_text())
+    archive = folder / "archive-index.json"
+    if archive.exists():
+        record["lossless_artifact_archives"] = json.loads(archive.read_text())
     records.append(record)
 result = dict(scope="tests-only whole share-layer fit evidence; incomplete work is not a price", production_release=False,
               payload_scope="native serialized payload; two relay legs double native bytes before envelopes",
