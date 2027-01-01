@@ -83,6 +83,13 @@ for folder in sorted((root / "qualified").glob("*")):
             record["failed_comparison"] = dict(errors=data["errors"],
                 reference_method=data["reference"].get("method", "nnet::multinom" if family=="multinomial" else "geepack::geeglm"),
                 whole_certificate_pass=data["actual"]["certificate"]["Pass"], record_sha256=sha(comparison))
+        native_log = folder / "fixture/native.log"
+        if native_log.exists():
+            refusal_lines = [line.strip() for line in native_log.read_text().splitlines()
+                             if "continued final certificate refused:" in line]
+            if refusal_lines:
+                record.update(status="numerical refusal", numerical_refusal=refusal_lines[-1],
+                              native_log_sha256=sha(native_log), complete_fit_price=False)
     if (folder / "superseded.json").exists():
         record["status"] = "superseded incomplete observation"
         record["superseded"] = json.loads((folder / "superseded.json").read_text())
