@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import time
 
 server, native, guard, results = map(lambda x: Path(x).resolve(), sys.argv[1:5])
 owners, n, p, variant = sys.argv[5:9]
@@ -26,14 +27,28 @@ except BlockingIOError:
 # half the allowed CPUs; leave the first CPU to the concurrent engine job
 # when the allocation permits it. The watchdog records the actual affinity.
 allowed = sorted(os.sched_getaffinity(0))
-pool = allowed[1:max(2, len(allowed)//2)] if len(allowed) >= 4 else allowed[:1]
+pool = allowed[1::2] if len(allowed) >= 4 else allowed[:1]
 slot = int.from_bytes(hashlib.sha256(case.name.encode()).digest()[:2], "big") % len(pool)
 cpu = pool[slot]
 # Independent continuation queues share a small CPU pool. Prefer an unused
 # member; if all are occupied, retain one-core execution on the preferred CPU.
 cpu_lock = None
-for candidate in pool[slot:] + pool[:slot]:
-    handle = (results / f".cpu-{candidate}.lock").open("a")
+def cpu_ticks():
+    values = {}
+    for line in Path("/proc/stat").read_text().splitlines():
+        parts = line.split()
+        if parts and parts[0] in {f"cpu{x}" for x in pool}:
+            ticks = list(map(int, parts[1:9]))
+            values[int(parts[0][3:])] = (sum(ticks), sum(ticks)-ticks[3]-ticks[4])
+    return values
+
+before = cpu_ticks()
+time.sleep(.1)
+after = cpu_ticks()
+candidates = pool[slot:] + pool[:slot]
+candidates.sort(key=lambda c: (after[c][1]-before[c][1])/max(1, after[c][0]-before[c][0]))
+for candidate in candidates:
+    handle = (results.parent / f".cox-cpu-{candidate}.lock").open("a")
     try:
         fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
