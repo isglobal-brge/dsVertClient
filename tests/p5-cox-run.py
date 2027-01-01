@@ -38,8 +38,8 @@ def checked_result(path):
     return result
 
 def archive_inputs(case):
-    # Completed fixtures never resume their arithmetic. Preserve their exact
-    # synthetic inputs compactly, keeping the large grid inside scratch bounds.
+    # The R harness regenerates its deterministic inputs on every invocation.
+    # Keep completed or failed command inputs compactly, with their exact hashes.
     manifest = case / "archived-inputs.json"
     records = json.loads(manifest.read_text()) if manifest.exists() else {}
     for name in ("input.json", "initial-input.json", "final-input.json"):
@@ -128,6 +128,7 @@ for name in ("native.log", "native.err"):
     if (case / name).exists():
         shutil.copyfile(case / name, run_directory / name)
 if completed.returncode:
+    archive_inputs(case)
     raise SystemExit(completed.returncode)
 if (case / "comparison.json").exists():
     checked_result(case / "comparison.json")

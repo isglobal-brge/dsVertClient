@@ -62,7 +62,8 @@ for path in sorted(root.glob("*/comparison.json")):
         record["route"] = result.get("route")
     completed.append(record)
 partial = []
-for path in sorted(root.glob("*/input.json")):
+inputs = {p.parent: p for pattern in ("*/input.json.gz", "*/input.json") for p in root.glob(pattern)}
+for path in sorted(inputs.values()):
     if (path.parent / "comparison.json").exists():
         continue
     record = {"case": path.parent.name, "status": "unfinished; not a fit price",
