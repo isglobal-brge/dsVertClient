@@ -111,6 +111,8 @@ for n in (1000, 10000, 100000):
                 row["attempt_statuses"] = unfinished["resources"]["statuses"]
             if n == 100000:
                 row["fable_two_owner_forecast_GB"] = forecast[variant]
+                interval = forecast[variant] if isinstance(forecast[variant], list) else [forecast[variant]] * 2
+                row["fable_forecast_GB"] = interval if owners == 2 else [interval[0] * 3, interval[1] * 4]
                 if owners == 3:
                     row["fable_three_owner_multiplier"] = [3, 4]
             if found:
@@ -119,6 +121,9 @@ for n in (1000, 10000, 100000):
                 row["scheduled_rounds"] = found["price"]["scheduled_rounds"]
                 if n == 100000 and owners == 2 and isinstance(forecast[variant], int):
                     row["ratio_to_forecast"] = row["native_GB"] / forecast[variant]
+                elif n == 100000:
+                    low, high = row["fable_forecast_GB"]
+                    row["ratio_to_forecast_range"] = [row["native_GB"] / high, row["native_GB"] / low]
             grid.append(row)
 result = {"production_release": False, "outside_review": "S3 remains open",
           "completed_and_retained_engine_cases": completed, "price_grid": grid,
