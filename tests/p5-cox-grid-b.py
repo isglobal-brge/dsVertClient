@@ -8,6 +8,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -61,9 +62,14 @@ for path in sorted(root.glob(f'run-{name}-*/resources.json')):
     log = path.parent/'native.log'
     if record['status'] != 'completed' or not log.exists():
         continue
-    count = sum('Cox pass=' in line for line in log.read_text().splitlines())
+    stamps = [float(match.group(1)) for line in log.read_text().splitlines()
+              if 'Cox pass=' in line
+              for match in [re.search(r'seconds=([0-9.]+)', line)] if match]
+    count = len(stamps)
     if count:
-        observations.append(record['wall_seconds']/count)
+        steps = [stamps[0], *(b-a for a, b in zip(stamps, stamps[1:]))]
+        overhead = max(0, record['wall_seconds']-stamps[-1])
+        observations.append(max(record['wall_seconds']/count, max(steps)+overhead))
         observed_passes += count
 # A zero-coefficient first pass can be cheaper than subsequent evaluations.
 # Observe another command, or an initial multi-pass batch, before scaling up.
