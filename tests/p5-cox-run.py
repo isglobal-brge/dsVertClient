@@ -92,18 +92,35 @@ active = active_cases()
 if str(case) in active:
     print(json.dumps({"case": case.name, "status": "inherited harness still running"}))
     raise SystemExit(75)
-# All Cox result directories share two command slots. A scan also accounts
-# for inherited harnesses whose old launchers did not hold these slots.
-price_lock = None
-for slot in range(min(2, len(active)), 2):
-    handle = (results.parent / f".cox-price-{slot}.lock").open("a")
+# Serialize admission, including launchers that have not started R yet.
+# Slot metadata is only process/case identity, never protocol state.
+admission = (results.parent / ".cox-admission.lock").open("a")
+fcntl.flock(admission, fcntl.LOCK_EX)
+occupied = set(active_cases())
+free = []
+for slot in range(2):
+    handle = (results.parent / f".cox-price-{slot}.lock").open("a+")
     try:
         fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
+        try:
+            handle.seek(0)
+            occupied.add(json.load(handle)["case"])
+        except (ValueError, KeyError):
+            occupied.add(f"inherited slot {slot}")
         handle.close()
-        continue
-    price_lock = handle
-    break
+    else:
+        free.append(handle)
+price_lock = None
+if len(occupied) < 2 and free:
+    price_lock = free.pop(0)
+    price_lock.seek(0)
+    price_lock.truncate()
+    json.dump({"case": str(case), "pid": os.getpid()}, price_lock)
+    price_lock.flush()
+for handle in free:
+    handle.close()
+admission.close()
 if price_lock is None:
     print(json.dumps({"case": case.name, "status": "two Cox commands already active"}))
     raise SystemExit(75)
