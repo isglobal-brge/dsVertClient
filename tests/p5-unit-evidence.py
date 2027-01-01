@@ -116,7 +116,9 @@ for case in sorted(root.iterdir()):
     row["price"] = price
     candidates = [b for b in (cox if family == "cox" else q2)
                   if b.get("family", "cox") == family and b["n"] == n and b["p"] == p and b["owners"] == owners
-                  and (family != "cox" or b["case"].startswith("breslow-"))]
+                  and (family != "cox" or row["variant"] == "breslow" and b["case"].startswith("breslow-"))
+                  and (family == "cox" or b.get("correlation", "exchangeable") == row.get("correlation", "exchangeable"))
+                  and (family != "multinomial" or b.get("classes") == row["classes"])]
     if candidates:
         baseline = candidates[0]
         row["baseline"] = baseline
