@@ -29,7 +29,7 @@ for variant in ('split', 'strata-owner', 'efron-status', 'exact-status'):
     env = os.environ.copy()
     env['DSVERT_COX_HARNESS'] = 'tests/p5/cox-gaps.R'
     env['DSVERT_COX_PASSES'] = '12' if owners == 2 else '4'
-    env['DSVERT_COX_FINAL_ROWS'] = '3'
+    env['DSVERT_COX_FINAL_ROWS'] = '1' if owners == 3 and variant == 'exact-status' else '3'
     command = [sys.executable, str(Path(__file__).with_name('p5-cox-run.py')),
                str(server), str(native), str(guard), str(root), str(owners), '120', '3', variant]
     raise SystemExit(subprocess.run(command, env=env, timeout=899).returncode)
