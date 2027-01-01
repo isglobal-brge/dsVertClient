@@ -135,7 +135,11 @@ result["complete_fit_prices"] = [dict(name=x["name"], family=x["family"], owners
     for x in prices]
 result["forecast"] = dict(scope="two-owner n=100000,p=20 model traffic; admission and H8 are additional",
     gaussian_GEE_native_GB=[2, 8], multinomial_K4_native_GB=[10, 15],
+    measurement_scope="bounded complete fits include repeated native session setup and recomputation across public continuations",
     measured_comparisons=[dict(name=x["name"], model_native_GB=x["model_native_payload_bytes"]/1e9,
+        measured_score_passes=x["optimization_score_passes"],
+        forecast_score_passes=6 if x["family"]=="gaussian" else 7,
+        information_chunks=x["information_chunks"],
         ratio_to_forecast_upper=x["model_native_payload_bytes"]/1e9/(8 if x["family"]=="gaussian" else 15))
         for x in prices if x["n"]==100000 and x["owners"]==2])
 output.parent.mkdir(parents=True, exist_ok=True)
