@@ -184,8 +184,23 @@ if harness in {"tests/p5/cox-scale.R", "tests/p5/cox-gaps.R", "tests/p5/cox-pric
         stage = "tests/p5/cox-native-stage.R"
 command = [sys.executable, str(watchdog), str(run_directory), "--",
            "Rscript", stage, str(native), str(guard), str(case), owners, n, p, variant]
+def public_progress():
+    if not state_path.exists():
+        return None
+    current = json.loads(state_path.read_text())
+    return {key: current[key] for key in ("Pass", "Final", "FinalRow", "Refinement")}
+
+budget = {"stage": stage,
+          "score_pass_budget": os.environ.get("DSVERT_COX_PASSES"),
+          "final_row_budget": os.environ.get("DSVERT_COX_FINAL_ROWS"),
+          "starting_state": public_progress(),
+          "runner_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}
 completed = subprocess.run(command, cwd=server, env=os.environ.copy(), timeout=899, stdout=subprocess.DEVNULL)
 if (run_directory / "resources.json").exists():
+    budget["ending_state"] = public_progress()
+    budget["native_completed"] = (json.loads(native_output.read_text()).get("completed", False)
+                                   if native_output.exists() else False)
+    (run_directory / "cox-budget.json").write_text(json.dumps(budget, indent=2) + "\n")
     resource_record = json.loads((run_directory / "resources.json").read_text())
     print(json.dumps({"case": case.name, **{k: resource_record[k] for k in
                      ("status", "wall_seconds", "core_seconds", "peak_rss_bytes")}}), flush=True)
