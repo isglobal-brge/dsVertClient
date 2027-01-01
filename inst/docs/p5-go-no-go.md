@@ -950,3 +950,12 @@ The remaining complete price points are running.
 `batch-gaussian-2-100000-20-4-exchangeable` uses 128.998 model GB, 16.12 times Fable's forecast upper bound; 28 score passes versus the forecast's 6, with 40 final matrix chunks. Repeated session setup and recomputation are included.
 
 Cox share route remains tests-only and incomplete; see [server p5-cox.md](../../../dsVert/inst/docs/p5-cox.md) for scenarios, prices, and pending S3 review.
+
+## Unit A live continuation
+
+The tests-only runner in `tests/p5-unit-run.py` advances one bounded R
+command while `tests/p5-unit-native.py` retains the native fit in memory.
+Resume validates input, executable, controller and process identity. Lost
+sessions refuse without replaying completed work. Lifecycle checks are in
+`tests/test-p5-unit-native.py`; completed-fit evidence is collected by
+`tests/p5-unit-evidence.py`. No endpoint is registered by this work.
