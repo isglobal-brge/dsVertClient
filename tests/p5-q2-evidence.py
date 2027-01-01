@@ -22,6 +22,10 @@ def resource_record(path):
     if migration.exists():
         value["affinity_transition"] = json.loads(migration.read_text())
         value["affinity_transition_sha256"] = sha(migration)
+    cleanup = path.parent / "orphan-cleanup.json"
+    if cleanup.exists():
+        value["incomplete_failed_cpu_accounting"] = json.loads(cleanup.read_text())
+        value["cleanup_record_sha256"] = sha(cleanup)
     return value
 
 records = []
@@ -36,6 +40,7 @@ for folder in sorted((root / "qualified").glob("*")):
         wall_scope="sum of measured command elapsed time; pauses between continuations excluded",
         wall_seconds=sum(x["wall_seconds"] for x in resources),
         core_seconds=sum(x["core_seconds"] for x in resources),
+        core_seconds_complete=all("incomplete_failed_cpu_accounting" not in x for x in resources),
         peak_rss_bytes=max((x["peak_rss_bytes"] for x in resources), default=0),
         statuses=[x["status"] for x in resources],
         allocations=sorted({tuple(x["affinity"]) for x in resources} | {

@@ -89,25 +89,32 @@ observer_before = resource.getrusage(resource.RUSAGE_SELF)
 start = time.monotonic()
 peak = 0
 status = "completed"
+def descendants():
+    snapshots = {}
+    for path in Path("/proc").glob("[0-9]*/status"):
+        try:
+            fields = dict(line.split(":", 1) for line in path.read_text().splitlines() if ":" in line)
+            snapshots[int(path.parent.name)] = (
+                int(fields["PPid"]), int(fields.get("VmRSS", "0 kB").split()[0]) * 1024)
+        except (OSError, KeyError, ValueError):
+            continue
+    # Include children adopted by the subreaper after an intermediate parent
+    # exits, even when they have their own process group.
+    children = {os.getpid()}
+    while True:
+        expanded = children | {pid for pid, (parent, _) in snapshots.items() if parent in children}
+        if expanded == children:
+            break
+        children = expanded
+    children.remove(os.getpid())
+    return children, sum(snapshots.get(pid, (0, 0))[1] for pid in children)
+
 with (root / "run.log").open("w") as log:
     process = subprocess.Popen(["nice", "-n", str(priority), "taskset", "-c", ",".join(map(str, affinity)), *actual_command], env=env,
                                stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
     while process.poll() is None:
-        snapshots = {}
-        for path in Path("/proc").glob("[0-9]*/status"):
-            try:
-                fields = dict(line.split(":", 1) for line in path.read_text().splitlines() if ":" in line)
-                snapshots[int(path.parent.name)] = (
-                    int(fields["PPid"]), int(fields.get("VmRSS", "0 kB").split()[0]) * 1024)
-            except (OSError, KeyError, ValueError):
-                continue
-        children = {process.pid}
-        while True:
-            expanded = children | {pid for pid, (parent, _) in snapshots.items() if parent in children}
-            if expanded == children:
-                break
-            children = expanded
-        peak = max(peak, sum(snapshots.get(pid, (0, 0))[1] for pid in children))
+        children, rss = descendants()
+        peak = max(peak, rss)
         if time.monotonic() - start >= limit_seconds:
             status = "censored-time"
         if peak > limit_rss:
@@ -119,16 +126,34 @@ with (root / "run.log").open("w") as log:
                 except ProcessLookupError:
                     pass
             process.wait()
-            deadline = time.monotonic() + 5
-            while time.monotonic() < deadline:
-                try:
-                    pid, _ = os.waitpid(-1, os.WNOHANG)
-                except ChildProcessError:
-                    break
-                if pid == 0:
-                    time.sleep(.02)
             break
         time.sleep(.1)
+# A normal or failed top-level exit can still leave an adopted descendant.
+# Stop and reap it before accounting or exiting the watchdog itself.
+remaining, rss = descendants()
+peak = max(peak, rss)
+orphan_cleanup = bool(remaining)
+if remaining and status == "completed":
+    status = "failed-orphaned-child"
+deadline = time.monotonic() + 5
+while remaining and time.monotonic() < deadline:
+    for pid in remaining:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    while True:
+        try:
+            pid, _ = os.waitpid(-1, os.WNOHANG)
+        except ChildProcessError:
+            break
+        if pid == 0:
+            break
+    remaining, _ = descendants()
+    if remaining:
+        time.sleep(.02)
+if remaining:
+    raise SystemExit("benchmark descendants could not be reaped")
 after = resource.getrusage(resource.RUSAGE_CHILDREN)
 observer_after = resource.getrusage(resource.RUSAGE_SELF)
 host_after = cpu_snapshot()
@@ -143,6 +168,7 @@ result = dict(status=status, exit_code=process.returncode, command=command, affi
               observer=dict(affinity=affinity, excluded_from_application_cpu_and_rss=True,
                   core_seconds=observer_after.ru_utime+observer_after.ru_stime-observer_before.ru_utime-observer_before.ru_stime),
               watchdog_sha256=watchdog_sha256,
+              orphan_cleanup=orphan_cleanup,
               client_source_revision=client_source_revision,client_source_dirty=client_source_dirty,
               native_toolchain=native_toolchain,
               machine=platform.machine(),kernel=platform.release(),available_cpus=len(allowed),
