@@ -15,6 +15,8 @@ import sys
 server, binary, root = (Path(s).resolve() for s in sys.argv[1:4])
 case = sys.argv[4:]
 root.mkdir(parents=True, exist_ok=True)
+if (root / "superseded.json").exists():
+    raise SystemExit("this observation was superseded; use a fresh result folder")
 snapshot = root / "sources"
 if snapshot.exists():
     server = snapshot
