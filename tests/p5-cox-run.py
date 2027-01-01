@@ -27,6 +27,11 @@ try:
 except BlockingIOError:
     print(json.dumps({"case": case.name, "status": "continuation already running"}))
     raise SystemExit(75)
+superseded = results / "superseded.json"
+if superseded.exists():
+    print(json.dumps({"case": case.name, "status": "superseded benchmark; checkpoint retained",
+                      "reason": json.loads(superseded.read_text())["reason"]}))
+    raise SystemExit(78)
 # Each command still gets one CPU. Spread independent cases over at most
 # half the allowed CPUs; leave the first CPU to the concurrent engine job
 # when the allocation permits it. The watchdog records the actual affinity.
