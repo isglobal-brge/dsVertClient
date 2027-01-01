@@ -39,7 +39,7 @@ def resources_for(case, source):
 for path in sorted(p for source in roots for p in source.glob("*/comparison.json")):
     result = json.loads(path.read_text())
     actual = result.get("actual", {})
-    record = {"case": path.parent.name, "status": result["status"],
+    record = {"case": path.parent.name, "collection": path.parent.parent.name, "status": result["status"],
               "artifact_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
               "resources": resources_for(path.parent.name, path.parent.parent)}
     state_path = path.parent / "state.json"
@@ -85,7 +85,7 @@ inputs = {p.parent: p for source in roots for pattern in ("*/input.json.gz", "*/
 for path in sorted(inputs.values()):
     if (path.parent / "comparison.json").exists():
         continue
-    record = {"case": path.parent.name, "status": "unfinished; not a fit price",
+    record = {"case": path.parent.name, "collection": path.parent.parent.name, "status": "unfinished; not a fit price",
               "resources": resources_for(path.parent.name, path.parent.parent)}
     state_path = path.parent / "state.json"
     if state_path.exists():
