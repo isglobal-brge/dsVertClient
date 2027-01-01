@@ -198,8 +198,13 @@ budget = {"stage": stage,
 completed = subprocess.run(command, cwd=server, env=os.environ.copy(), timeout=899, stdout=subprocess.DEVNULL)
 if (run_directory / "resources.json").exists():
     budget["ending_state"] = public_progress()
-    budget["native_completed"] = (json.loads(native_output.read_text()).get("completed", False)
-                                   if native_output.exists() else False)
+    budget["native_completed"] = False
+    if native_output.exists():
+        try:
+            budget["native_completed"] = json.loads(native_output.read_text()).get("completed", False)
+        except (OSError, ValueError):
+            # A censored write must not prevent retaining its resource record.
+            budget["native_output_readable"] = False
     (run_directory / "cox-budget.json").write_text(json.dumps(budget, indent=2) + "\n")
     resource_record = json.loads((run_directory / "resources.json").read_text())
     print(json.dumps({"case": case.name, **{k: resource_record[k] for k in
