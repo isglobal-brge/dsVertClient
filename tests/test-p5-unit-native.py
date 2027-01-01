@@ -13,12 +13,13 @@ CONTROLLER = Path(__file__).with_name("p5-unit-native.py")
 WORKER = '''#!/usr/bin/env python3
 import json,os,pathlib
 control=pathlib.Path(os.environ["DSVERT_UNIT_CONTROL"])
-output=pathlib.Path(os.environ["DSVERT_SCALE_FIT_OUTPUT"])
+output=pathlib.Path(os.environ.get("DSVERT_COX_OUTPUT",os.environ.get("DSVERT_SCALE_FIT_OUTPUT")))
+assert not (output.parent/"r-active").exists()
 progress={"sequence":1,"phase":"retained-state","status":"continuation","completed":False}
 (control.parent/"checkpoint.json").write_text(json.dumps(progress))
 with control.open() as stream: command=stream.read().strip()
 assert command=="1"
-output.write_text(json.dumps({"whole_fit_certificate":True,"pid":os.getpid()}))
+output.write_text(json.dumps({"whole_fit_certificate":True,"completed":True,"pid":os.getpid()}))
 '''
 
 
@@ -91,6 +92,45 @@ class LiveController(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("live session lost", result.stderr)
         self.assertEqual(before["pid"], self.state()["pid"])
+
+    def test_large_cox_runs_native_between_R_phases(self):
+        fake_r = self.root / "Rscript"
+        fake_r.write_text('''#!/usr/bin/env python3
+import json,pathlib,sys
+root=pathlib.Path(sys.argv[4])
+active=root/"r-active";active.touch()
+with (root/"r-invocations").open("a") as log:log.write("R\\n")
+(root/"input.json").write_text("{}")
+output=root/"native.json"
+if output.exists() and json.loads(output.read_text()).get("completed"):
+ (root/"comparison.json").write_text("{}")
+elif (root/"initial-prepared").exists():
+ (root/".native-ready").touch()
+else:
+ (root/"initial-prepared").touch()
+active.unlink()
+''')
+        fake_r.chmod(0o700)
+        env = {**self.env, "PATH": str(self.root) + os.pathsep + os.environ["PATH"]}
+        runner = CONTROLLER.with_name("p5-unit-run.py")
+        command = [sys.executable, str(runner), str(self.root), str(self.worker),
+                   str(self.worker), str(self.root), "cox", "2", "100000", "20"]
+        def advance():
+            result = subprocess.run(command, env=env, capture_output=True, text=True, timeout=20)
+            self.assertEqual(result.returncode, 0, result.stderr)
+        advance()  # initial guard phase
+        advance()  # prepared native input, R exits
+        advance()  # first native checkpoint, no R process
+        before = self.state()
+        self.assertEqual(before["status"], "checkpoint")
+        self.assertFalse(self.source.exists())
+        advance()  # lossless input restoration, same native process resumes
+        self.assertEqual(self.state()["pid"], before["pid"])
+        self.assertEqual(self.state()["status"], "completed")
+        advance()  # final R comparison only after native exit
+        self.assertEqual((self.root / "r-invocations").read_text().splitlines(), ["R"] * 3)
+        self.assertTrue((self.root / "comparison.json").exists())
+        self.assertEqual(len(list(self.root.glob("command-*.json"))), 5)
 
 
 if __name__ == "__main__":

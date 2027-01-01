@@ -35,13 +35,29 @@ env["DSVERT_UNIT_NATIVE"] = str(binary)
 env["DSVERT_SCALE_GUARD_BINARY"] = str(guard)
 env["GOMAXPROCS"] = "1"
 if family == "cox" and int(n) >= 32768:
-    # R retains the continuous synthetic design while waiting for native work.
+    # Separate R preparation/comparison from resident native work, so neither
+    # process retains the other's large continuous design in its working set.
     env["DSVERT_UNIT_MEMORY_LIMIT"] = "900MiB"
+    env["DSVERT_UNIT_PREPARE_ONLY"] = "1"
 (root / "tmp").mkdir(mode=0o700, exist_ok=True)
 env["TMPDIR"] = str(root / "tmp")
 if family == "cox":
     variant = sys.argv[9] if len(sys.argv)>9 else "breslow"
     command = ["Rscript", "tests/p5/cox-scale.R", str(wrapper), str(guard), str(root), owners, n, p, variant]
+    output = root / "native.json"
+    finished = output.exists() and json.loads(output.read_text()).get("completed", False)
+    if int(n) >= 32768 and (root / ".native-ready").exists() and not finished:
+        source = root / "input.json"
+        if not source.exists():
+            raw = gzip.decompress((root / "input.json.gz").read_bytes())
+            expected = json.loads((root / "inputs.json").read_text())["input.json"]
+            if hashlib.sha256(raw).hexdigest() != expected["sha256"]:
+                raise RuntimeError("archived native input changed")
+            source.write_bytes(raw)
+            del raw
+        env.update({"DSVERT_COX_INPUT": str(source), "DSVERT_COX_OUTPUT": str(output),
+                    "DSVERT_COX_STATE": str(root / "state.json"), "DSVERT_COX_PASSES": "2"})
+        command = [sys.executable, str(wrapper), "-test.run=^TestCoxScaleFile$", "-test.v"]
 else:
     command = ["Rscript", "tests/p5/test-scale-fit.R", str(wrapper), str(root), family, owners, n, p, classes, correlation]
 def process_sample():
