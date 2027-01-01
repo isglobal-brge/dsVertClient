@@ -8,12 +8,16 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 
 server, binary, root = (Path(s).resolve() for s in sys.argv[1:4])
 case = sys.argv[4:]
 root.mkdir(parents=True, exist_ok=True)
+snapshot = root / "sources"
+if snapshot.exists():
+    server = snapshot
 script = server / "tests/p5/test-scale-fit.R"
 fingerprint = {"binary": hashlib.sha256(binary.read_bytes()).hexdigest(),
                "harness": hashlib.sha256(script.read_bytes()).hexdigest(), "case": case,
@@ -28,6 +32,17 @@ if manifest.exists():
         raise SystemExit("continuation executable, harness or case changed")
 else:
     manifest.write_text(json.dumps(fingerprint, indent=2) + "\n")
+if not snapshot.exists():
+    # Keep the exact R source used by this continuation, even if the working
+    # checkout advances while a native command is running. No data or keys live
+    # in this snapshot. Existing manifests must match before it is created.
+    for name in ("tests/p5/test-scale-fit.R", "R/modelLeverage.R", *(
+            "tests/p5/"+name for name in fingerprint["helpers"])):
+        target = snapshot / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(server / name, target)
+    server = snapshot
+    script = server / "tests/p5/test-scale-fit.R"
 if (root / "completed.json").exists() or (root / "refused.json").exists():
     print("already completed")
     raise SystemExit(0)
