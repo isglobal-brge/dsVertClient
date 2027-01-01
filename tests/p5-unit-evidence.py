@@ -3,6 +3,8 @@
 Usage: python3 tests/p5-unit-evidence.py SCRATCH SERVER OUTPUT [PREFIXES]
 PREFIXES is a comma-separated list (default: v5-).
 The output contains hashes and relative case names, never workspace paths.
+Optional scratch validation-grid.json and price-grid.json define required
+observations. Append --require-complete to reject missing fits or live workers.
 """
 from fractions import Fraction
 import hashlib
@@ -141,9 +143,35 @@ result = {"production_release": False, "scope": "tests-only synthetic functional
           "outside_review": "rounding, folded return, upload noise premise and packing composition remain pending",
           "builds": read(root / "builds.json"), "unit": read(root / "unit-price.json"),
           "completed": completed, "unfinished": unfinished}
+def observation_key(family, owners, n, p, detail):
+    return family, int(owners), int(n), int(p), detail
+
+observed_keys = {observation_key(row["family"], row["owners"], row["n"], row["p"],
+                               row.get("variant", row.get("classes", row.get("correlation"))))
+                 for row in completed}
+coverage = {}
+for name in ("validation", "price"):
+    path = root / (name + "-grid.json")
+    if not path.exists():
+        continue
+    requested = read(path)
+    missing = []
+    for args in requested:
+        family, owners, n, p = args[:4]
+        detail = (args[4] if len(args) > 4 else "breslow") if family == "cox" else (
+            int(args[4]) if family == "multinomial" else args[5])
+        if observation_key(family, owners, n, p, detail) not in observed_keys:
+            missing.append(args)
+    coverage[name] = {"requested": requested, "completed": len(requested) - len(missing), "missing": missing}
+result["coverage"] = coverage
 for name in ("environment", "verification", "process-audit"):
     path = root / (name + ".json")
     if path.exists():
         result[name.replace("-", "_")] = read(path)
+if "--require-complete" in sys.argv[5:]:
+    assert set(coverage) == {"validation", "price"}, "required grids are missing"
+    assert not any(row["missing"] for row in coverage.values()), "required observations are incomplete"
+    audit = result.get("process_audit", {})
+    assert audit.get("all_native_workers_ended") and audit.get("all_task_processes_ended"), "final process audit is missing or incomplete"
 output.write_text(json.dumps(result, indent=2) + "\n")
 print(json.dumps({"completed": len(completed), "unfinished": len(unfinished)}))
