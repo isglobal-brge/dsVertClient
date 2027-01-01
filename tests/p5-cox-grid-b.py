@@ -79,6 +79,7 @@ final_rows = (
 # No such rule is applied to analytic rows, whose costs grow with their index.
 if new_case and variant == 'exact' and observations:
     single_columns = []
+    current_state = json.loads((root/name/'state.json').read_text())
     for path in sorted(root.glob(f'run-{name}-*/cox-budget.json')):
         budget = json.loads(path.read_text())
         start, end = budget.get('starting_state'), budget.get('ending_state')
@@ -86,6 +87,7 @@ if new_case and variant == 'exact' and observations:
         if (budget['stage'] != 'tests/p5/cox-native-stage.R'
                 or budget.get('final_row_budget') != '1' or not start or not end
                 or not start['Final'] or end['Refinement'] != start['Refinement']
+                or start['Refinement'] != current_state['Refinement']
                 or not resource_path.exists()):
             continue
         record = json.loads(resource_path.read_text())
