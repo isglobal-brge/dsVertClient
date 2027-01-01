@@ -43,6 +43,9 @@ for path in sorted(p for source in roots for p in source.glob("*/comparison.json
               "artifact_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
               "resources": resources_for(path.parent.name, path.parent.parent)}
     state_path = path.parent / "state.json"
+    stage_path = path.parent / "native-stage-identity.json"
+    if stage_path.exists():
+        record["final_stage_sha256"] = json.loads(stage_path.read_text())["stage"]
     refinements = 0
     if state_path.exists():
         state = json.loads(state_path.read_text())
@@ -88,6 +91,9 @@ for path in sorted(inputs.values()):
     record = {"case": path.parent.name, "collection": path.parent.parent.name, "status": "unfinished; not a fit price",
               "resources": resources_for(path.parent.name, path.parent.parent)}
     state_path = path.parent / "state.json"
+    stage_path = path.parent / "native-stage-identity.json"
+    if stage_path.exists():
+        record["final_stage_sha256"] = json.loads(stage_path.read_text())["stage"]
     if state_path.exists():
         state = json.loads(state_path.read_text())
         record.update(native_sha256=state["Binary"], canonical_input_sha256=state["Input"],

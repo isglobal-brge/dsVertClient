@@ -171,8 +171,19 @@ if (case / "comparison.json").exists():
 run = len(list(results.glob(f"run-{case.name}-*")))
 watchdog = Path(__file__).with_name("p5-cox-watch.py").resolve()
 run_directory = results / f"run-{case.name}-{run:04d}"
+harness = os.environ.get("DSVERT_COX_HARNESS", "tests/p5/cox-scale.R")
+stage = harness
+state_path, native_output = case / "state.json", case / "native.json"
+if harness in {"tests/p5/cox-scale.R", "tests/p5/cox-gaps.R", "tests/p5/cox-price.R"} and state_path.exists():
+    state = json.loads(state_path.read_text())
+    actual = json.loads(native_output.read_text()) if native_output.exists() else {}
+    if state["Final"] and not actual.get("completed"):
+        # This additional harness runs the original identity preflight verbatim.
+        # It never marks a guarded fit complete; the ordinary harness must still
+        # run the final guard and independent comparison in a later command.
+        stage = "tests/p5/cox-native-stage.R"
 command = [sys.executable, str(watchdog), str(run_directory), "--",
-           "Rscript", os.environ.get("DSVERT_COX_HARNESS", "tests/p5/cox-scale.R"), str(native), str(guard), str(case), owners, n, p, variant]
+           "Rscript", stage, str(native), str(guard), str(case), owners, n, p, variant]
 completed = subprocess.run(command, cwd=server, env=os.environ.copy(), timeout=899, stdout=subprocess.DEVNULL)
 if (run_directory / "resources.json").exists():
     resource_record = json.loads((run_directory / "resources.json").read_text())
