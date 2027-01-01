@@ -55,6 +55,7 @@ passes = (6 if owners == 2 else 3) if n == 1000 and not new_case else 1
 # seven minutes, leaving room for contention under the unchanged watchdog.
 # No extrapolation enters the price evidence; this only schedules actual work.
 observations = []
+observed_passes = 0
 for path in sorted(root.glob(f'run-{name}-*/resources.json')):
     record = json.loads(path.read_text())
     log = path.parent/'native.log'
@@ -63,7 +64,10 @@ for path in sorted(root.glob(f'run-{name}-*/resources.json')):
     count = sum('Cox pass=' in line for line in log.read_text().splitlines())
     if count:
         observations.append(record['wall_seconds']/count)
-if observations:
+        observed_passes += count
+# A zero-coefficient first pass can be cheaper than subsequent evaluations.
+# Observe another command, or an initial multi-pass batch, before scaling up.
+if len(observations) >= 2 or observed_passes >= 3:
     passes = max(1, min(32, int(420/max(observations[-3:]))))
 env['DSVERT_COX_PASSES'] = str(passes)
 env['DSVERT_COX_FINAL_ROWS'] = str(
