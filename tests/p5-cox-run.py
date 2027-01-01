@@ -7,12 +7,34 @@ aggregate enclosures survive a continuation. Nothing is registered.
 import json
 import fcntl
 import hashlib
+import math
 import os
 from pathlib import Path
+from fractions import Fraction
 import shutil
 import subprocess
 import sys
 import time
+
+if hasattr(sys, "set_int_max_str_digits"):
+    sys.set_int_max_str_digits(1000000)
+
+def checked_result(path):
+    result = json.loads(path.read_text())
+    actual = result.get("actual", {})
+    if actual.get("completed"):
+        # Cox requests an absolute likelihood comparison, in addition to the
+        # package harness's general relative-objective check. The independent
+        # collector repeats this check before recognizing any complete price.
+        errors = result["errors"]
+        if not all(math.isfinite(errors[k]) and 0 <= errors[k] < 1e-8
+                   for k in ("coefficient", "se", "loglik")):
+            raise SystemExit("Cox absolute R comparison failed")
+        if not actual["guard_integrated"] or not actual["certificate"]["Pass"]:
+            raise SystemExit("Cox complete certificate and final guard required")
+        if not 0 <= Fraction(actual["certificate"]["Objective"]) < Fraction(1, 100000000):
+            raise SystemExit("Cox absolute likelihood enclosure failed")
+    return result
 
 server, native, guard, results = map(lambda x: Path(x).resolve(), sys.argv[1:5])
 owners, n, p, variant = sys.argv[5:9]
@@ -67,7 +89,7 @@ for candidate in candidates:
     break
 os.sched_setaffinity(0, {cpu})
 if (case / "comparison.json").exists():
-    result = json.loads((case / "comparison.json").read_text())
+    result = checked_result(case / "comparison.json")
     print(json.dumps({"case": case.name, "status": result["status"], "errors": result.get("errors")}))
     raise SystemExit(0)
 run = len(list(results.glob(f"run-{case.name}-*")))
@@ -80,4 +102,6 @@ for name in ("native.log", "native.err"):
         shutil.copyfile(case / name, results / f"run-{case.name}-{run:04d}" / name)
 if completed.returncode:
     raise SystemExit(completed.returncode)
+if (case / "comparison.json").exists():
+    checked_result(case / "comparison.json")
 print(json.dumps({"case": case.name, "comparison_present": (case / "comparison.json").exists()}))
