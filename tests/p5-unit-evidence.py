@@ -101,6 +101,12 @@ for case in sorted(root.iterdir()):
                score_passes=len(actual["iterations"]),
                precision_refinements=actual.get("fraction_refinements", actual.get("precision_refinements", 0)),
                live_checkpoints=actual["live_checkpoints"], share_layer=layer)
+    if family == "cox":
+        row["variant"] = observed["variant"]
+    elif family == "multinomial":
+        row["classes"] = int(name[4]) if len(name)>4 else 4
+    else:
+        row["correlation"] = name[5] if len(name)>5 else "exchangeable"
     price = dict(layer["cost"])
     for field in ("native_payload_bytes", "scheduled_rounds"):
         price[field] += sum(gate_cost(g, field) for g in actual["gates"].values())

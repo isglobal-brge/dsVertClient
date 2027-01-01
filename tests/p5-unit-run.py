@@ -2,7 +2,9 @@
 
 Usage: python3 tests/p5-unit-run.py SERVER NATIVE GUARD ROOT FAMILY OWNERS N P
 FAMILY is gaussian, multinomial, or cox. Multinomial uses K=4; GEE uses
-exchangeable clusters. Invoke again while status is continuation. At most
+exchangeable clusters. Optional arguments are K and CORRELATION for GEE or
+multinomial, or the existing VARIANT name for Cox (default breslow).
+Invoke again while status is continuation. At most
 two observations may be advanced concurrently by the caller.
 """
 import gzip
@@ -35,7 +37,8 @@ env["GOMAXPROCS"] = "1"
 (root / "tmp").mkdir(mode=0o700, exist_ok=True)
 env["TMPDIR"] = str(root / "tmp")
 if family == "cox":
-    command = ["Rscript", "tests/p5/cox-scale.R", str(wrapper), str(guard), str(root), owners, n, p, "breslow"]
+    variant = sys.argv[9] if len(sys.argv)>9 else "breslow"
+    command = ["Rscript", "tests/p5/cox-scale.R", str(wrapper), str(guard), str(root), owners, n, p, variant]
 else:
     command = ["Rscript", "tests/p5/test-scale-fit.R", str(wrapper), str(root), family, owners, n, p, classes, correlation]
 def process_sample():
