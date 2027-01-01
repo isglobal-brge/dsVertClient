@@ -867,3 +867,40 @@ remaining work. Section 1.7's five outside-review items remain pending: lone
 server behavior, flooding at scale, Newton boxes, correlation-total releases,
 and public correlation/scale iterates. No accepted case is widened; Cox awaits
 the requested later part.
+
+
+## Step Q2 whole share-layer fits — tests only
+
+No production route or fitted-workload decision changes. The opt-in fixture
+now fits multinomial and Gaussian, binomial and Poisson GEE using score-only
+optimization, final information once, whole-model precision planning and
+whole-fit numerical certificates. Immutable ciphertext uploads are reused
+within a session; bounded continuations create fresh cryptographic sessions
+and count their restart work. Public solver state and exact R source snapshots
+are bound to the case and executable fingerprints.
+
+Fitted AR1 uses one total per lag, summed over all clusters, and solves
+geeglm's all-lag equation. The six small AR1 fits (three families, both rosters)
+pass geeglm coefficient, robust-SE, scale and correlation comparisons at 1e-8.
+This supersedes Q's lag-one restriction for this tests-only route. Private
+cluster and visit-pattern requests retain their engine route.
+
+Protected class/cohort admission opens one conjunction bit and no counts.
+Both rosters pass nine named admission fixtures, including class counts four
+and five and eligibility removed by another owner, plus all nine existing H8
+designs. Numerical fixtures cover iteration caps, continuation mismatch,
+predictor bands, singular information and failed root contraction. Two
+concurrent numerical fits per roster reach their distinct analytic roots.
+
+The exact H8 guard runs on the same complete public frame before fit totals.
+G6 reuses its bit only after every iterate and the final coefficient enclosure
+are checked against the declared band and rho coverage. No replacement for
+exact per-person weighted leverage is implemented. G15's fixed-effects-design
+scope remains explicit; the guarded whole-fit fixture does not admit private
+eligibility through a guard prepared on a different cohort.
+
+Server `p5-q2.md` and `p5-q2-results.json` distinguish completed whole fits and
+complete prices from failed, partial and superseded observations. New
+multinomial comparisons use VGAM; earlier successful snapshots retain nnet.
+All five Part 1 section 1.7 outside-review items remain pending. These functional
+and numerical checks supply no security assessment and widen no accepted case.
